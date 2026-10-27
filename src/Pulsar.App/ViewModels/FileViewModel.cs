@@ -168,7 +168,9 @@ public partial class FileViewModel : ObservableObject
 
             if (motion is Arc arc)
             {
-                foreach (var part in arc.Split(0.6))
+                // The viewport is a preview, not the machine stream. One-millimetre chords
+                // keep dense isolation files responsive while remaining visually smooth at UI scale.
+                foreach (var part in arc.Split(1.0))
                 {
                     Add(part, MotionSegmentKind.Arc, sourceLine, phase, segments);
                 }
@@ -210,4 +212,3 @@ public partial class FileViewModel : ObservableObject
     private static Point3D ToPoint(Vector3 point) => new(point.X, point.Y, point.Z);
 
 }
-

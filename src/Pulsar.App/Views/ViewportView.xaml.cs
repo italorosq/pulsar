@@ -48,6 +48,7 @@ public partial class ViewportView : UserControl
         ["grid"] = true,
         ["axes"] = true,
         ["map"] = true,
+        ["probe"] = true,
         ["cuts"] = true,
         ["rapids"] = true,
         ["tool"] = true,
@@ -78,6 +79,7 @@ public partial class ViewportView : UserControl
     private bool _mapRequested;
     private bool _mapMode;
     private bool _buildingMap2D;
+    private bool _staticPathLayersReady;
     private string _mapKey = string.Empty;
 
     /// <summary>
@@ -116,6 +118,62 @@ public partial class ViewportView : UserControl
         {
             if (_mapMode) BuildMap2D();
         };
+    }
+
+    private ProbeGrid? DisplayGrid() => _viewModel?.Probe.Grid;
+
+    private void AddProbeGridVisual()
+    {
+        var grid = DisplayGrid();
+        if (grid is null || grid.SizeX < 2 || grid.SizeY < 2) return;
+
+        var lines = NewLines(ThemeColor("Color.Cyan", PaletteLowFallback), 1.2);
+        for (int x = 0; x < grid.SizeX; x++)
+        {
+            for (int y = 0; y < grid.SizeY - 1; y++)
+            {
+                AddPair(lines.Points,
+                    GridPoint(grid, x, y),
+                    GridPoint(grid, x, y + 1));
+            }
+        }
+
+        for (int y = 0; y < grid.SizeY; y++)
+        {
+            for (int x = 0; x < grid.SizeX - 1; x++)
+            {
+                AddPair(lines.Points,
+                    GridPoint(grid, x, y),
+                    GridPoint(grid, x + 1, y));
+            }
+        }
+
+        AddVisual("probe", lines);
+
+        var points = NewLines(Colors.White, 1.6);
+        double radius = Math.Clamp(Math.Max(_width, _height) * 0.008, 0.45, 1.2);
+        for (int x = 0; x < grid.SizeX; x++)
+        {
+            for (int y = 0; y < grid.SizeY; y++)
+            {
+                Point3D point = GridPoint(grid, x, y);
+                points.Points.Add(new Point3D(point.X - radius, point.Y, point.Z + 0.04));
+                points.Points.Add(new Point3D(point.X + radius, point.Y, point.Z + 0.04));
+                points.Points.Add(new Point3D(point.X, point.Y - radius, point.Z + 0.04));
+                points.Points.Add(new Point3D(point.X, point.Y + radius, point.Z + 0.04));
+            }
+        }
+
+        AddVisual("probe", points);
+    }
+
+    private Point3D GridPoint(ProbeGrid grid, int x, int y)
+    {
+        var coordinate = grid.GetCoordinates(x, y);
+        double z = grid.Points[x, y] is double height && CompleteGrid() is not null
+            ? MapBaseZ + (height - _mapMinHeight) * _zExaggeration
+            : 0.04;
+        return new Point3D(coordinate.X - _sceneMinX, coordinate.Y - _sceneMinY, z);
     }
 
     private void Attach()
@@ -198,6 +256,7 @@ public partial class ViewportView : UserControl
                 return;
             }
 
+            _staticPathLayersReady = false;
             UpdateMapSurface();
             UpdatePathLayers();
             UpdateToolMarker();
@@ -209,13 +268,15 @@ public partial class ViewportView : UserControl
     private void BuildScene()
     {
         ClearScene();
+        _staticPathLayersReady = false;
         CalculateBounds();
         RefreshMapMetrics();
 
         AddVisual("board", Board());
         AddVisual("grid", Grid());
         AddVisual("board", Outline());
-        AddVisual("axes", Axes());
+        AddAxisVisuals();
+        AddProbeGridVisual();
         AddMapVisual();
 
         _toolMarker = ToolMarker();
@@ -262,7 +323,7 @@ public partial class ViewportView : UserControl
             maxY = _segments.Max(s => Math.Max(s.Start.Y, s.End.Y));
 
             // Sem forçar a origem: com ela a cena cresce até (0,0) e a placa vira um selo no meio do
-            // nada. A grade acompanha a placa, como no Candle; a origem só entra se estiver perto.
+            // nada. A grade acompanha a placa; a origem só entra se estiver perto.
             double padX = Math.Max(2, (maxX - minX) * 0.15);
             double padY = Math.Max(2, (maxY - minY) * 0.15);
 
@@ -302,6 +363,7 @@ public partial class ViewportView : UserControl
 
         _layers.Clear();
         _toolMarker = null;
+        _staticPathLayersReady = false;
     }
 
     private void AddVisual(string layer, Visual3D visual)
@@ -382,24 +444,37 @@ public partial class ViewportView : UserControl
         return lines;
     }
 
-    private LinesVisual3D Axes()
+    private void AddAxisVisuals()
     {
-        var lines = NewLines(ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F)), 1);
         double originX = -_sceneMinX;
         double originY = -_sceneMinY;
+        var xAxis = NewLines(Color.FromRgb(0xFF, 0x4D, 0x5A), 1.35);
+        var yAxis = NewLines(Color.FromRgb(0x55, 0xE6, 0x78), 1.35);
 
         if (originY >= 0 && originY <= _height)
         {
-            lines.Points.Add(new Point3D(0, originY, 0.022));
-            lines.Points.Add(new Point3D(_width, originY, 0.022));
+            xAxis.Points.Add(new Point3D(0, originY, 0.022));
+            xAxis.Points.Add(new Point3D(_width, originY, 0.022));
         }
         if (originX >= 0 && originX <= _width)
         {
-            lines.Points.Add(new Point3D(originX, 0, 0.022));
-            lines.Points.Add(new Point3D(originX, _height, 0.022));
+            yAxis.Points.Add(new Point3D(originX, 0, 0.022));
+            yAxis.Points.Add(new Point3D(originX, _height, 0.022));
         }
 
-        return lines;
+        if (xAxis.Points.Count > 0) AddVisual("axes", xAxis);
+        if (yAxis.Points.Count > 0) AddVisual("axes", yAxis);
+
+        if (originX >= 0 && originX <= _width && originY >= 0 && originY <= _height)
+        {
+            var origin = NewLines(Colors.White, 1.8);
+            double size = Math.Clamp(Math.Max(_width, _height) * 0.012, 0.8, 2.2);
+            origin.Points.Add(new Point3D(originX - size, originY, 0.024));
+            origin.Points.Add(new Point3D(originX + size, originY, 0.024));
+            origin.Points.Add(new Point3D(originX, originY - size, 0.024));
+            origin.Points.Add(new Point3D(originX, originY + size, 0.024));
+            AddVisual("axes", origin);
+        }
     }
 
     // ------------------------------------------------------------------ superfície do mapa
@@ -415,9 +490,9 @@ public partial class ViewportView : UserControl
     }
 
     /// <summary>Geometry identity of the map: a new one means a new scene.</summary>
-    private string MapKey() => CompleteGrid() is ProbeGrid grid
+    private string MapKey() => DisplayGrid() is ProbeGrid grid
         ? FormattableString.Invariant(
-            $"{grid.Min.X:F3}|{grid.Min.Y:F3}|{grid.Max.X:F3}|{grid.Max.Y:F3}|{grid.SizeX}x{grid.SizeY}")
+            $"{grid.Min.X:F3}|{grid.Min.Y:F3}|{grid.Max.X:F3}|{grid.Max.Y:F3}|{grid.SizeX}x{grid.SizeY}|{grid.Progress}")
         : string.Empty;
 
     /// <summary>MinHeight read once per update: DisplayPoint asks for it on every segment.</summary>
@@ -864,6 +939,9 @@ public partial class ViewportView : UserControl
 
     private void UpdatePathLayers()
     {
+        bool progressMode = _viewModel?.Machine.VisualLine >= 0;
+        if (!progressMode && _staticPathLayersReady) return;
+
         ClearLayer("cuts");
         ClearLayer("rapids");
 
@@ -872,15 +950,14 @@ public partial class ViewportView : UserControl
         RefreshMapMetrics();
 
         var process = ProcessColor();
-        bool progressMode = _viewModel?.Machine.VisualLine >= 0;
         int currentLine = _viewModel?.Machine.VisualLine ?? -1;
 
         Color doneColor = Color.FromArgb(132, 0xFF, 0x3D, 0x9A);
         Color pendingColor = progressMode
             ? ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F))
             : process;
-        Color rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x4A, 0x55, 0x66));
-        rapidColor.A = 180;
+        Color rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
+        rapidColor.A = 125;
 
         var completed = new List<Point3D>();
         var pending = new List<Point3D>();
@@ -947,11 +1024,11 @@ public partial class ViewportView : UserControl
             for (int band = 0; band < depthBands.Length; band++)
             {
                 Color depthColor = ShadeProcessColor(process, 0.52 + 0.12 * band);
-                AddVisual("cuts", CreateLines(depthBands[band], depthColor, 1.9));
+                AddVisual("cuts", CreateLines(depthBands[band], depthColor, 2.25));
             }
         }
 
-        AddVisual("cuts", CreateLines(feedLinks, rapidColor, 1.0));
+        AddVisual("cuts", CreateLines(feedLinks, rapidColor, 1.15));
 
         if (drillPoints.Count > 0)
         {
@@ -964,7 +1041,8 @@ public partial class ViewportView : UserControl
             AddVisual("cuts", points);
         }
 
-        AddVisual("rapids", CreateLines(rapids, rapidColor, 1.0));
+        AddVisual("rapids", CreateLines(rapids, rapidColor, 0.85));
+        if (!progressMode) _staticPathLayersReady = true;
     }
 
     private Point3D DisplayPoint(Point3D point) => DisplayPoint(point, rapid: false);
@@ -1068,6 +1146,10 @@ public partial class ViewportView : UserControl
         Color process = _viewModel?.Queue.Count > 0 && _viewModel.Queue[0].Accent is SolidColorBrush brush
             ? brush.Color
             : ThemeColor("Color.Isolation", Color.FromRgb(0x2D, 0xE2, 0xE6));
+
+        // Keep the machining path visually dominant over travel and background.
+        // Preserve the process accent while lifting its contrast for the dark 3D scene.
+        process = Blend(process, Colors.White, 0.22);
 
         // Sobre a superfície do mapa a cor do processo se perde (ciano sobre ciano). Aclarar o
         // traçado mantém o caminho legível sem trocar a codificação de cor.
@@ -1188,9 +1270,16 @@ public partial class ViewportView : UserControl
         if (sender is not CheckBox { Tag: string layer } checkbox) return;
 
         SetLayerVisibility(layer, checkbox.IsChecked == true);
-        if (layer != "map") return;
+        if (layer != "map" && layer != "probe") return;
 
         // The surface sets the height the toolpath rides on, so the paths follow the toggle.
+        _staticPathLayersReady = false;
+        if (layer == "probe")
+        {
+            ClearLayer("probe");
+            AddProbeGridVisual();
+            return;
+        }
         UpdatePathLayers();
         UpdateToolMarker();
     }
@@ -1201,6 +1290,7 @@ public partial class ViewportView : UserControl
             || !double.TryParse(value, out double exaggeration)) return;
 
         _zExaggeration = exaggeration;
+        _staticPathLayersReady = false;
         UpdateMapSurface();
         UpdatePathLayers();
         UpdateToolMarker();
