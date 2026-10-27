@@ -165,7 +165,7 @@ public partial class MachineViewModel : ObservableObject
         dispatcher.BeginInvoke(() =>
         {
             var machine = _service.Machine;
-            Connected = machine?.Connected == true;
+            Connected = _service.IsConnected;
 
             IsZeroX = _service.ZeroXSet;
             IsZeroY = _service.ZeroYSet;
@@ -174,7 +174,7 @@ public partial class MachineViewModel : ObservableObject
             RapidOverride = _service.RapidOverride;
             SpindleOverride = _service.SpindleOverride;
 
-            if (machine is null || !machine.Connected)
+            if (!_service.IsConnected)
             {
                 Status = "Desconectado";
                 IsHomed = false;
@@ -183,7 +183,24 @@ public partial class MachineViewModel : ObservableObject
                 return;
             }
 
-            Status = machine.Status;
+            Status = _service.Status;
+            if (_service.IsSimulation)
+            {
+                IsHomed = _service.IsHomed;
+                PosX = MachinePosX = _service.SimX;
+                PosY = MachinePosY = _service.SimY;
+                PosZ = MachinePosZ = _service.SimZ;
+                Position = $"X {PosX,9:0.000}    Y {PosY,9:0.000}    Z {PosZ,9:0.000}";
+                LineCurrent = _service.SimFilePosition;
+                LineTotal = _service.SimFileCount;
+                ProgressActive = _service.SimFileCount > 0 && _service.SimFilePosition < _service.SimFileCount;
+                JobProgress = _service.SimFileCount == 0 ? 0 : (double)_service.SimFilePosition / _service.SimFileCount;
+                OnPropertyChanged(nameof(VisualLine));
+                OnPropertyChanged(nameof(DisplayLine));
+                UpdateEstimate();
+                return;
+            }
+            if (machine is null) return;
             var p = machine.WorkPosition;
             PosX = p.X;
             PosY = p.Y;
@@ -277,7 +294,7 @@ public partial class MachineViewModel : ObservableObject
         {
             if (!_service.Connect(SelectedPort!, Baud))
             {
-                _status($"A porta {SelectedPort} não abriu. Feche o Candle (ou outro programa) e tente de novo.");
+                _status($"A porta {SelectedPort} não abriu. Feche outro programa que esteja usando a porta e tente de novo.");
                 return;
             }
 
@@ -287,6 +304,13 @@ public partial class MachineViewModel : ObservableObject
         {
             _status("Falha ao conectar: " + ex.Message);
         }
+    }
+
+    [RelayCommand]
+    private void Simulate()
+    {
+        _service.ConnectSimulator();
+        _status("Simulador CNC conectado. Pode testar homing, zero, probe e execução.");
     }
 
     [RelayCommand]

@@ -1,3 +1,4 @@
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
@@ -30,6 +31,7 @@ public partial class ProbeViewModel : ObservableObject
     [ObservableProperty] private string range = "";
     [ObservableProperty] private string fileLabel = "";
     [ObservableProperty] private bool hasMap;
+    [ObservableProperty] private string workflowStatus = "1. Abra um G-code. 2. Faça homing. 3. Zere X, Y e Z. 4. Sonde. 5. Aplique o mapa.";
 
     /// <summary>Quantos pontos a grade terá e com que passo — o que o operador quer saber antes de sondar.</summary>
     [ObservableProperty] private string gridSummary = "Abra um G-code para calcular a grade.";
@@ -37,16 +39,44 @@ public partial class ProbeViewModel : ObservableObject
     /// <summary>Aplicar/salvar só faz sentido com uma grade medida por inteiro.</summary>
     public bool CanApplyMap => HasMap && Grid?.HasCompleteData == true;
 
-    partial void OnColumnsChanged(int value) => UpdateGridSummary();
+    partial void OnColumnsChanged(int value)
+    {
+        UpdateGridSummary();
+        UpdatePreviewGrid();
+    }
 
-    partial void OnRowsChanged(int value) => UpdateGridSummary();
+    partial void OnRowsChanged(int value)
+    {
+        UpdateGridSummary();
+        UpdatePreviewGrid();
+    }
 
-    partial void OnMarginChanged(double value) => UpdateGridSummary();
+    partial void OnMarginChanged(double value)
+    {
+        UpdateGridSummary();
+        UpdatePreviewGrid();
+    }
+
+    [RelayCommand]
+    private void FitToFile()
+    {
+        if (_file is null)
+        {
+            Status = "Abra um G-code antes de ajustar a grade.";
+            return;
+        }
+
+        Margin = 0;
+        Status = "Grade ajustada aos limites de corte do G-code.";
+        UpdateGridSummary();
+        UpdatePreviewGrid();
+    }
 
     partial void OnHasMapChanged(bool value)
     {
         OnPropertyChanged(nameof(CanApplyMap));
         ApplyMapCommand.NotifyCanExecuteChanged();
+        UpdateWorkflowStatus();
     }
 
     private void UpdateGridSummary()
@@ -68,9 +98,30 @@ public partial class ProbeViewModel : ObservableObject
         int rows = Math.Max(2, Rows);
         double width = max.X - min.X + 2 * Math.Max(0, Margin);
         double height = max.Y - min.Y + 2 * Math.Max(0, Margin);
+        double spacing = Math.Max(width / (cols - 1), height / (rows - 1));
+        var grid = ProbeGrid.ForJob(min, max, Math.Max(0, Margin), Math.Max(0.5, spacing));
 
-        GridSummary = $"{cols} × {rows} = {cols * rows} pontos · passo {width / (cols - 1):0.#} × {height / (rows - 1):0.#} mm"
+        GridSummary = $"{grid.SizeX} × {grid.SizeY} = {grid.TotalPoints} pontos · passo {grid.GridX:0.#} × {grid.GridY:0.#} mm"
                     + $" · área {width:0.#} × {height:0.#} mm";
+    }
+
+    private void UpdatePreviewGrid()
+    {
+        if (_file is null || Running || Grid?.Progress > 0) return;
+
+        var (min, max) = _file.CuttingBounds;
+        if (max.X - min.X <= 0 || max.Y - min.Y <= 0) return;
+
+        int cols = Math.Max(2, Columns);
+        int rows = Math.Max(2, Rows);
+        double width = max.X - min.X + 2 * Math.Max(0, Margin);
+        double height = max.Y - min.Y + 2 * Math.Max(0, Margin);
+        double spacing = Math.Max(width / (cols - 1), height / (rows - 1));
+
+        Grid = ProbeGrid.ForJob(min, max, Math.Max(0, Margin), Math.Max(0.5, spacing));
+        HasMap = false;
+        Range = "";
+        MapUpdated?.Invoke();
     }
 
     public ProbeViewModel()
@@ -78,6 +129,46 @@ public partial class ProbeViewModel : ObservableObject
         // A parada de emergência do cabeçalho tem de encerrar o laço de probe: o token sozinho não
         // interrompe o G38.2 que já está em curso.
         _service.StopRequested += OnStopRequested;
+        _service.Changed += OnMachineChanged;
+    }
+
+    public bool IsProbeReady => CanProbe();
+
+    private void OnMachineChanged()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            UpdateWorkflowStatus();
+            return;
+        }
+
+        dispatcher.BeginInvoke(UpdateWorkflowStatus);
+    }
+
+    private void UpdateWorkflowStatus()
+    {
+        OnPropertyChanged(nameof(IsProbeReady));
+        ProbeCommand.NotifyCanExecuteChanged();
+
+        if (_file is null)
+        {
+            WorkflowStatus = "1. Abra um G-code para definir a área da placa.";
+            return;
+        }
+
+        var facts = _service.Facts(false, false);
+        WorkflowStatus = !facts.Connected
+            ? "2. Conecte a máquina."
+            : !facts.Homed
+                ? "3. Faça homing antes de mover ou sondar."
+                : !facts.ZeroX || !facts.ZeroY || !facts.ZeroZ
+                    ? "4. Em Origem, zere X, Y e Z na posição da placa."
+                    : !facts.Idle
+                        ? "A máquina precisa estar parada antes de iniciar o probe."
+                        : HasMap
+                            ? "Mapa completo. 5. Confira os pontos e clique em Aplicar para nivelar o G-code."
+                            : "5. Confira a grade e clique em Sondar a grade.";
     }
 
     private void OnStopRequested()
@@ -87,9 +178,19 @@ public partial class ProbeViewModel : ObservableObject
         Status = "Probe interrompido pela parada de emergência.";
     }
 
-    partial void OnRunningChanged(bool value) => ProbeCommand.NotifyCanExecuteChanged();
+    partial void OnRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsProbeReady));
+        ProbeCommand.NotifyCanExecuteChanged();
+        UpdateWorkflowStatus();
+    }
 
-    private bool CanProbe() => !Running;
+    private bool CanProbe()
+    {
+        var facts = _service.Facts(false, false);
+        return !Running && _file is not null && facts.Connected && facts.Idle
+            && facts.Homed && facts.ZeroX && facts.ZeroY && facts.ZeroZ;
+    }
 
     public void SetFile(GCodeFile file)
     {
@@ -100,6 +201,8 @@ public partial class ProbeViewModel : ObservableObject
         Status = "Arquivo carregado. Configure a grade e sonde.";
         Range = "";
         UpdateGridSummary();
+        UpdatePreviewGrid();
+        UpdateWorkflowStatus();
         MapUpdated?.Invoke();
     }
 
@@ -112,9 +215,10 @@ public partial class ProbeViewModel : ObservableObject
             return;
         }
 
-        if (_service.Machine?.Connected != true)
+        if (!CanProbe())
         {
-            Status = "Conecte a máquina primeiro (aba Máquina).";
+            UpdateWorkflowStatus();
+            Status = WorkflowStatus;
             return;
         }
 
@@ -128,13 +232,20 @@ public partial class ProbeViewModel : ObservableObject
             return;
         }
 
-        double spacing = Math.Max(width / Math.Max(1, Columns - 1), height / Math.Max(1, Rows - 1));
+        double probeWidth = width + 2 * Math.Max(0, Margin);
+        double probeHeight = height + 2 * Math.Max(0, Margin);
+        double spacing = Math.Max(probeWidth / Math.Max(1, Columns - 1),
+                                  probeHeight / Math.Max(1, Rows - 1));
 
         // A mesma área e o mesmo passo reaproveitam a grade: só os pontos que faltaram são sondados,
         // em vez de medir a placa inteira de novo.
-        bool sameGrid = Grid is not null
-            && Math.Abs(Grid.Min.X - min.X) < 1e-6 && Math.Abs(Grid.Min.Y - min.Y) < 1e-6
-            && Math.Abs(Grid.Max.X - max.X) < 1e-6 && Math.Abs(Grid.Max.Y - max.Y) < 1e-6
+        double expectedMinX = min.X - Math.Max(0, Margin);
+        double expectedMinY = min.Y - Math.Max(0, Margin);
+        double expectedMaxX = max.X + Math.Max(0, Margin);
+        double expectedMaxY = max.Y + Math.Max(0, Margin);
+        bool sameGrid = !HasMap && Grid is not null
+            && Math.Abs(Grid.Min.X - expectedMinX) < 1e-6 && Math.Abs(Grid.Min.Y - expectedMinY) < 1e-6
+            && Math.Abs(Grid.Max.X - expectedMaxX) < 1e-6 && Math.Abs(Grid.Max.Y - expectedMaxY) < 1e-6
             && Math.Abs(Grid.GridX - spacing) < 1e-6 && Math.Abs(Grid.GridY - spacing) < 1e-6;
 
         var grid = sameGrid ? Grid! : ProbeGrid.ForJob(min, max, Margin, Math.Max(0.5, spacing));
@@ -146,7 +257,7 @@ public partial class ProbeViewModel : ObservableObject
 
         // O mapa pertence a este arquivo e a este zero de trabalho; sem isso, aplicar mais tarde
         // contra outro zero desloca todos os Z.
-        var machinePosition = _service.Machine!.WorkPosition;
+        var machinePosition = _service.WorkPosition;
         grid.Context = new ProbeContext(_file.FilePath, machinePosition);
 
         // Every point is checked before the first move: a grid that leaves the work area never starts.
@@ -208,6 +319,15 @@ public partial class ProbeViewModel : ObservableObject
         {
             Status = "Probe interrompido.";
         }
+        catch (Exception ex)
+        {
+            Status = "Falha durante o probe: " + ex.Message;
+            MessageBox.Show(
+                "A sondagem foi interrompida.\n\n" + ex.Message,
+                "Falha no probe",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
         finally
         {
             Running = false;
@@ -224,6 +344,13 @@ public partial class ProbeViewModel : ObservableObject
         if (!limits.IsUsable)
         {
             reason = "Perfil da máquina inválido (aba Configurações).";
+            return false;
+        }
+
+        var facts = _service.Facts(false, false);
+        if (!facts.Connected || !facts.Homed || !facts.ZeroX || !facts.ZeroY || !facts.ZeroZ || !facts.Idle)
+        {
+            reason = WorkflowStatus;
             return false;
         }
 

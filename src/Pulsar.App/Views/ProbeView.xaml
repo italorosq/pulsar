@@ -20,6 +20,14 @@
                            Foreground="{StaticResource Brush.Cyan}" TextWrapping="Wrap" />
             </Border>
 
+            <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+                <StackPanel>
+                    <TextBlock Text="SEQUÊNCIA SEGURA" Style="{StaticResource Micro}" />
+                    <TextBlock Text="{Binding WorkflowStatus}" Style="{StaticResource Label}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
             <Grid Margin="0,12,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -36,9 +44,14 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Margin="4,0,0,0">
                     <TextBlock Text="Margem (mm)" Style="{StaticResource Label}" />
-                    <TextBox Text="{Binding Margin, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox Text="{Binding Margin, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Área adicional fora dos limites de corte do G-code." />
                 </StackPanel>
             </Grid>
+
+            <Button Content="Ajustar área ao G-code" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding FitToFileCommand}" Height="30" Margin="0,8,0,0"
+                    ToolTip="Remove a margem e enquadra a grade nos limites de corte do .nc." />
         </StackPanel>
 
         <!-- ============================ Sondagem ============================ -->
@@ -52,7 +65,8 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                    <TextBlock Text="Profund. (mm)" Style="{StaticResource Label}" />
+                    <TextBlock Text="Profundidade máx. do probe (mm)" Style="{StaticResource Label}"
+                               ToolTip="Quanto a sonda pode descer procurando contato; não é a profundidade de corte." />
                     <TextBox Text="{Binding MaxDepth, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="4,0,4,0">
@@ -65,7 +79,7 @@
                 </StackPanel>
             </Grid>
 
-            <TextBlock Text="Zere o Z em Origem (etapa 3) antes de sondar: o mapa usa esse zero."
+            <TextBlock Text="Profundidade máx. do probe = limite de busca até tocar a placa, não a profundidade do corte. Zere o Z em Origem (etapa 3) antes de sondar: o mapa usa esse zero."
                        Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
             <Grid Margin="0,10,0,0">
@@ -74,7 +88,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button Grid.Column="0" Content="Sondar a grade" Style="{StaticResource BtnPrimary}" Height="32"
-                        Command="{Binding ProbeCommand}" Margin="0,0,8,0" />
+                        Command="{Binding ProbeCommand}" IsEnabled="{Binding IsProbeReady}"
+                        Margin="0,0,8,0" />
                 <Button Grid.Column="1" Content="Parar" Style="{StaticResource BtnSecondary}" Height="32"
                         MinWidth="88" Command="{Binding StopCommand}" />
             </Grid>

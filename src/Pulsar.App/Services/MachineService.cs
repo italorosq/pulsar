@@ -2,8 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using coppercli.Core.Communication;
 using coppercli.Core.Controllers;
-using coppercli.Core.Settings;
 using coppercli.Core.Util;
+using coppercli.Core.Settings;
 using Pulsar.App.ViewModels;
 using Pulsar.Core.Jobs;
 using Pulsar.Core.Safety;
@@ -11,16 +11,33 @@ using Pulsar.Core.Safety;
 namespace Pulsar.App.Services;
 
 /// <summary>
-/// Thin wrapper over the vendored coppercli machine: connection, homing, zero, probing and file
-/// streaming. The UI never sends a line the core would not send. Every motion that starts here is
-/// checked against <see cref="Limits"/> first.
+/// Thin wrapper over the embedded machine core: connection, homing, zero, probing and file
+/// streaming. The UI never sends an unchecked motion. Every motion that starts here is checked
+/// against <see cref="Limits"/> first.
 /// </summary>
 public sealed class MachineService : IDisposable
 {
     private Machine? _machine;
+    private bool _simulation;
+    private bool _simHomed;
+    private double _simX, _simY, _simZ;
+    private int _simFilePosition, _simFileCount;
+    private CancellationTokenSource? _simRun;
     private bool _zeroX, _zeroY, _zeroZ;
 
     public Machine? Machine => _machine;
+    public bool IsConnected => _simulation || _machine?.Connected == true;
+    public bool IsSimulation => _simulation;
+    public bool IsHomed => _simulation ? _simHomed : _machine?.IsHomed == true;
+    public string Status => _simulation ? (_simRun is null ? "Idle (simulador)" : "Run (simulador)") : _machine?.Status ?? "Desconectado";
+    public double SimX => _simX;
+    public double SimY => _simY;
+    public double SimZ => _simZ;
+    public int SimFilePosition => _simFilePosition;
+    public int SimFileCount => _simFileCount;
+    public Vector3 WorkPosition => _simulation
+        ? new Vector3(_simX, _simY, _simZ)
+        : _machine?.WorkPosition ?? new Vector3(double.NaN, double.NaN, double.NaN);
 
     /// <summary>The work area from the machine profile; refreshed when the settings are saved.</summary>
     public MachineLimits Limits { get; set; } = SettingsViewModel.LoadOrDefault().ToLimits();
@@ -43,6 +60,17 @@ public sealed class MachineService : IDisposable
 
     /// <summary>O spindle está girando? O arquivo pode ter ligado com o próprio M3.</summary>
     public bool SpindleRunning => _machine is { Connected: true } m && m.SpindleSpeedRealtime > 0;
+
+    public void ConnectSimulator()
+    {
+        Disconnect();
+        _simulation = true;
+        _simHomed = false;
+        _simX = _simY = _simZ = 0;
+        _simFilePosition = _simFileCount = 0;
+        Message?.Invoke("Simulador CNC conectado. Nenhum movimento real será enviado.");
+        Changed?.Invoke();
+    }
 
     /// <summary>Os stops do arquivo carregado; recalculados a cada troca de arquivo.</summary>
     public void SetToolStops(IReadOnlyList<ToolStop> stops)
@@ -210,6 +238,9 @@ public sealed class MachineService : IDisposable
 
     public void Disconnect()
     {
+        _simRun?.Cancel();
+        _simRun = null;
+        _simulation = false;
         try { _machine?.Disconnect(); } catch (Exception) { /* closing */ }
         _machine = null;
         SpindleIsOn = false;
@@ -227,6 +258,12 @@ public sealed class MachineService : IDisposable
     /// <summary>What the preflight needs to know about the machine right now.</summary>
     public MachineFacts Facts(bool heightMapApplied, bool heightMapComplete)
     {
+        if (_simulation)
+        {
+            return new MachineFacts(true, _simRun is null, _simHomed, _zeroX, _zeroY, _zeroZ,
+                heightMapApplied, heightMapComplete, false);
+        }
+
         var machine = _machine;
         bool connected = machine?.Connected == true;
 
@@ -242,13 +279,40 @@ public sealed class MachineService : IDisposable
             StoppedWhileCutting: connected && machine!.StoppedWhileCutting);
     }
 
-    public void Send(string line) => _machine?.SendLine(line);
+    public void Send(string line)
+    {
+        if (_simulation) return;
+        _machine?.SendLine(line);
+    }
 
-    public void Jog(char axis, double distance, double feed) => _machine?.Jog(axis, distance, feed);
+    public void Jog(char axis, double distance, double feed)
+    {
+        if (_simulation)
+        {
+            switch (char.ToUpperInvariant(axis))
+            {
+                case 'X': _simX += distance; break;
+                case 'Y': _simY += distance; break;
+                case 'Z': _simZ += distance; break;
+            }
+            Changed?.Invoke();
+            return;
+        }
+        _machine?.Jog(axis, distance, feed);
+    }
 
     /// <summary>Homes with the core's cycle, which is the only path that marks the machine homed.</summary>
     public async Task<HomingOutcome> HomeAsync(CancellationToken ct = default)
     {
+        if (_simulation)
+        {
+            await Task.Delay(350, ct);
+            _simX = _simY = _simZ = 0;
+            _simHomed = true;
+            Changed?.Invoke();
+            return HomingOutcome.Homed;
+        }
+
         if (_machine is null || !_machine.Connected)
         {
             return HomingOutcome.Interrupted("Máquina desconectada.");
@@ -263,6 +327,14 @@ public sealed class MachineService : IDisposable
     /// </summary>
     public async Task<string?> ZeroAsync(bool x, bool y, bool z)
     {
+        if (_simulation)
+        {
+            if (!_simHomed) return "Faça homing antes de zerar.";
+            _zeroX |= x; _zeroY |= y; _zeroZ |= z;
+            Changed?.Invoke();
+            return null;
+        }
+
         if (_machine is null || !_machine.Connected) return "Máquina desconectada.";
         if (!MachineWait.IsIdle(_machine)) return "A máquina precisa estar parada para zerar.";
 
@@ -287,6 +359,16 @@ public sealed class MachineService : IDisposable
                                                              double maxDepth, double feed,
                                                              CancellationToken ct = default)
     {
+        if (_simulation)
+        {
+            if (!_simHomed) return (false, 0);
+            await Task.Delay(80, ct);
+            double z = 0.18 * Math.Sin(x / 8) + 0.12 * Math.Cos(y / 11);
+            _simX = x; _simY = y; _simZ = z;
+            Changed?.Invoke();
+            return (true, z);
+        }
+
         if (_machine is null || !_machine.Connected) return (false, 0);
         if (!ProbeWithinLimits(x, y, safeZ, maxDepth)) return (false, 0);
         if (MachineWait.GetActivity(_machine) == MachineActivity.Alarm) return (false, 0);
@@ -353,6 +435,16 @@ public sealed class MachineService : IDisposable
     /// <returns>Null on success, otherwise why it failed.</returns>
     public async Task<string?> ProbeZAsync(double maxDepth, double feed, double probeThickness = 0)
     {
+        if (_simulation)
+        {
+            if (!_simHomed) return "Faça homing antes de sondar.";
+            await Task.Delay(250);
+            _simZ = probeThickness;
+            _zeroZ = true;
+            Changed?.Invoke();
+            return null;
+        }
+
         if (_machine is null || !_machine.Connected) return "Máquina desconectada.";
         if (!MachineWait.IsIdle(_machine)) return "A máquina precisa estar parada para sondar.";
         if (maxDepth <= 0 || maxDepth > Limits.MaxDepthMm)
@@ -410,6 +502,17 @@ public sealed class MachineService : IDisposable
     /// <summary>Queues the lines for streaming. The caller has already passed the preflight.</summary>
     public bool RunLines(IReadOnlyList<string> lines)
     {
+        if (_simulation)
+        {
+            if (_simRun is not null || !_simHomed) return false;
+            _simFileCount = lines.Count;
+            _simFilePosition = 0;
+            _simRun = new CancellationTokenSource();
+            _ = SimulateRunAsync(lines, _simRun);
+            Changed?.Invoke();
+            return true;
+        }
+
         if (_machine is null || !_machine.Connected) return false;
 
         // Sem reset, a segunda execução do mesmo arquivo cai no índice do M6 já confirmado e a pausa
@@ -418,6 +521,27 @@ public sealed class MachineService : IDisposable
 
         if (!_machine.SetFile(lines.ToList())) return false;
         return _machine.FileStart();
+    }
+
+    private async Task SimulateRunAsync(IReadOnlyList<string> lines, CancellationTokenSource source)
+    {
+        try
+        {
+            for (_simFilePosition = 0; _simFilePosition < lines.Count; _simFilePosition++)
+            {
+                source.Token.ThrowIfCancellationRequested();
+                await Task.Delay(35, source.Token);
+                Changed?.Invoke();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _simRun = null;
+            Changed?.Invoke();
+        }
     }
 
     public bool ZeroXSet => _zeroX;
@@ -444,6 +568,14 @@ public sealed class MachineService : IDisposable
     public void Stop()
     {
         StopRequested?.Invoke();
+        if (_simulation)
+        {
+            _simRun?.Cancel();
+            _simRun = null;
+            ClearZero();
+            Changed?.Invoke();
+            return;
+        }
         _machine?.FeedHold();
         _machine?.SoftReset();
         SpindleIsOn = false;

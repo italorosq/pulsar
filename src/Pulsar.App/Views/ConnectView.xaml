@@ -51,6 +51,9 @@
                     Command="{Binding ConnectCommand}"
                     MinHeight="{StaticResource Height.ControlLg}"
                     AutomationProperties.Name="Conectar" />
+            <Button Content="Simular CNC (teste)" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding SimulateCommand}" Margin="0,8,0,0"
+                    AutomationProperties.Name="Simular CNC" />
             <Button Content="Desconectar" Style="{StaticResource BtnSecondary}"
                     Command="{Binding DisconnectCommand}" Margin="0,8,0,0"
                     AutomationProperties.Name="Desconectar" />
