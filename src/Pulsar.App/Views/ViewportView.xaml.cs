@@ -27,12 +27,15 @@ public partial class ViewportView : UserControl
     private double _minY;
     private double _width = 100;
     private double _height = 80;
+    private bool _fitPending = true;
 
     public ViewportView()
     {
         InitializeComponent();
 
         DataContextChanged += (_, _) => Attach();
+        Loaded += (_, _) => TryFit();
+        SizeChanged += (_, _) => TryFit();
         Unloaded += (_, _) => Detach();
     }
 
@@ -111,7 +114,7 @@ public partial class ViewportView : UserControl
         _tool = ToolMarker();
         Add(_tool);
         UpdateTool();
-        Fit();
+        SetIso();
     }
 
     private void Add(Visual3D visual)
@@ -282,7 +285,7 @@ public partial class ViewportView : UserControl
         Viewport.Camera = new OrthographicCamera(
             new Point3D(_width / 2, _height / 2, Math.Max(_width, _height) * 1.8),
             new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 1);
-        Fit();
+        RequestFit();
     }
 
     private void OnIso(object sender, RoutedEventArgs e) => SetIso();
@@ -292,10 +295,10 @@ public partial class ViewportView : UserControl
         Viewport.Camera = new PerspectiveCamera(
             new Point3D(_width / 2, -Math.Max(_width, _height) * 1.6, _height / 2),
             new Vector3D(0, 1, 0), new Vector3D(0, 0, 1), 45);
-        Fit();
+        RequestFit();
     }
 
-    private void OnFit(object sender, RoutedEventArgs e) => Fit();
+    private void OnFit(object sender, RoutedEventArgs e) => RequestFit();
 
     private void SetIso()
     {
@@ -305,8 +308,21 @@ public partial class ViewportView : UserControl
             new Point3D(_width / 2 - span * 0.9, _height / 2 - span * 1.2, span * 1.3),
             new Vector3D(span * 0.9, span * 1.2, -span * 1.3),
             new Vector3D(0, 0, 1), 45);
-        Fit();
+        RequestFit();
     }
 
-    private void Fit() => Viewport.ZoomExtents(0);
+    private void RequestFit()
+    {
+        _fitPending = true;
+        TryFit();
+    }
+
+    /// <summary>Frames the scene once the viewport has a size; ZoomExtents before layout frames nothing.</summary>
+    private void TryFit()
+    {
+        if (!_fitPending || !IsLoaded || ActualWidth < 10 || ActualHeight < 10) return;
+
+        _fitPending = false;
+        Viewport.ZoomExtents(0);
+    }
 }
