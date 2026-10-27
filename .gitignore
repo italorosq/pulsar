@@ -10,3 +10,7 @@ TestResults/
 *.pulsar
 reports/
 *.log
+
+# Fixtures de teste precisam entrar no clone: a suíte do sanitizador/nivelamento depende delas.
+!tests/fixtures/*.nc
+!tests/fixtures/**

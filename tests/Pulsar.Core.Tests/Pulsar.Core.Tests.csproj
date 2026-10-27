@@ -19,6 +19,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pulsar.Core\Pulsar.Core.csproj" />
+    <!-- The G-code parser, the height map and the job preflight's G-code scan live in the
+         vendored core; these tests audit that pipeline against the machine. -->
+    <ProjectReference Include="..\..\src\coppercli.Core\coppercli.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
