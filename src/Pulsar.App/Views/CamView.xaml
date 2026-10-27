@@ -1,0 +1,65 @@
+<UserControl x:Class="Pulsar.App.Views.CamView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Style="{StaticResource Card}" VerticalAlignment="Top">
+            <StackPanel>
+                <TextBlock Text="Isolamento" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                <TextBlock Text="Profundidade (mm)" Style="{StaticResource Subtle}" />
+                <TextBox Text="{Binding Depth, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+
+                <TextBlock Text="Passadas" Style="{StaticResource Subtle}" />
+                <TextBox Text="{Binding Passes, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+
+                <TextBlock Text="Ponta da V-bit (mm)" Style="{StaticResource Subtle}" />
+                <TextBox Text="{Binding Diameter, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+
+                <TextBlock Text="Ângulo da V-bit (°)" Style="{StaticResource Subtle}" />
+                <TextBox Text="{Binding Angle, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+
+                <TextBlock Text="Espessura da placa (mm)" Style="{StaticResource Subtle}" />
+                <TextBox Text="{Binding Thickness, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+
+                <CheckBox Content="Deixar tabs no contorno" IsChecked="{Binding Tabs}" />
+
+                <Button Content="Gerar CAM" Style="{StaticResource Primary}"
+                        Command="{Binding GenerateCommand}" Margin="0,14,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="12,0,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Operações" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <ListView ItemsSource="{Binding Operations}" Background="Transparent"
+                              Foreground="{StaticResource Text}" BorderThickness="0">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Operação" Width="180" DisplayMemberBinding="{Binding Name}" />
+                                <GridViewColumn Header="Ferramenta" Width="200" DisplayMemberBinding="{Binding Tool}" />
+                                <GridViewColumn Header="Caminhos" Width="90" DisplayMemberBinding="{Binding Paths}" />
+                                <GridViewColumn Header="Comprimento" Width="110" DisplayMemberBinding="{Binding Length}" />
+                                <GridViewColumn Header="Z" Width="80" DisplayMemberBinding="{Binding Depth}" />
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,12,0,0">
+                <TextBlock Text="{Binding Validation}" TextWrapping="Wrap" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

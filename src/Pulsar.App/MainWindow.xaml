@@ -1,12 +1,61 @@
 ﻿<Window x:Class="Pulsar.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:Pulsar.App"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="Pulsar — fresagem de PCB"
+        Height="760" Width="1180"
+        MinHeight="600" MinWidth="960"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}">
 
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="{StaticResource Panel}"
+                BorderBrush="{StaticResource Border}" BorderThickness="0,0,1,0">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Margin="18,22,18,18">
+                    <TextBlock Text="PULSAR" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Accent}" />
+                    <TextBlock Text="fresagem de PCB" Style="{StaticResource Subtle}" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Top">
+                    <Button Style="{StaticResource Nav}" Content="1  Importar" Command="{Binding NavigateCommand}" CommandParameter="import" />
+                    <Button Style="{StaticResource Nav}" Content="2  CAM" Command="{Binding NavigateCommand}" CommandParameter="cam" />
+                    <Button Style="{StaticResource Nav}" Content="3  Prévia 3D" Command="{Binding NavigateCommand}" CommandParameter="preview" />
+                    <Button Style="{StaticResource Nav}" Content="4  Máquina" Command="{Binding NavigateCommand}" CommandParameter="machine" />
+                    <Button Style="{StaticResource Nav}" Content="   Configurações" Command="{Binding NavigateCommand}" CommandParameter="settings" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="18,0,18,16">
+                    <TextBlock x:Name="MachineChip" Text="{Binding Machine.Status}" Style="{StaticResource Subtle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Padding="24,18,24,10">
+                <StackPanel>
+                    <TextBlock Text="{Binding PageTitle}" Style="{StaticResource Title}" />
+                    <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource Subtle}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <ContentControl x:Name="ContentHost" Grid.Row="1" Margin="24,0,24,12" />
+
+            <Border Grid.Row="2" Background="{StaticResource Panel}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="24,8">
+                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Subtle}" />
+            </Border>
+        </Grid>
     </Grid>
 </Window>
