@@ -1,20 +1,29 @@
-﻿# Pulsar
+# Pulsar
 
-Fresagem de PCB em CNC GRBL, do Gerber ao G-code, em um lugar sÃ³.
+Sender CNC para placas de circuito em GRBL: abre o G-code de isolamento/furação/contorno
+(FlatCAM ou outro), sonda a superfície com mapa de altura, aplica o nivelamento só no corte,
+re-fresca por área e executa o job — com spindle e troca de ferramenta guiadas.
 
-Pulsar pega a saÃ­da do KiCad (Gerber + Excellon), gera isolamento, furaÃ§Ã£o e contorno,
-mostra a placa em 3D, sonda a superfÃ­cie e executa o job na mÃ¡quina â€” sem FlatCAM.
-
-- **MÃ¡quina alvo:** TwoTrees TTC450 Pro (GRBL 32-bit / ESP32, CH340, 115200).
-- **Interface:** WPF (Windows), em portuguÃªs.
-- **Escopo v1:** placas de uma face. Dupla-face, mÃ¡scara e copper clearing ficam para depois.
+- **Máquina alvo:** TwoTrees TTC450 Pro (GRBL 32-bit / ESP32, CH340, 115200).
+- **Interface:** WPF (Windows), em português.
+- **Escopo v1:** placas de uma face, job supervisionado. Dupla-face, máscara e copper clearing ficam para depois.
 - **Base de controle:** [`coppercli.Core`](https://github.com/thomergil/coppercli) vendorizado
-  (commit `609e8ee`, MIT) â€” ver `docs/UPSTREAM.md`.
+  (commit `609e8ee`, MIT) — ver `docs/UPSTREAM.md`.
 
-## Estado
+## O que já faz
 
-Fases 0 e 1 concluÃ­das: soluÃ§Ã£o, nÃºcleo de mÃ¡quina vendorizado, importaÃ§Ã£o Gerber/Excellon,
-classificaÃ§Ã£o de camadas e projeto `.pulsar`. 619 testes verdes. PrÃ³xima: CAM e G-code.
+- **Pré-processamento de segurança:** arquivo cru sanitizado antes do parse (`X.5` vira `X0.5`,
+  deslocamento com Z≥0 vira `G0`, `G91`/`G18`/`M98` recusam o arquivo com linha e motivo).
+- **Probe:** grade configurável com resumo antes de sondar, parada real no meio, Z do contato,
+  `G10 L20` para o job cortar na profundidade medida; mapa salvável/carregável (`.pgrid`).
+- **Nivelamento:** mapa aplicado **só ao corte** — travel nunca desce, `G0` nunca fica abaixo de zero.
+- **Re-fresagem por área:** repete só os cortes dentro do retângulo escolhido, com o mesmo pré-voo.
+- **Spindle e M6:** RPM/liga/desliga na tela, liga no início e desliga no fim; o M6 pausa o job com
+  banner, exige zero de Z novo e retoma do ponto exato.
+- **Visual:** placa e grade do tamanho do arquivo, mapa 3D colorido por altura, vista Iso/Topo/Frente,
+  exagero de Z.
+
+Estado detalhado e pendências: `docs/HANDOFF.md`.
 
 ## Build
 
@@ -23,13 +32,17 @@ dotnet build Pulsar.sln
 dotnet test Pulsar.sln
 ```
 
-Requer .NET SDK 10 (pinado em `global.json`).
+Requer .NET SDK 10 (pinado em `global.json`). Executável distribuível:
 
-## DocumentaÃ§Ã£o
+```powershell
+dotnet publish src/Pulsar.App/Pulsar.App.csproj -c Release -r win-x64 --self-contained true ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true ^
+  -o artifacts/publish/win-x64
+```
 
-- `AGENTS.md` â€” invariantes e regras para agentes.
-- `docs/HANDOFF.md` â€” estado atual e prÃ³ximo passo.
-- `docs/UPSTREAM.md` â€” origem e sincronizaÃ§Ã£o do nÃºcleo vendorizado.
-- `docs/machine/ttc450-pro.json` â€” perfil da mÃ¡quina.
+## Documentação
 
-
+- `AGENTS.md` — invariantes e regras para agentes.
+- `docs/HANDOFF.md` — estado atual e próximo passo.
+- `docs/UPSTREAM.md` — origem e sincronização do núcleo vendorizado.
+- `docs/machine/ttc450-pro.json` — perfil da máquina.
