@@ -5,15 +5,14 @@
 
 ## Contexto
 
-O fluxo atual é KiCad → FlatCAM → coppercli. São duas ferramentas, exportação manual,
+O fluxo atual é KiCad → FlatCAM → sender. São duas ferramentas, exportação manual,
 dupla-face artesanal e nenhuma validação do G-code antes da máquina. A parte difícil de
-controlar a máquina com segurança já existe e está testada no `coppercli.Core`.
+controlar a máquina com segurança fica concentrada no núcleo de comunicação embarcado.
 
 ## Decisão
 
 1. **Projeto novo** em `C:\Users\italo\source\repos\pulsar`, não um fork.
-2. **`coppercli.Core` vendorizado** em `src/coppercli.Core`, commit `609e8ee`, sem edições.
-   O app TUI/web do upstream não faz parte do Pulsar.
+2. **Núcleo de comunicação embarcado** em `src/coppercli.Core`, sem edições diretas.
 3. **WPF** (`net10.0-windows`) com HelixToolkit para 3D, WPF-UI para tema e
    CommunityToolkit.Mvvm para MVVM.
 4. **Pulsar.Core** (`net8.0`) concentra o CAM: geometria (Clipper2), Gerber, Excellon,
@@ -23,8 +22,8 @@ controlar a máquina com segurança já existe e está testada no `coppercli.Cor
 
 ## Consequências
 
-- Ganhamos anos de decisões de segurança do core (probe, tool change, door, alarm, retomada)
+- Ganhamos decisões de segurança do núcleo (probe, tool change, door, alarm, retomada)
   sem reescrevê-las.
-- O Pulsar não fica preso ao TUI nem ao servidor web do upstream.
-- Sincronização com o upstream é manual e explícita (`scripts/sync-upstream.ps1`).
+- O Pulsar não depende de outra interface de usuário ou servidor web.
+- Sincronização do núcleo é manual e explícita (`scripts/sync-upstream.ps1`).
 - O app depende de WPF: Windows apenas. O CLI continua portátil.

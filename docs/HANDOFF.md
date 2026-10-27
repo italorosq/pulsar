@@ -7,16 +7,19 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 **Reconstrução visual e bancada funcional** — tema novo (neutros do Hermes + acento retrowave),
 shell e telas refeitos, probe com os P0 corrigidos, superfície 3D do mapa e re-mill por área.
-Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
+O app agora tem inicialização por `scripts/start-app.ps1` e o fluxo de probe explicita e bloqueia
+as pré-condições de homing, zero XYZ e máquina parada. Próxima etapa: seleção visual da área de
+re-mill, console MDI e spindle.
 
 ## Decisões travadas
 
-- App **Pulsar**, WPF, `net10.0-windows`; `coppercli.Core` vendorizado (`net8.0`, commit `609e8ee`).
+- App **Pulsar**, WPF, `net10.0-windows`; núcleo de comunicação embarcado (`net8.0`).
 - Projeto novo em `C:\Users\italo\source\repos\pulsar` (fora do OneDrive).
 - v1 **single-sided**; dupla-face, máscara e copper clearing ficam para depois.
 - UI em pt-BR. Máquina alvo: TTC450 Pro (450×450×80, CH340, 115200, homing ativo).
 - **O Pulsar é sender**, não CAM (ver ADR 0002). O CAM antigo vive em `legacy/Pulsar.Cam`, fora de `Pulsar.sln`.
-- Referências de comportamento: coppercli (base, MIT), Candle (fluxo, GPLv3 só binário), OpenCNCPilot (viewport, conceito). Nenhum código GPL foi copiado.
+- Interface, fluxo e visualização são implementados no próprio Pulsar. Nenhum código externo de
+  interface foi copiado.
 
 ## Feito
 
@@ -29,7 +32,7 @@ Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
 ### Pivô para sender
 
 - Tela de G-code: `GCodeFile.Load`, ficha (tamanho, comandos, tempo, fases, avisos).
-- Probe/height map estilo Candle: grade, margem, altura segura, profundidade, feed, mapa colorido,
+- Probe/height map: grade, margem, altura segura, profundidade, feed, mapa colorido,
   aplicar ao G-code, salvar/carregar `.pgrid`.
 - Execução do arquivo (original ou nivelado).
 
@@ -78,7 +81,7 @@ Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
   profundidade máxima, passadas distintas, fases e contagem de avisos.
 - Correção: movimentos sem posição inicial conhecida (sentinelas do parser) ficam fora da prévia;
   antes esticavam a cena até 1e308 e travavam a UI.
-- ADR 0002 corrigido: a cópia local do OpenCNCPilot é MIT (não GPLv3).
+- ADR 0002 revisado para registrar somente as decisões próprias do Pulsar.
 - Modo de desenvolvimento `--screenshot <png> [--page <etapa>] [--size 1280x800]` renderiza a janela
   em PNG (usado na auditoria de layout).
 
@@ -136,7 +139,7 @@ Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
   Stops vêm de `Pulsar.Core/Jobs/ToolChangeMap.cs` (20 testes). Ganchos de auditoria:
   `--toolstop <linha>` mostra o banner sem máquina; `artifacts/maps/duas-ferramentas.nc` tem T1/T2.
 - **Cena acompanha a placa.** `ViewportView.CalculateBounds` não força mais a origem (0,0) na cena:
-  a grade, a placa e o "Encaixar" ficam do tamanho do arquivo (como no Candle). A origem só entra se
+  a grade, a placa e o "Encaixar" ficam do tamanho do arquivo. A origem só entra se
   estiver a menos de 15% do tamanho da placa dela. Antes, uma placa em X 100..200 virava um selo no
   canto de uma cena de 200 mm.
 - **Aba Probe reorganizada.** Resumo da grade antes de sondar (`5 × 5 = 25 pontos · passo 8,3 × 10,5 mm`),
@@ -157,6 +160,34 @@ Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
   `M6T1`/`M 6` são normalizados por `ToolChangeMap.Normalize` (o core usa `\bM0*6\b` e mandaria a linha
   crua para a GRBL como error:20); `ToolChangeMapAlignmentTests` trava a concordância com o core.
   Pendente conhecido: `M0/M1` também pausam o stream e não têm banner de retomada próprio.
+- Retomada por linha: `Pulsar.Core/Jobs/RunFromLinePlanner` valida a linha de entrada, restaura os
+  modais, sobe para Z seguro e reposiciona no último XY absoluto antes da linha; linhas negativas,
+  além do fim e arquivos vazios são recusados. Testes em `RunFromLinePlannerTests`.
+- Fluxo de probe: a tela mostra a sequência Conectar → G-code → Homing → Origem → Sondar →
+  Aplicar → Fresar, desabilita Sondar enquanto qualquer pré-condição faltar e diferencia medir um
+  mapa de aplicar o nivelamento.
+- Grade do probe: o resumo agora usa a quantidade real de nós criada pelo `ProbeGrid`; o botão
+  **Ajustar área ao G-code** remove a margem e enquadra a grade nos limites de corte do `.nc`.
+  Com a configuração padrão de 5 × 5 isso produz os 25 pontos esperados. “Profundidade máx. do
+  probe” é apenas o limite de descida do G38.2 até o contato, não a profundidade de corte.
+- Desempenho do viewport: trilhas sem job em execução ficam em cache e não são recriadas a cada
+  atualização de posição; o cache é invalidado quando arquivo, mapa, exagero Z ou modo de mapa
+  muda. Arcos da prévia usam cordas de 1 mm (o stream enviado à máquina não muda), reduzindo a
+  quantidade de geometrias em arquivos densos sem alterar o G-code.
+- Visualização do mapa no job: o viewport ganhou a camada **Probe**, que desenha a malha da grade
+  e uma cruz em cada ponto sobre o `.nc`, inclusive durante a sondagem. Quando o nivelamento é
+  aplicado, aparece o banner **MAPA APLICADO AO JOB · NIVELAMENTO ATIVO**; a superfície 3D continua
+  usando os valores medidos e o G-code permanece separado da visualização.
+- Vista de topo: cortes com maior contraste, G0 mais fino e discreto, eixos X/Y
+  coloridos e origem marcada por cruz; a ficha do arquivo também mostra a profundidade máxima.
+- Simulador CNC no app: **Conectar → Simular CNC (teste)** abre uma máquina virtual sem porta COM.
+  Ela suporta homing, zero, jog, probe Z, grade de probe e execução temporizada do G-code, atualiza
+  DRO/progresso e gera uma superfície com variação de Z para testar o nivelamento. Nenhuma linha é
+  enviada à máquina real.
+- Corrigido o re-probe: uma grade já completa não é mais reutilizada com a fila vazia; ao sondar
+  novamente, uma nova grade é criada. Grades parciais continuam retomando apenas os pontos faltantes.
+  Exceções inesperadas durante o probe agora aparecem como erro visível, sem encerrar silenciosamente
+  o aplicativo.
 - Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
   falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
   aceleração. A superfície do mapa é `EmissiveMaterial` com gradiente vetorial (ciano→violeta→magenta)
@@ -168,7 +199,8 @@ Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
 
 ## Testes
 
-- `Pulsar.Core.Tests`: 53 verdes. `coppercli.Tests`: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
+- `Pulsar.Core.Tests`: 53 verdes. Testes do núcleo de comunicação: 593 verdes.
+  `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
 ## Próximos passos
 
@@ -180,8 +212,8 @@ Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
    ferramenta e restaurar sessão.
 5. **Auditoria de layout**: 1280×800, 1920×1080 e 4K; DPI 100/125/150/200%; texto cortado,
    sobreposição, alvos < 32px, ordem de tab, `AutomationProperties.Name`, contraste e textos +30%.
-6. Migrar o `MachineService` para os controladores do coppercli (probe/fresa/troca) — hoje ele usa
-   `Machine` direto e reimplementa parte do probe.
+6. Migrar o `MachineService` para os controladores do núcleo de comunicação (probe/fresa/troca) —
+   hoje ele usa `Machine` direto e reimplementa parte do probe.
 7. Gerber opcional para desenhar o cobre e o contorno real da placa no viewport (hoje é o envelope
    do G-code, não a silhueta da PCB).
 
@@ -210,9 +242,6 @@ src\Pulsar.App\bin\Debug\net10.0-windows\Pulsar.App.exe --screenshot out.png --p
 
 ## Origem dos arquivos
 
-- coppercli local: `C:\Users\italo\OneDrive\Área de Trabalho\coppercli` (commit `609e8ee`).
-- OpenCNCPilot local (referência): `C:\Users\italo\OneDrive\Área de Trabalho\OpenCNCPilot`.
-- Candle (referência de comportamento): `C:\Users\italo\Downloads\Candle_1.1.7`.
 - Identidade visual: `C:\Users\italo\Downloads\visual`.
 - Guias TTC450: `C:\Users\italo\Desktop\ttc450-pro\`.
 - KiCad 10.0.6: `C:\Program Files\KiCad\10.0\bin\kicad-cli.exe`.

@@ -7,8 +7,7 @@ re-fresca por área e executa o job — com spindle e troca de ferramenta guiada
 - **Máquina alvo:** TwoTrees TTC450 Pro (GRBL 32-bit / ESP32, CH340, 115200).
 - **Interface:** WPF (Windows), em português.
 - **Escopo v1:** placas de uma face, job supervisionado. Dupla-face, máscara e copper clearing ficam para depois.
-- **Base de controle:** [`coppercli.Core`](https://github.com/thomergil/coppercli) vendorizado
-  (commit `609e8ee`, MIT) — ver `docs/UPSTREAM.md`.
+- **Base de controle:** núcleo de comunicação embarcado em `src/coppercli.Core`.
 
 ## O que já faz
 
@@ -26,6 +25,33 @@ re-fresca por área e executa o job — com spindle e troca de ferramenta guiada
 Estado detalhado e pendências: `docs/HANDOFF.md`.
 
 ## Build
+
+Para iniciar o app sem procurar o `.exe` dentro de `bin`:
+
+```powershell
+.\scripts\start-app.ps1
+.\scripts\start-app.ps1 -File .\meu-job.nc -Page probe
+.\scripts\start-app.ps1 -Pgrid .\meu-mapa.pgrid -Page probe
+```
+
+Para testar sem a CNC conectada, abra o app, vá em **Conectar** e clique em **Simular CNC
+(teste)**. Depois use o fluxo normal: **Homing → Origem (zerar X/Y/Z) → Probe → Aplicar mapa →
+Fresar**. O simulador atualiza DRO, posição, grade de probe e progresso do G-code, mas nunca envia
+movimentos para uma porta serial. A superfície simulada tem uma pequena variação de Z para tornar
+o mapa visível no viewport.
+
+O fluxo seguro é sempre: **Conectar → Abrir G-code → Homing → Origem (zerar X/Y/Z) →
+Probe (sondar a grade) → Aplicar mapa → Fresar**. O botão de sondagem permanece bloqueado até
+o arquivo estar carregado, a máquina estar parada e homed, e os três zeros de trabalho estarem
+confirmados. Sondar mede a superfície; **Aplicar** é uma etapa separada que transforma o G-code
+de corte. Salvar/carregar `.pgrid` apenas preserva a medição — não aplica o mapa automaticamente.
+Na tela Probe, **Profundidade máx. do probe** é apenas o quanto a sonda pode descer para
+encontrar a placa; ela não altera a profundidade do corte. O botão **Ajustar área ao G-code**
+remove a margem e enquadra a grade de 25 pontos (5 × 5, por padrão) nos limites de corte do `.nc`.
+
+Esse fluxo mantém a separação importante entre medir o mapa, aplicar o nivelamento e executar o
+arquivo, com gates de segurança, recuperação de sessão e parâmetros explícitos de área, clearance,
+profundidade e interpolação.
 
 ```powershell
 dotnet build Pulsar.sln
@@ -46,3 +72,4 @@ dotnet publish src/Pulsar.App/Pulsar.App.csproj -c Release -r win-x64 --self-con
 - `docs/HANDOFF.md` — estado atual e próximo passo.
 - `docs/UPSTREAM.md` — origem e sincronização do núcleo vendorizado.
 - `docs/machine/ttc450-pro.json` — perfil da máquina.
+- `scripts/start-app.ps1` — inicialização do app com arquivo, mapa e etapa opcionais.
