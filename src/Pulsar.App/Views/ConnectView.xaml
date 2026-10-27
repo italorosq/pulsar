@@ -2,44 +2,154 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Pulsar.App.Controls">
-    <StackPanel>
-        <TextBlock Text="Conexão" Style="{StaticResource SectionTitle}" />
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <TextBlock Text="Porta" Style="{StaticResource Label}" />
-        <Grid Margin="0,0,0,10">
+        <!-- Porta e velocidade: dois campos na mesma linha, rotulo acima. -->
+        <TextBlock Grid.Row="0" Text="CONEXÃO" Style="{StaticResource Micro}" />
+
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}" />
-            <Button Grid.Column="1" Width="32" Padding="0" Margin="6,0,0,0"
-                    Command="{Binding RefreshPortsCommand}" ToolTip="Atualizar portas"
-                    AutomationProperties.Name="Atualizar portas">
-                <controls:PulsarIcon Icon="sessao" Size="16" />
-            </Button>
+
+            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                <TextBlock Text="Porta" Style="{StaticResource Label}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}"
+                              AutomationProperties.Name="Porta serial" />
+                    <Button Grid.Column="1" Style="{StaticResource BtnIcon}" Margin="4,0,0,0"
+                            Command="{Binding RefreshPortsCommand}" ToolTip="Atualizar portas"
+                            AutomationProperties.Name="Atualizar portas">
+                        <controls:PulsarIcon Icon="sessao" Size="16" />
+                    </Button>
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Width="104">
+                <TextBlock Text="Velocidade" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding BaudRates}" SelectedItem="{Binding Baud}"
+                          AutomationProperties.Name="Velocidade da porta" />
+            </StackPanel>
         </Grid>
 
-        <TextBlock Text="Velocidade" Style="{StaticResource Label}" />
-        <ComboBox ItemsSource="{Binding BaudRates}" SelectedItem="{Binding Baud}" Margin="0,0,0,12" />
-
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <StackPanel Grid.Row="2" Margin="0,16,0,0">
             <Button Content="Conectar" Style="{StaticResource BtnPrimary}"
-                    Command="{Binding ConnectCommand}" Margin="0,0,6,0" MinWidth="96" />
-            <Button Content="Desconectar" Command="{Binding DisconnectCommand}" />
+                    Command="{Binding ConnectCommand}"
+                    MinHeight="{StaticResource Height.ControlLg}"
+                    AutomationProperties.Name="Conectar" />
+            <Button Content="Desconectar" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding DisconnectCommand}" Margin="0,8,0,0"
+                    AutomationProperties.Name="Desconectar" />
         </StackPanel>
 
-        <Border Style="{StaticResource Card}" Padding="10" Background="{StaticResource Brush.Bg2}">
-            <StackPanel>
-                <TextBlock Text="{Binding Status}" Style="{StaticResource Mono}" />
-                <TextBlock Text="{Binding ProbeState}" Style="{StaticResource Label}" Margin="0,4,0,0" />
-            </StackPanel>
+        <!-- Estado: o ponto carrega a leitura, o texto confirma. -->
+        <TextBlock Grid.Row="3" Text="ESTADO" Style="{StaticResource Micro}" Margin="0,24,0,8" />
+
+        <Border Grid.Row="4" Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,10,0">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="{StaticResource Brush.Ok}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="Desconectado">
+                                    <Setter Property="Fill" Value="{StaticResource Brush.TextLow}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+
+                <StackPanel Grid.Column="1">
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
+                                <Setter Property="FontSize" Value="{StaticResource Size.Section}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                <Setter Property="Text" Value="Conectado" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Desconectado">
+                                        <Setter Property="Text" Value="Desconectado" />
+                                        <Setter Property="Foreground" Value="{StaticResource Brush.TextDim}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <TextBlock Text="{Binding Status}"
+                               Margin="0,4,0,0" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Micro}">
+                                <Setter Property="Foreground" Value="{StaticResource Brush.TextLow}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Desconectado">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <TextBlock Text="{Binding ProbeState}" Style="{StaticResource Label}"
+                               Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <TextBlock Text="Console" Style="{StaticResource SectionTitle}" Margin="0,16,0,8" />
-        <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                 Height="240" TextWrapping="NoWrap" FontSize="11"
-                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                 Background="{StaticResource Brush.Bg0}"
-                 AutomationProperties.Name="Console G-code" />
-    </StackPanel>
+        <TextBlock Grid.Row="5" Text="CONSOLE" Style="{StaticResource Micro}" Margin="0,24,0,8" />
+
+        <Border Grid.Row="6" Background="{StaticResource Brush.Bg0}"
+                BorderBrush="{StaticResource Brush.Line}" BorderThickness="1"
+                CornerRadius="{StaticResource Corner.Control}"
+                MinHeight="120">
+            <Grid>
+                <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap" FontFamily="{StaticResource Font.Mono}" FontSize="11"
+                         Background="Transparent" BorderThickness="0" Padding="8"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="Console G-code" />
+
+                <TextBlock Text="Sem atividade na porta serial."
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" Margin="16"
+                           IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
+                            <Setter Property="FontSize" Value="{StaticResource Size.Unit}" />
+                            <Setter Property="Foreground" Value="{StaticResource Brush.TextLow}" />
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Log}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>

@@ -4,6 +4,8 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Services;
+using Pulsar.Core.GCode;
+using Pulsar.Core.Jobs;
 using Pulsar.Core.Safety;
 using coppercli.Core.Controllers;
 using coppercli.Core.GCode;
@@ -22,6 +24,7 @@ public partial class MachineViewModel : ObservableObject
     private JobPosition _jobPosition;
     private GrblVector3? _timelineTopSpeeds;
     private bool _heightMapApplied;
+    private bool _jobCompleted;
 
     public ObservableCollection<string> Ports { get; } = new();
 
@@ -34,10 +37,16 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private double jogFeed = 1000;
     [ObservableProperty] private double probeDepth = 3;
     [ObservableProperty] private double probeFeed = 50;
+
+    /// <summary>Espessura da placa de toque: o contato é na face de cima dela.</summary>
+    [ObservableProperty] private double probeThickness = 0;
     [ObservableProperty] private string log = "";
     [ObservableProperty] private string jobInfo = "Nenhum G-code carregado.";
     [ObservableProperty] private string probeState = "Probe: aberto";
     [ObservableProperty] private string preflightMessage = "";
+
+    /// <summary>Linhas recusadas pelo sanitizador (G91, G18, M98, ...): o job não pode rodar.</summary>
+    [ObservableProperty] private string sanitizerMessage = "";
     [ObservableProperty] private double posX;
     [ObservableProperty] private double posY;
     [ObservableProperty] private double posZ;
@@ -144,6 +153,7 @@ public partial class MachineViewModel : ObservableObject
         _status = status;
         _service.Changed += OnChanged;
         _service.Message += AppendLog;
+        _service.ToolChangePaused += OnToolChangePaused;
         RefreshPorts();
     }
 
@@ -211,6 +221,25 @@ public partial class MachineViewModel : ObservableObject
 
             IsHomed = machine.IsHomed;
             ProbeState = machine.PinStateProbe ? "Probe: fechado (encostado)" : "Probe: aberto";
+
+            // Fim do arquivo: sem isso o app fica para sempre em "executando", com a barra cheia e a
+            // ferramenta marcada como atual.
+            if (!_jobCompleted && ProgressActive && machine.File.Count > 0
+                && machine.FilePosition >= machine.File.Count
+                && MachineWait.GetActivity(machine) == MachineActivity.Idle)
+            {
+                _jobCompleted = true;
+                ProgressActive = false;
+                JobProgress = 1;
+                _status("Job concluído.");
+
+                // Fim de arquivo com o eixo girando é o jeito mais fácil de perder a peça (ou a mão).
+                // M5 direto: o arquivo pode ter ligado o spindle com o próprio M3.
+                _service.ForceSpindleOff();
+                SpindleIsOn = false;
+                SpindleStatus = "Desligado ao fim do job.";
+            }
+
             UpdateEstimate();
         });
     }
@@ -246,7 +275,12 @@ public partial class MachineViewModel : ObservableObject
 
         try
         {
-            _service.Connect(SelectedPort!, Baud);
+            if (!_service.Connect(SelectedPort!, Baud))
+            {
+                _status($"A porta {SelectedPort} não abriu. Feche o Candle (ou outro programa) e tente de novo.");
+                return;
+            }
+
             _status($"Conectado em {SelectedPort}.");
         }
         catch (Exception ex)
@@ -268,6 +302,8 @@ public partial class MachineViewModel : ObservableObject
         _status("Fazendo homing...");
         var outcome = await _service.HomeAsync();
         _status(outcome.Success ? "Homing concluído." : outcome.FailureMessage ?? "Homing não concluído.");
+
+        if (outcome.Success) InvalidateHeightMap("O homing mudou o zero de máquina");
     }
 
     [RelayCommand] private void Unlock() => _service.Send("$X");
@@ -280,6 +316,31 @@ public partial class MachineViewModel : ObservableObject
     {
         string? error = await _service.ZeroAsync(x, y, z);
         _status(error ?? "Zero de trabalho definido.");
+
+        // Zeroing moves the origin the map was measured from, so the map no longer applies.
+        if (error is null) InvalidateHeightMap("O zero de trabalho mudou");
+
+        // Zerar Z na própria fresa é o método clássico depois de trocar a ferramenta; sem isto o
+        // banner de troca continuaria travado mesmo com o zero feito a mão.
+        if (error is null && z) MarkZeroed();
+    }
+
+    /// <summary>Registra um zero de Z novo e libera o botão de retomada da troca.</summary>
+    private void MarkZeroed()
+    {
+        _zeroEpoch++;
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+        ConfirmToolChangeCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Drops the applied map: it belongs to a specific file and work zero.</summary>
+    private void InvalidateHeightMap(string why)
+    {
+        if (!_heightMapApplied && !HasHeightMap) return;
+
+        _heightMapApplied = false;
+        HasHeightMap = false;
+        _status($"{why}; o mapa de altura foi descartado. Sonde antes de executar.");
     }
 
     [RelayCommand]
@@ -302,7 +363,9 @@ public partial class MachineViewModel : ObservableObject
     private async Task ProbeZ()
     {
         _status("Sondando Z...");
-        string? error = await _service.ProbeZAsync(ProbeDepth, ProbeFeed);
+        string? error = await _service.ProbeZAsync(ProbeDepth, ProbeFeed, ProbeThickness);
+
+        if (error is null) MarkZeroed();
         _status(error ?? "Probe tocou a placa; Z zerado no contato.");
     }
 
@@ -313,9 +376,21 @@ public partial class MachineViewModel : ObservableObject
     public void SetFile(GCodeFile file, bool heightMapApplied = false)
     {
         _file = file;
-        _lines = file.GetGCode();
+
+        // O parser vendorizado perde `X.5`, ignora `G4` sem P e devolve travel como G1; o sanitizador
+        // conserta a lista antes de qualquer envio. Bloqueios (G91, G18, M98...) impedem o job.
+        var sanitized = GCodeSanitizer.Apply(file.GetGCode(), Math.Max(1, RemillSafeZ));
+        _lines = sanitized.Lines;
+        SanitizerMessage = sanitized.Blocks.Count == 0
+            ? string.Empty
+            : string.Join(Environment.NewLine, sanitized.Blocks.Select(b => "• " + b));
+
         _timelineTopSpeeds = _service.Machine?.TopSpeeds;
         _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
+
+        // Stops de M6 do arquivo: o core para o stream no M6 e a UI precisa saber qual ferramenta pedir.
+        ToolChanges = ToolChangeMap.Scan(_lines);
+        _service.SetToolStops(ToolChanges);
         _jobPosition = new JobPosition(0, 0);
         _heightMapApplied = heightMapApplied;
         HasHeightMap = heightMapApplied;
@@ -326,6 +401,7 @@ public partial class MachineViewModel : ObservableObject
         PreviewActive = false;
         ProgressActive = false;
         JobProgress = 0;
+        _jobCompleted = false;
         OnPropertyChanged(nameof(CanPreview));
         OnPropertyChanged(nameof(VisualLine));
         OnPropertyChanged(nameof(DisplayLine));
@@ -354,11 +430,24 @@ public partial class MachineViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Run()
+    private async Task Run()
     {
+        if (ToolChangePending)
+        {
+            _status("Termine ou aborte a troca de ferramenta antes de executar.");
+            return;
+        }
+
         if (_file is null || _lines is null)
         {
             _status("Abra um G-code primeiro.");
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(SanitizerMessage))
+        {
+            PreflightMessage = SanitizerMessage;
+            _status("Job bloqueado: o arquivo tem comandos que o Pulsar não executa com segurança.");
             return;
         }
 
@@ -392,6 +481,23 @@ public partial class MachineViewModel : ObservableObject
 
         PreflightMessage = "";
 
+        // Sem isto o bloco de fim de job não dispara no segundo job: sem "Job concluído" e sem M5.
+        _jobCompleted = false;
+
+        if (SpindleAuto && !SpindleIsOn)
+        {
+            string? spindleError = await _service.SpindleAsync(true, SpindleRpm);
+
+            if (spindleError is not null)
+            {
+                _status("Job não iniciado: " + spindleError);
+                return;
+            }
+
+            SpindleIsOn = true;
+            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+        }
+
         if (_service.RunLines(_lines))
         {
             _status("Executando o G-code.");
@@ -423,10 +529,315 @@ public partial class MachineViewModel : ObservableObject
     [RelayCommand]
     private void ToggleCoordinateMode() => UseMachineCoordinates = !UseMachineCoordinates;
 
+    // ============================ Spindle e troca de ferramenta ============================
+
+    [ObservableProperty] private int spindleRpm = 10000;
+    [ObservableProperty] private bool spindleAuto = true;
+    [ObservableProperty] private bool spindleIsOn;
+    [ObservableProperty] private string spindleStatus = "Spindle desligado.";
+    [ObservableProperty] private bool toolChangePending;
+    [ObservableProperty] private string toolChangeMessage = "";
+    [ObservableProperty] private bool requireZeroAfterToolChange = true;
+
+    /// <summary>Stops de M6 do arquivo carregado, na ordem.</summary>
+    public IReadOnlyList<ToolStop> ToolChanges { get; private set; } = Array.Empty<ToolStop>();
+
+    private int _zeroEpoch;
+    private int _zeroEpochAtPause = -1;
+    private bool _spindleWasRunningAtPause;
+
+    /// <summary>A troca só libera depois de um zero de Z novo: o comprimento da ferramenta mudou.</summary>
+    public bool CanConfirmToolChange => ToolChangePending
+        && (!RequireZeroAfterToolChange || _zeroEpoch > _zeroEpochAtPause);
+
+    partial void OnRequireZeroAfterToolChangeChanged(bool value)
+        => OnPropertyChanged(nameof(CanConfirmToolChange));
+
+    [RelayCommand] private Task SpindleOn() => SetSpindle(true);
+    [RelayCommand] private Task SpindleOff() => SetSpindle(false);
+    [RelayCommand] private Task ToggleSpindle() => SetSpindle(!SpindleIsOn);
+
+    private async Task SetSpindle(bool on)
+    {
+        if (!Connected)
+        {
+            _status("Conecte a máquina para comandar o spindle.");
+            return;
+        }
+
+        string? error = await _service.SpindleAsync(on, SpindleRpm);
+
+        if (error is not null)
+        {
+            SpindleStatus = error;
+            _status(error);
+            return;
+        }
+
+        SpindleIsOn = on;
+        SpindleStatus = on ? $"Ligado a {SpindleRpm} rpm." : "Desligado.";
+    }
+
+    private void OnToolChangePaused(ToolStop stop)
+    {
+        // O evento vem da thread do worker serial do core: mexer em propriedades ligadas à UI fora
+        // dela funciona por sorte com escalares e quebra na primeira coleção observável.
+        var dispatcher = Application.Current?.Dispatcher;
+
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(() => OnToolChangePaused(stop));
+            return;
+        }
+
+        // O spindle pode estar girando pelo M3 do próprio arquivo, mesmo com "ligar ao executar"
+        // desmarcado — M5 incondicional é o único jeito de garantir o eixo parado para a troca.
+        _spindleWasRunningAtPause = _service.SpindleRunning || SpindleIsOn;
+        _service.ForceSpindleOff();
+        SpindleIsOn = false;
+        SpindleStatus = "Desligado para a troca de ferramenta.";
+
+        ToolChangePending = true;
+        _zeroEpochAtPause = _zeroEpoch;
+        ToolChangeMessage = $"Troque para T{stop.ToolNumber} (linha {stop.LineIndex + 1}).";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+
+        _status("Job pausado para troca de ferramenta.");
+    }
+
+    [RelayCommand]
+    private async Task ConfirmToolChange()
+    {
+        if (!ToolChangePending) return;
+
+        if (!CanConfirmToolChange)
+        {
+            _status("Meça o Z da ferramenta nova (Origem → Sondar Z) antes de continuar.");
+            return;
+        }
+
+        if (!Connected)
+        {
+            _status("A máquina desconectou durante a troca; reconecte e faça homing.");
+            return;
+        }
+
+        // O arquivo terminou num M6: não há linha para retomar, o job acabou de fato.
+        if (_service.Machine is { } m && m.FilePosition >= m.File.Count)
+        {
+            ToolChangePending = false;
+            ToolChangeMessage = "";
+            _jobCompleted = true;
+            ProgressActive = false;
+            JobProgress = 1;
+            OnPropertyChanged(nameof(CanConfirmToolChange));
+            _status("Job concluído (terminou numa troca de ferramenta).");
+            return;
+        }
+
+        if (SpindleAuto || _spindleWasRunningAtPause)
+        {
+            string? error = await _service.SpindleAsync(true, SpindleRpm);
+            if (error is not null)
+            {
+                _status("Spindle não ligou: " + error);
+                return;
+            }
+
+            SpindleIsOn = true;
+            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+        }
+
+        if (!_service.ResumeFile())
+        {
+            _status("Não foi possível retomar o arquivo.");
+            return;
+        }
+
+        ToolChangePending = false;
+        ToolChangeMessage = "";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+        _status("Job retomado.");
+    }
+
+    /// <summary>Mostra o estado de troca para a captura de tela (não mexe na máquina).</summary>
+    public void ShowToolChangeForCapture(int toolNumber, int lineIndex)
+    {
+        ToolChangePending = true;
+        _zeroEpochAtPause = _zeroEpoch;
+        ToolChangeMessage = $"Troque para T{toolNumber} (linha {lineIndex + 1}).";
+        SpindleIsOn = false;
+        SpindleStatus = "Desligado para a troca de ferramenta.";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+    }
+
+    [RelayCommand]
+    private void AbortToolChange()
+    {
+        _service.Stop();
+        ToolChangePending = false;
+        ToolChangeMessage = "";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+        _status("Job abortado na troca de ferramenta.");
+    }
+
+    // ============================ Re-fresagem por área ============================
+
+    /// <summary>Deslocamento de Z do mapa de altura (mm) na posição XY, quando há mapa aplicável.</summary>
+    public Func<double, double, double>? SurfaceOffset { get; set; }
+
+    [ObservableProperty] private double remillX1;
+    [ObservableProperty] private double remillY1;
+    [ObservableProperty] private double remillX2;
+    [ObservableProperty] private double remillY2;
+    [ObservableProperty] private double remillMargin = 0.5;
+    [ObservableProperty] private double remillExtraDepth;
+    [ObservableProperty] private double remillSafeZ = 5;
+    [ObservableProperty] private string remillSummary = "Sem área selecionada.";
+
+    private RemillPlan? _remillPlan;
+
+    /// <summary>Copies the file's cutting bounds into the remill area: the whole board by default.</summary>
+    [RelayCommand]
+    private void RemillUseFileBounds()
+    {
+        if (_file is null)
+        {
+            RemillSummary = "Abra um G-code primeiro.";
+            return;
+        }
+
+        var (min, max) = _file.CuttingBounds;
+        RemillX1 = min.X;
+        RemillY1 = min.Y;
+        RemillX2 = max.X;
+        RemillY2 = max.Y;
+        PreviewRemill();
+    }
+
+    [RelayCommand]
+    private void PreviewRemill()
+    {
+        var plan = BuildRemillPlan();
+        _remillPlan = plan;
+
+        RemillSummary = plan is null
+            ? "Abra um G-code primeiro."
+            : plan.CanRun
+                ? $"{plan.Moves} movimentos · {plan.LengthMm:0.#} mm · Z até {plan.DeepestZ:0.###} mm"
+                : plan.Problem ?? "Nada selecionado.";
+    }
+
+    private RemillPlan? BuildRemillPlan()
+    {
+        if (_file is null) return null;
+
+        var area = RemillArea.FromCorners(RemillX1, RemillY1, RemillX2, RemillY2).Grow(RemillMargin);
+        var options = new RemillOptions(SafeZ: RemillSafeZ, ExtraDepth: RemillExtraDepth);
+
+        return RemillPlanner.Plan(_file, area, options, SurfaceOffset);
+    }
+
+    /// <summary>Runs only the cuts inside the chosen area, through the same preflight as a full job.</summary>
+    [RelayCommand]
+    private async Task RunRemill()
+    {
+        if (_file is null)
+        {
+            _status("Abra um G-code primeiro.");
+            return;
+        }
+
+        var plan = BuildRemillPlan() ?? RemillPlan.Failed("Nenhum G-code carregado.");
+        _remillPlan = plan;
+
+        if (!plan.CanRun)
+        {
+            PreflightMessage = plan.Problem ?? "Nada selecionado para re-fresar.";
+            RemillSummary = PreflightMessage;
+            return;
+        }
+
+        var area = RemillArea.FromCorners(RemillX1, RemillY1, RemillX2, RemillY2).Grow(RemillMargin);
+
+        var extents = new JobExtents(
+            HasMotion: true,
+            MinX: area.MinX,
+            MinY: area.MinY,
+            MinZ: plan.DeepestZ,
+            MaxX: area.MaxX,
+            MaxY: area.MaxY,
+            MaxZ: Math.Max(RemillSafeZ, 1),
+            ConfirmableWarnings: Array.Empty<string>(),
+            Lines: plan.Lines);
+
+        var facts = _service.Facts(_heightMapApplied, heightMapComplete: _heightMapApplied);
+        var result = JobPreflight.Check(facts, _service.Limits, extents);
+
+        if (!result.CanRun)
+        {
+            PreflightMessage = string.Join(Environment.NewLine, result.Blocks.Select(b => "• " + b));
+            _status("Re-fresagem bloqueada: " + result.Blocks[0]);
+            return;
+        }
+        if (result.NeedsConfirmation)
+        {
+            string question = "Confirme antes de re-fresar:" + Environment.NewLine + Environment.NewLine
+                + string.Join(Environment.NewLine, result.Confirmations.Select(c => "• " + c))
+                + Environment.NewLine + Environment.NewLine + "Executar mesmo assim?";
+
+            if (MessageBox.Show(question, "Pulsar: re-fresagem",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                _status("Re-fresagem cancelada.");
+                return;
+            }
+        }
+
+        PreflightMessage = "";
+        RemillSummary = $"{plan.Moves} movimentos · {plan.LengthMm:0.#} mm · Z até {plan.DeepestZ:0.###} mm";
+
+        // A re-fresagem envia outra lista: sem reescanear, um índice daqui casa um M6 do arquivo
+        // principal e mostra uma troca de ferramenta que não existe.
+        _service.SetToolStops(ToolChangeMap.Scan(plan.Lines));
+        _jobCompleted = false;
+
+        if (SpindleAuto && !SpindleIsOn)
+        {
+            string? spindleError = await _service.SpindleAsync(true, SpindleRpm);
+
+            if (spindleError is not null)
+            {
+                _status("Re-fresagem não iniciada: " + spindleError);
+                return;
+            }
+
+            SpindleIsOn = true;
+            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+        }
+
+        _status(_service.RunLines(plan.Lines)
+            ? "Re-fresando a área selecionada."
+            : "Não foi possível iniciar a re-fresagem.");
+    }
+
     [RelayCommand]
     private void Stop()
     {
         _service.Stop();
-        _status("Job interrompido. Os zeros foram invalidados: faça homing e zere antes do próximo job.");
+        _heightMapApplied = false;
+        HasHeightMap = false;
+        _jobCompleted = false;
+
+        // Sem limpar o pendente, o banner fica na tela depois do reset e "Trocar e continuar"
+        // retomaria o arquivo sem homing e sem zero — o pior caminho possível.
+        ToolChangePending = false;
+        ToolChangeMessage = "";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+
+        SpindleIsOn = false;
+        SpindleStatus = "Desligado.";
+
+        _status("Job interrompido. Os zeros e o mapa de altura foram invalidados: faça homing, zere e sonde antes do próximo job.");
     }
 }

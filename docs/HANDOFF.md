@@ -5,8 +5,9 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
-**Redesign do sender** — sistema de design e shell prontos; viewport 3D básico.
-Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
+**Reconstrução visual e bancada funcional** — tema novo (neutros do Hermes + acento retrowave),
+shell e telas refeitos, probe com os P0 corrigidos, superfície 3D do mapa e re-mill por área.
+Próxima etapa: seleção visual da área de re-mill, console MDI e spindle.
 
 ## Decisões travadas
 
@@ -33,7 +34,6 @@ Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
 - Execução do arquivo (original ou nivelado).
 
 ### Segurança (commit `2028e76`)
-
 - `Pulsar.Core/Safety/JobPreflight` + `MachineLimits`, com 27 testes.
 - Bloqueia job sem: conexão, máquina parada, homing, zero X/Y/Z, mapa de altura completo e aplicado,
   área da máquina, curso Z, profundidade dentro do limite e modo absoluto (G91 é bloqueado).
@@ -81,6 +81,90 @@ Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
 - ADR 0002 corrigido: a cópia local do OpenCNCPilot é MIT (não GPLv3).
 - Modo de desenvolvimento `--screenshot <png> [--page <etapa>] [--size 1280x800]` renderiza a janela
   em PNG (usado na auditoria de layout).
+
+### Bancada: tema, shell, probe e re-mill (outubro 2026)
+
+- Paleta nova: neutros do app do Hermes (`#0D1117` / `#010409` / `#161B22`) com acento retrowave
+  (magenta `#FF3D9A`, ciano `#2DE2E6`, violeta `#9B8CFF`). `Themes/Tokens.xaml` e `Controls.xaml`
+  reescritos: escala micro/label/corpo/seção/métrica, grade de 4 px, cards de raio 10, chips de
+  seleção, slider, checkbox e scrollbar próprios, botões com estados de foco e desabilitado.
+- Shell refeito: cabeçalho de 46 px com etapas numeradas e pill de estado da máquina, painéis de
+  340/320, barra de status com métricas agrupadas, vazio da fila com ação para Abrir.
+- Viewport: superfície do mapa de altura colorida por Z, legenda com faixa de gradiente e modo
+  **Mapa 2D** (matriz colorida com valores) ao lado das vistas 3D.
+- Probe (P0 do relatório `artifacts/audit/02-runtime-sender.md`):
+  - retração para a altura segura num `finally` único — falha, timeout e cancelamento não deixam
+    mais a fresa enterrada;
+  - Z do mapa vem da posição de contato do evento `ProbeFinished`, não do status polling;
+  - `MachineService.Stop` dispara `StopRequested` e faz feed hold + soft reset: a parada de
+    emergência encerra o laço de probe em vez de deixá-lo retomar 20 s depois;
+  - `ProbeCommand.CanExecute` bloqueia probe concorrente e `ProbeStart()` passou para antes do
+    primeiro `G0`;
+  - `ProbeGrid.Context` é gravado ao sondar e `ApplyMap` recusa mapa de outro arquivo ou de outro
+    zero (`GetApplicability`);
+  - grade reaproveitada com `RequeueUnmeasuredPoints`: "sonde de novo" mede só o que faltou, e
+    Colunas/Linhas mostram o tamanho real da grade;
+  - espessura da placa de toque entra no `G10 L20 Z`.
+- Re-mill: `Pulsar.Core/Jobs/RemillPlanner` gera um programa só com os cortes dentro de uma área
+  (com margem, profundidade extra e deslocamento do mapa), encadeando segmentos contíguos — sem
+  repetir mergulho/retração a cada 0,5 mm. 8 testes em `tests/Pulsar.Core.Tests/RemillPlannerTests.cs`.
+- `MachineViewModel`: mapa invalidado ao zerar/homer/parar, conexão checa o retorno real, job
+  concluído sai do estado "executando", e a seção RE-FRESAGEM em Fresar chama o planejador e o
+  mesmo preflight do job completo.
+- `Pulsar.App --pgrid <arquivo.pgrid>` carrega um mapa salvo para auditoria de layout sem máquina.
+  `--view top|iso|front` escolhe a câmera na captura (em Topo o relevo do mapa não aparece; use
+  `--view iso` para conferir a superfície).
+- Pré-processador de segurança: `FileViewModel.LoadPath` roda `GCodeSanitizer.Apply` nas linhas
+  **cruas** antes do parse (depois do parse a geometria perdida por `X.5` não volta). Bloqueios
+  (`G91`, `G18/G19`, `G5/G5.1/G64`, `M98/M99`) recusam o arquivo com o motivo na tela; correções
+  (zeros à esquerda, `G4` sem `P`, `T` em comentário, parêntese aberto) são contadas na ficha.
+  `MachineViewModel` sanitiza de novo o stream normalizado e bloqueia o job se sobrar bloqueio.
+- Nivelamento: `ProbeViewModel.ApplyMap` usa `LevelingTransform.Apply` (mapa **só no corte**,
+  travel intacto, `G0` nunca abaixo de zero) em vez de `GCodeFile.ApplyProbeGrid`, que somava o mapa
+  a qualquer `G1`. Arquivo com arco/`G20`/`G91` é recusado com mensagem, não com exceção.
+  Validação no arquivo real: 2445 linhas, 0 correções, 0 bloqueios, travel `G0 X0 Y0 Z15`
+  preservado e corte `Z-0.05` → `Z-0.527` conforme o mapa; 0 `G0` com Z negativo.
+- Testes do pipeline: 150 em `Pulsar.Core.Tests` (149 verdes + 1 ignorado documentado), incluindo
+  27 de sanitizador e 18 de nivelamento.
+- **Spindle e troca de ferramenta.** `MachineService.SpindleAsync` manda `M3 S<rpm>`/`M5` e confere o
+  retorno da GRBL; a UI (Fresar → SPINDLE) tem RPM, Ligar/Desligar e "ligar ao executar". O job liga
+  o spindle antes de começar, desliga no fim e no Parar. **M6:** o core não envia a linha e deixa
+  `Mode = Manual`; `MachineService.OnFilePositionChanged` detecta a pausa em
+  `File[FilePosition - 1]` e levanta `ToolChangePaused`, a UI mostra o banner, desliga o spindle e
+  só libera "Trocar e continuar" depois de um **novo zero de Z** (`RequireZeroAfterToolChange`) —
+  retomar usa `FileStart()`, porque `CycleStart` sozinho não retoma o stream.
+  Stops vêm de `Pulsar.Core/Jobs/ToolChangeMap.cs` (20 testes). Ganchos de auditoria:
+  `--toolstop <linha>` mostra o banner sem máquina; `artifacts/maps/duas-ferramentas.nc` tem T1/T2.
+- **Cena acompanha a placa.** `ViewportView.CalculateBounds` não força mais a origem (0,0) na cena:
+  a grade, a placa e o "Encaixar" ficam do tamanho do arquivo (como no Candle). A origem só entra se
+  estiver a menos de 15% do tamanho da placa dela. Antes, uma placa em X 100..200 virava um selo no
+  canto de uma cena de 200 mm.
+- **Aba Probe reorganizada.** Resumo da grade antes de sondar (`5 × 5 = 25 pontos · passo 8,3 × 10,5 mm`),
+  parâmetros em três colunas, sondagem separada da grade, mapa como área central e as ações
+  (Aplicar/Salvar/Carregar) em uma linha com `IsEnabled` correto: Aplicar/Salvar exigem mapa completo,
+  Carregar não. Todos os binds originais foram preservados.
+- **Revisão do pacote spindle/M6 (agente revisor) e correções.** Cinco defeitos reais fechados:
+  (1) `MarkZeroed()` agora notifica `CanConfirmToolChange` — antes o botão ficava travado mesmo após
+  o probe que o próprio banner mandava fazer; (2) `ZeroZ`/`ZeroAll` também contam como zero novo
+  (zerar na fresa é o método clássico); (3) `MachineService.RunLines`/`Stop`/`Disconnect` resetam o
+  gate de pausa — sem isso a **segunda execução** do arquivo engolia o M6; (4) o M5 na pausa/fim/Stop
+  é **incondicional** (`ForceSpindleOff`), porque o arquivo pode ter ligado o spindle com o próprio
+  M3; (5) `Stop` limpa `ToolChangePending`, então não existe mais o caminho "retomar sem zero".
+  Ainda: pausa só dispara com a máquina **Idle** (o buffer da GRBL continua andando depois do M6);
+  M6 duplicado do FlatCAM retoma sozinho em vez de pedir duas trocas; `RunRemill` reescaneia os stops
+  da lista que envia; `ResumeFile` recusa quando o M6 é a última linha; `Run` bloqueia com troca
+  pendente e reseta `_jobCompleted` (o segundo job não disparava o M5 de fim).
+  `M6T1`/`M 6` são normalizados por `ToolChangeMap.Normalize` (o core usa `\bM0*6\b` e mandaria a linha
+  crua para a GRBL como error:20); `ToolChangeMapAlignmentTests` trava a concordância com o core.
+  Pendente conhecido: `M0/M1` também pausam o stream e não têm banner de retomada próprio.
+- Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
+  falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
+  aceleração. A superfície do mapa é `EmissiveMaterial` com gradiente vetorial (ciano→violeta→magenta)
+  mapeado nas coordenadas de textura — `ImageBrush` não renderiza como material 3D aqui.
+- Mapas artificiais para validar o desenho sem máquina: `artifacts/maps/{tray,tilt,dome,noise,extreme}.pgrid`
+  (gerador em `%TEMP%/gcodeprobe`, formas bandeja/rampa/calota/ruído/fora-de-faixa) e capturas em
+  `artifacts/shots/maps/` (3D e 2D). `PULSAR_MAP=1` abre no modo Mapa 2D; `PULSAR_DEBUG_MAP=1|2`
+  registra decisões de cena e pinta a malha de vermelho para isolar geometria de paleta.
 
 ## Testes
 

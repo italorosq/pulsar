@@ -4,6 +4,9 @@ using System.Windows.Media.Media3D;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using System.Text.RegularExpressions;
+using Pulsar.Core.GCode;
+using Pulsar.Core.Jobs;
 using coppercli.Core.GCode;
 using coppercli.Core.GCode.GCodeCommands;
 using coppercli.Core.Util;
@@ -63,14 +66,36 @@ public partial class FileViewModel : ObservableObject
     {
         try
         {
-            var file = GCodeFile.Load(path);
+            // O parser vendorizado perde `X.5`, ignora `G4` sem P e aceita G18/G91 que a GRBL recusa.
+            // Sanitizar o arquivo CRU antes do parse é o único ponto em que ainda dá para consertar:
+            // depois do parse a geometria perdida não volta.
+            var raw = System.IO.File.ReadAllLines(path);
+            var sanitized = GCodeSanitizer.Apply(raw);
+
+            if (sanitized.Blocks.Count > 0)
+            {
+                File = null;
+                Segments = Array.Empty<MotionSegment>();
+                HasFile = false;
+                FileName = Path.GetFileName(path);
+                WarningCount = sanitized.Blocks.Count;
+                Warnings = string.Join(" · ", sanitized.Blocks);
+                Info = "Arquivo recusado: " + sanitized.Blocks[0];
+                return;
+            }
+
+            var file = GCodeFile.FromList(ToolChangeMap.Normalize(sanitized.Lines));
+            file.FileName = Path.GetFileName(path);
+            file.FilePath = Path.GetFullPath(path);
+
             File = file;
             FileName = Path.GetFileName(path);
 
             var (min, max) = file.CuttingBounds;
             Info = $"{max.X - min.X:0.##} × {max.Y - min.Y:0.##} mm · " +
                    $"{file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm} · " +
-                   $"{file.Phases.Count} fase(s)";
+                   $"{file.Phases.Count} fase(s)" +
+                   (sanitized.Fixes.Count > 0 ? $" · {sanitized.Fixes.Count} correção(ões)" : "");
 
             Warnings = string.Join(" · ", file.Warnings);
             WarningCount = file.Warnings.Count;

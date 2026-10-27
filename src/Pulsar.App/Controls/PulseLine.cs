@@ -99,7 +99,7 @@ public sealed class PulseLine : FrameworkElement
         double progress = Math.Clamp(Progress, 0, 1);
         if (progress <= 0) return;
 
-        var progressBrush = (Brush)(FindResource("Brush.Gold") ?? stateBrush);
+        var progressBrush = (Brush)(FindResource("Brush.AccentGradient") ?? stateBrush);
         var progressPen = new Pen(progressBrush, 2);
         progressPen.Freeze();
 
@@ -135,7 +135,7 @@ public sealed class PulseLine : FrameworkElement
     {
         string key = state switch
         {
-            PulseState.Idle or PulseState.Running => "Brush.Gold",
+            PulseState.Idle or PulseState.Running => "Brush.Accent",
             PulseState.Hold => "Brush.Warn",
             PulseState.Alarm => "Brush.Danger",
             _ => "Brush.LineHi",

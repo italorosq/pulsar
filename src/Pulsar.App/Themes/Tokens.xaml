@@ -2,27 +2,30 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Identidade: instrumento de bancada feito com a materia da placa.
-         Verde de mascara de solda no fundo, ouro ENIG no destaque.
-         Ouro = interface. Ciano, rosa e azul = processo, so no viewport e na fila. -->
+    <!-- Identidade: os neutros do app do Hermes (GitHub dark: #0D1117 / #010409 / #161B22)
+         com um acento retrowave — magenta neon na interface, ciano e violeta no processo.
+         Magenta = interface e acao. Ciano/violeta = leitura do viewport e da fila. -->
 
-    <Color x:Key="Color.Bg0">#0A1712</Color>
-    <Color x:Key="Color.Bg1">#10211A</Color>
-    <Color x:Key="Color.Bg2">#17302A</Color>
-    <Color x:Key="Color.Line">#24402F</Color>
-    <Color x:Key="Color.LineHi">#355A44</Color>
-    <Color x:Key="Color.Text">#E6EDE3</Color>
-    <Color x:Key="Color.TextDim">#8CA396</Color>
-    <Color x:Key="Color.TextLow">#5B7365</Color>
-    <Color x:Key="Color.Gold">#D9A93E</Color>
-    <Color x:Key="Color.GoldHi">#F0C45A</Color>
-    <Color x:Key="Color.Ok">#6FE3A0</Color>
-    <Color x:Key="Color.Warn">#F28C38</Color>
-    <Color x:Key="Color.Danger">#FF5A4F</Color>
+    <Color x:Key="Color.Bg0">#0D1117</Color>
+    <Color x:Key="Color.Bg1">#010409</Color>
+    <Color x:Key="Color.Bg2">#161B22</Color>
+    <Color x:Key="Color.Line">#30363D</Color>
+    <Color x:Key="Color.LineHi">#4A5566</Color>
+    <Color x:Key="Color.Text">#E6EDF3</Color>
+    <Color x:Key="Color.TextDim">#7D8590</Color>
+    <Color x:Key="Color.TextLow">#727E8F</Color>
+    <Color x:Key="Color.Accent">#FF3D9A</Color>
+    <Color x:Key="Color.AccentHi">#FF74BC</Color>
+    <Color x:Key="Color.OnAccent">#12060D</Color>
+    <Color x:Key="Color.Cyan">#2DE2E6</Color>
+    <Color x:Key="Color.Violet">#9B8CFF</Color>
+    <Color x:Key="Color.Ok">#3FB950</Color>
+    <Color x:Key="Color.Warn">#D29922</Color>
+    <Color x:Key="Color.Danger">#F85149</Color>
 
-    <Color x:Key="Color.Isolation">#5EE6E0</Color>
-    <Color x:Key="Color.Drill">#FF7AA8</Color>
-    <Color x:Key="Color.Contour">#8AA8FF</Color>
+    <Color x:Key="Color.Isolation">#2DE2E6</Color>
+    <Color x:Key="Color.Drill">#FF74BC</Color>
+    <Color x:Key="Color.Contour">#9B8CFF</Color>
 
     <SolidColorBrush x:Key="Brush.Bg0" Color="{StaticResource Color.Bg0}" />
     <SolidColorBrush x:Key="Brush.Bg1" Color="{StaticResource Color.Bg1}" />
@@ -32,8 +35,10 @@
     <SolidColorBrush x:Key="Brush.Text" Color="{StaticResource Color.Text}" />
     <SolidColorBrush x:Key="Brush.TextDim" Color="{StaticResource Color.TextDim}" />
     <SolidColorBrush x:Key="Brush.TextLow" Color="{StaticResource Color.TextLow}" />
-    <SolidColorBrush x:Key="Brush.Gold" Color="{StaticResource Color.Gold}" />
-    <SolidColorBrush x:Key="Brush.GoldHi" Color="{StaticResource Color.GoldHi}" />
+    <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+    <SolidColorBrush x:Key="Brush.AccentHi" Color="{StaticResource Color.AccentHi}" />
+    <SolidColorBrush x:Key="Brush.Cyan" Color="{StaticResource Color.Cyan}" />
+    <SolidColorBrush x:Key="Brush.Violet" Color="{StaticResource Color.Violet}" />
     <SolidColorBrush x:Key="Brush.Ok" Color="{StaticResource Color.Ok}" />
     <SolidColorBrush x:Key="Brush.Warn" Color="{StaticResource Color.Warn}" />
     <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
@@ -42,29 +47,55 @@
     <SolidColorBrush x:Key="Brush.Drill" Color="{StaticResource Color.Drill}" />
     <SolidColorBrush x:Key="Brush.Contour" Color="{StaticResource Color.Contour}" />
 
-    <SolidColorBrush x:Key="Brush.Transparent" Color="Transparent" />
-    <SolidColorBrush x:Key="Brush.OnGold" Color="{StaticResource Color.Bg0}" />
+    <!-- A faixa retrowave: magenta, violeta e ciano na mesma linha. -->
+    <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="{StaticResource Color.Accent}" Offset="0" />
+        <GradientStop Color="{StaticResource Color.Violet}" Offset="0.55" />
+        <GradientStop Color="{StaticResource Color.Cyan}" Offset="1" />
+    </LinearGradientBrush>
 
-    <!-- Icones: Primary usa o pincel de texto, Accent usa o ouro. -->
+    <SolidColorBrush x:Key="Brush.Transparent" Color="Transparent" />
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="{StaticResource Color.OnAccent}" />
+
+    <!-- Icones: Primary usa o pincel de texto, Accent usa o magenta. -->
     <SolidColorBrush x:Key="Icon.Primary" Color="{StaticResource Color.Text}" />
-    <SolidColorBrush x:Key="Icon.Accent" Color="{StaticResource Color.Gold}" />
+    <SolidColorBrush x:Key="Icon.Accent" Color="{StaticResource Color.Accent}" />
 
     <FontFamily x:Key="Font.Ui">/Assets/Fonts/#Instrument Sans</FontFamily>
     <FontFamily x:Key="Font.Mono">/Assets/Fonts/#Martian Mono</FontFamily>
 
+    <!-- Escala tipografica: micro (rotulo de secao), label, corpo, secao, metrica. -->
+    <sys:Double x:Key="Size.Micro">10.5</sys:Double>
     <sys:Double x:Key="Size.Label">12</sys:Double>
     <sys:Double x:Key="Size.Body">13</sys:Double>
-    <sys:Double x:Key="Size.Section">13</sys:Double>
+    <sys:Double x:Key="Size.Section">14</sys:Double>
+    <sys:Double x:Key="Size.Title">18</sys:Double>
     <sys:Double x:Key="Size.Value">22</sys:Double>
-    <sys:Double x:Key="Size.ValueBig">26</sys:Double>
+    <sys:Double x:Key="Size.ValueBig">28</sys:Double>
     <sys:Double x:Key="Size.Unit">11</sys:Double>
     <sys:Double x:Key="Size.Nav">12.5</sys:Double>
 
-    <CornerRadius x:Key="Corner.Control">2</CornerRadius>
+    <!-- Grade de espacamento de 4 px. -->
+    <sys:Double x:Key="Space.1">4</sys:Double>
+    <sys:Double x:Key="Space.2">8</sys:Double>
+    <sys:Double x:Key="Space.3">12</sys:Double>
+    <sys:Double x:Key="Space.4">16</sys:Double>
+    <sys:Double x:Key="Space.5">24</sys:Double>
+    <sys:Double x:Key="Space.6">32</sys:Double>
+
+    <Thickness x:Key="Pad.Card">14</Thickness>
+    <Thickness x:Key="Pad.Control">12,0</Thickness>
+    <Thickness x:Key="Pad.Panel">16</Thickness>
+
+    <sys:Double x:Key="Height.Control">32</sys:Double>
+    <sys:Double x:Key="Height.ControlLg">36</sys:Double>
+    <sys:Double x:Key="Height.Header">46</sys:Double>
+    <sys:Double x:Key="Height.Status">58</sys:Double>
+
+    <CornerRadius x:Key="Corner.Control">6</CornerRadius>
+    <CornerRadius x:Key="Corner.Card">10</CornerRadius>
+    <CornerRadius x:Key="Corner.Pill">999</CornerRadius>
     <sys:Double x:Key="Thickness.Line">1</sys:Double>
     <sys:Double x:Key="Min.Target">32</sys:Double>
-
-    <Thickness x:Key="Pad.Control">10,6</Thickness>
-    <Thickness x:Key="Pad.Panel">12</Thickness>
 
 </ResourceDictionary>

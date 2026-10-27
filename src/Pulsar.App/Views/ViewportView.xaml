@@ -3,70 +3,186 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:h="http://helix-toolkit.org/wpf">
     <Grid Background="{StaticResource Brush.Bg0}">
-        <h:HelixViewport3D x:Name="Viewport" Background="Transparent"
+        <h:HelixViewport3D x:Name="Viewport" Background="{StaticResource Brush.Bg0}"
                           ShowCoordinateSystem="False" ShowViewCube="False"
                           ZoomExtentsWhenLoaded="False" ZoomAroundMouseDownPoint="True"
                           IsHeadLightEnabled="True">
             <h:DefaultLights />
         </h:HelixViewport3D>
 
-        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+        <!-- Legenda do mapa de altura do viewport 3D. So existe com mapa carregado e fica
+             atras da folha do mapa 2D, que e opaca: no modo 2D ela some sozinha. -->
+        <Border Panel.ZIndex="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,14,58"
                 Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
-                BorderThickness="1" Padding="4">
-            <StackPanel Orientation="Horizontal">
-                <Button Content="Topo" MinHeight="28" Padding="10,3" Margin="0,0,3,0" Click="OnTop" />
-                <Button Content="Iso" MinHeight="28" Padding="10,3" Margin="0,0,3,0" Click="OnIso" />
-                <Button Content="Frente" MinHeight="28" Padding="10,3" Margin="0,0,3,0" Click="OnFront" />
-                <Button Content="Encaixar" MinHeight="28" Padding="10,3" Click="OnFit" />
+                BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="10,7">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Probe.HasMap}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <TextBlock Text="MAPA DE ALTURA" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,5" />
+                <Border x:Name="Legend3DBar" Width="120" Height="8" CornerRadius="2" />
+                <Grid Width="120" Margin="0,4,0,0">
+                    <TextBlock x:Name="Legend3DMin" Text="—" HorizontalAlignment="Left"
+                               FontFamily="{StaticResource Font.Mono}" FontSize="9.5"
+                               Foreground="{StaticResource Brush.TextDim}" />
+                    <TextBlock x:Name="Legend3DMax" Text="—" HorizontalAlignment="Right"
+                               FontFamily="{StaticResource Font.Mono}" FontSize="9.5"
+                               Foreground="{StaticResource Brush.TextDim}" />
+                </Grid>
             </StackPanel>
         </Border>
 
-        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
+        <!-- Estado vazio do viewport. -->
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="360"
+                    IsHitTestVisible="False">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding File.HasFile}" Value="False">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Text="Nenhum G-code aberto" FontSize="15" FontWeight="SemiBold"
+                       Foreground="{StaticResource Brush.TextDim}" HorizontalAlignment="Center" />
+            <TextBlock Text="Abra o arquivo do isolamento, da furação ou do contorno em Arquivos, e a peça aparece aqui."
+                       FontSize="12" Foreground="{StaticResource Brush.TextLow}" TextAlignment="Center"
+                       TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <!-- Barra de vistas e de modo: grupo compacto, nao botoes soltos. -->
+        <Border Panel.ZIndex="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14"
+                Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
+                BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="3">
+            <StackPanel Orientation="Horizontal">
+                <StackPanel x:Name="CameraButtons" Orientation="Horizontal">
+                    <Button Content="Topo" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                            Click="OnTop" AutomationProperties.Name="Vista de topo" />
+                    <Button Content="Iso" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                            Click="OnIso" AutomationProperties.Name="Vista isométrica" />
+                    <Button Content="Frente" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                            Click="OnFront" AutomationProperties.Name="Vista frontal" />
+                    <Border Width="1" Background="{StaticResource Brush.Line}" Margin="3,6" />
+                    <Button Content="Encaixar" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                            Click="OnFit" AutomationProperties.Name="Encaixar na janela" />
+                </StackPanel>
+                <Border Width="1" Background="{StaticResource Brush.Line}" Margin="3,6" />
+                <Button x:Name="Chip3D" Content="3D" Tag="3d" Style="{StaticResource BtnGhost}"
+                        Height="28" Padding="11,0" Click="OnViewMode" AutomationProperties.Name="Modo 3D" />
+                <Button x:Name="ChipMap2D" Content="Mapa 2D" Tag="map2d" Style="{StaticResource BtnGhost}"
+                        Height="28" Padding="11,0" Click="OnViewMode" AutomationProperties.Name="Modo mapa 2D" />
+            </StackPanel>
+        </Border>
+
+        <!-- Ficha compacta do arquivo: so aparece com arquivo aberto. -->
+        <Border Panel.ZIndex="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14"
                 MaxWidth="330" Background="{StaticResource Brush.Bg1}"
-                BorderBrush="{StaticResource Brush.Line}" BorderThickness="1" Padding="10,7">
+                BorderBrush="{StaticResource Brush.Line}" BorderThickness="1"
+                CornerRadius="{StaticResource Corner.Control}" Padding="12,9">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding File.HasFile}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <StackPanel>
-                <TextBlock Text="Envelope do G-code" Style="{StaticResource Label}" Margin="0,0,0,2" />
-                <TextBlock Text="{Binding File.FileName}" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="ARQUIVO" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,3" />
+                <TextBlock Text="{Binding File.FileName}" FontSize="12.5" FontWeight="SemiBold"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding File.BoundsInfo}" Style="{StaticResource Label}" Margin="0,2,0,0" />
-                <TextBlock Text="{Binding File.DepthsInfo}" Style="{StaticResource Label}"
-                           TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                <TextBlock Text="{Binding File.BoundsInfo}" Style="{StaticResource Mono}" FontSize="10.5"
+                           Foreground="{StaticResource Brush.TextDim}" Margin="0,4,0,0" />
             </StackPanel>
         </Border>
 
-        <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
+        <!-- Legenda minima, alinhada a esquerda. -->
+        <Border Panel.ZIndex="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14"
                 Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
-                BorderThickness="1" Padding="8,5">
+                BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="10,7">
             <StackPanel Orientation="Horizontal">
-                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Gold}" VerticalAlignment="Center" />
-                <TextBlock Text="concluído" Style="{StaticResource Label}" Margin="6,0,12,0" />
-                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.TextLow}" VerticalAlignment="Center" />
-                <TextBlock Text="pendente" Style="{StaticResource Label}" Margin="6,0,12,0" />
-                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.LineHi}" VerticalAlignment="Center" />
-                <TextBlock Text="G0" Style="{StaticResource Label}" Margin="6,0,12,0" />
-                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Isolation}" VerticalAlignment="Center" />
-                <TextBlock Text="atual / corte" Style="{StaticResource Label}" Margin="6,0,0,0" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
+                <TextBlock Text="concluído" Style="{StaticResource Label}" Margin="5,0,12,0" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.TextLow}" VerticalAlignment="Center" />
+                <TextBlock Text="pendente" Style="{StaticResource Label}" Margin="5,0,12,0" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.LineHi}" VerticalAlignment="Center" />
+                <TextBlock Text="G0" Style="{StaticResource Label}" Margin="5,0,12,0" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Isolation}" VerticalAlignment="Center" />
+                <TextBlock Text="corte atual" Style="{StaticResource Label}" Margin="5,0,0,0" />
             </StackPanel>
         </Border>
 
-        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12"
+        <!-- Camadas e exagero Z. -->
+        <Border Panel.ZIndex="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"
                 Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
-                BorderThickness="1" Padding="8,5">
+                BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="10,8">
             <StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                    <TextBlock Text="Camadas" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <CheckBox Content="Placa" Tag="board" IsChecked="True" Click="OnLayerToggle" Margin="0,0,8,0" />
-                    <CheckBox Content="Grade" Tag="grid" IsChecked="True" Click="OnLayerToggle" Margin="0,0,8,0" />
-                    <CheckBox Content="Cortes" Tag="cuts" IsChecked="True" Click="OnLayerToggle" Margin="0,0,8,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="CAMADAS" Style="{StaticResource Micro}" FontSize="9.5"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <CheckBox Content="Placa" Tag="board" IsChecked="True" Click="OnLayerToggle" Margin="0,0,10,0" />
+                    <CheckBox Content="Grade" Tag="grid" IsChecked="True" Click="OnLayerToggle" Margin="0,0,10,0" />
+                    <CheckBox Content="Mapa" Tag="map" IsChecked="True" Click="OnLayerToggle" Margin="0,0,10,0" />
+                    <CheckBox Content="Cortes" Tag="cuts" IsChecked="True" Click="OnLayerToggle" Margin="0,0,10,0" />
                     <CheckBox Content="G0" Tag="rapids" IsChecked="True" Click="OnLayerToggle" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock Text="Exagero Z" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Content="×1" Tag="1" MinHeight="24" Padding="8,1" Margin="0,0,3,0" Click="OnZExaggeration" />
-                    <Button Content="×10" Tag="10" MinHeight="24" Padding="8,1" Margin="0,0,3,0" Click="OnZExaggeration" />
-                    <Button Content="×100" Tag="100" MinHeight="24" Padding="8,1" Click="OnZExaggeration" />
+                    <TextBlock Text="EXAGERO Z" Style="{StaticResource Micro}" FontSize="9.5"
+                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Button Content="×1" Tag="1" Style="{StaticResource BtnSecondary}" Height="24" Padding="9,0"
+                            Margin="0,0,3,0" Click="OnZExaggeration" AutomationProperties.Name="Exagero Z vezes 1" />
+                    <Button Content="×10" Tag="10" Style="{StaticResource BtnSecondary}" Height="24" Padding="9,0"
+                            Margin="0,0,3,0" Click="OnZExaggeration" AutomationProperties.Name="Exagero Z vezes 10" />
+                    <Button Content="×100" Tag="100" Style="{StaticResource BtnSecondary}" Height="24" Padding="9,0"
+                            Click="OnZExaggeration" AutomationProperties.Name="Exagero Z vezes 100" />
                 </StackPanel>
             </StackPanel>
+        </Border>
+
+        <!-- Mapa 2D: a matriz do mapa de altura no lugar do viewport 3D. Pinta por cima do
+             viewport e das suas legendas (ZIndex 2) e recolhe no modo 3D. -->
+        <Border x:Name="MapModeHost" Panel.ZIndex="2" Background="{StaticResource Brush.Bg0}"
+                Visibility="Collapsed">
+            <Grid Margin="26,58,26,20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBlock Text="MAPA DE ALTURA" Style="{StaticResource Micro}" FontSize="9.5"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock x:Name="Map2DExtents" Style="{StaticResource Mono}" FontSize="10.5"
+                               Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Border x:Name="Map2DArea" Grid.Row="1" Background="Transparent" ClipToBounds="True">
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Canvas x:Name="Map2DCanvas" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                    <TextBlock x:Name="Map2DMin" Text="—" Style="{StaticResource Mono}" FontSize="10"
+                               Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                    <Border x:Name="Map2DBar" Width="160" Height="8" CornerRadius="2" Margin="9,0"
+                            VerticalAlignment="Center" />
+                    <TextBlock x:Name="Map2DMax" Text="—" Style="{StaticResource Mono}" FontSize="10"
+                               Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

@@ -1,39 +1,42 @@
-﻿<Window x:Class="Pulsar.App.MainWindow"
+<Window x:Class="Pulsar.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Pulsar.App.Controls"
         Title="Pulsar"
-        Height="820" Width="1320"
-        MinHeight="720" MinWidth="1120"
+        Height="900" Width="1440"
+        MinHeight="760" MinWidth="1180"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource Brush.Bg0}"
+        FontFamily="{StaticResource Font.Ui}"
         Icon="pack://application:,,,/Assets/Brand/pulsar.ico"
         PreviewKeyDown="OnPreviewKeyDown">
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
-            <RowDefinition Height="8" />
+            <RowDefinition Height="46" />
+            <RowDefinition Height="3" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="64" />
+            <RowDefinition Height="58" />
         </Grid.RowDefinitions>
 
-        <!-- Cabeçalho: marca, stepper, configurações e parada de emergência. -->
-        <Border Grid.Row="0" Background="{StaticResource Brush.Bg1}">
-            <Grid>
+        <!-- ============================ Cabecalho ============================ -->
+        <Border Grid.Row="0" Background="{StaticResource Brush.Bg1}"
+                BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1">
+            <Grid Margin="16,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                    <controls:PulsarIcon Icon="pulso" Size="22" />
-                    <TextBlock Text="Pulsar" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0"
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <controls:PulsarIcon Icon="pulso" Size="20" />
+                    <TextBlock Text="Pulsar" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"
                                VerticalAlignment="Center" />
                 </StackPanel>
 
+                <!-- Fluxo de trabalho: numero + rotulo, estado atual em magenta. -->
                 <ItemsControl Grid.Column="1" ItemsSource="{Binding Steps}"
                               HorizontalAlignment="Center" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel>
@@ -43,44 +46,55 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
-                                <Rectangle x:Name="Connector" Width="18" Height="1"
-                                           Fill="{StaticResource Brush.Line}" VerticalAlignment="Center" />
-                                <Button Background="Transparent" BorderThickness="0" Padding="6,0" MinHeight="32"
-                                        ToolTip="{Binding Reason}"
-                                        Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        CommandParameter="{Binding Key}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Grid Width="18" Height="18">
-                                            <Ellipse x:Name="Pad" Stroke="{StaticResource Brush.LineHi}" StrokeThickness="1" />
-                                            <Ellipse x:Name="Dot" Width="6" Height="6" Fill="{StaticResource Brush.Gold}"
-                                                     Visibility="Collapsed" />
-                                            <TextBlock x:Name="Number" Text="{Binding Number}"
-                                                       FontFamily="{StaticResource Font.Mono}" FontSize="9"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Foreground="{StaticResource Brush.TextDim}" />
-                                        </Grid>
-                                        <TextBlock x:Name="Label" Text="{Binding Label}" Margin="7,0,0,0"
-                                                   VerticalAlignment="Center" FontSize="12"
-                                                   Foreground="{StaticResource Brush.TextDim}" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                            <Button x:Name="StepButton"
+                                    Background="Transparent" BorderThickness="0" Padding="10,0"
+                                    Height="30" Margin="1,0"
+                                    ToolTip="{Binding Reason}"
+                                    AutomationProperties.Name="{Binding Label}"
+                                    Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding Key}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Bg2}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="Index" Width="18" Height="18" CornerRadius="9"
+                                            Background="Transparent"
+                                            BorderBrush="{StaticResource Brush.LineHi}" BorderThickness="1"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="Number" Text="{Binding Number}"
+                                                   FontFamily="{StaticResource Font.Mono}" FontSize="9.5"
+                                                   Foreground="{StaticResource Brush.TextDim}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="Label" Text="{Binding Label}" Margin="7,0,0,0"
+                                               VerticalAlignment="Center" FontSize="12.5"
+                                               Foreground="{StaticResource Brush.TextDim}" />
+                                </StackPanel>
+                            </Button>
                             <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding Number}" Value="1">
-                                    <Setter TargetName="Connector" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                    <Setter TargetName="Pad" Property="Stroke" Value="{StaticResource Brush.Gold}" />
+                                    <Setter TargetName="StepButton" Property="Background" Value="{StaticResource Brush.Bg2}" />
                                     <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Brush.Text}" />
-                                    <Setter TargetName="Number" Property="Foreground" Value="{StaticResource Brush.Gold}" />
+                                    <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                                    <Setter TargetName="Index" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
+                                    <Setter TargetName="Number" Property="Foreground" Value="{StaticResource Brush.Accent}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                                    <Setter TargetName="Number" Property="Foreground" Value="{StaticResource Brush.Gold}" />
+                                    <Setter TargetName="Index" Property="Background" Value="{StaticResource Brush.Accent}" />
+                                    <Setter TargetName="Index" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
+                                    <Setter TargetName="Number" Property="Foreground" Value="{StaticResource Brush.OnAccent}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsBlocked}" Value="True">
-                                    <Setter TargetName="Number" Property="Foreground" Value="{StaticResource Brush.TextLow}" />
                                     <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Brush.TextLow}" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
@@ -88,52 +102,109 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <Button Width="32" Padding="0" Margin="0,0,8,0" ToolTip="Configurações"
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Margin="0,0,10,0" ToolTip="{Binding Machine.Status}"
+                            Background="{StaticResource Brush.Bg2}"
+                            BorderBrush="{StaticResource Brush.Line}"
+                            BorderThickness="1" CornerRadius="999" Padding="9,4"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource Brush.TextLow}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Idle">
+                                                <Setter Property="Fill" Value="{StaticResource Brush.Ok}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Running">
+                                                <Setter Property="Fill" Value="{StaticResource Brush.Accent}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Hold">
+                                                <Setter Property="Fill" Value="{StaticResource Brush.Warn}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Alarm">
+                                                <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock FontSize="11.5" Margin="6,0,0,0" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Desconectado" />
+                                        <Setter Property="Foreground" Value="{StaticResource Brush.TextDim}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Idle">
+                                                <Setter Property="Text" Value="Ocioso" />
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Running">
+                                                <Setter Property="Text" Value="Executando" />
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Hold">
+                                                <Setter Property="Text" Value="Pausado" />
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MachineState}" Value="Alarm">
+                                                <Setter Property="Text" Value="Alarme" />
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Style="{StaticResource BtnIcon}" Margin="0,0,6,0" ToolTip="Configurações"
                             Command="{Binding NavigateCommand}" CommandParameter="settings"
                             AutomationProperties.Name="Configurações">
                         <controls:PulsarIcon Icon="config" Size="16" />
                     </Button>
+
                     <Button Style="{StaticResource BtnEmergency}" Command="{Binding Machine.StopCommand}"
                             ToolTip="Parada de emergência (Esc)" AutomationProperties.Name="Parada de emergência">
                         <StackPanel Orientation="Horizontal">
-                            <controls:PulsarIcon Icon="parar" Size="16"
-                                                 PrimaryBrush="{StaticResource Brush.OnGold}"
-                                                 AccentBrush="{StaticResource Brush.OnGold}" />
-                            <TextBlock Text="Parar" Margin="8,0,0,0" FontWeight="SemiBold"
-                                       Foreground="{StaticResource Brush.OnGold}" VerticalAlignment="Center" />
+                            <controls:PulsarIcon Icon="parar" Size="14"
+                                                 PrimaryBrush="#FFFFFF" AccentBrush="#FFFFFF" />
+                            <TextBlock Text="Parar" Margin="7,0,0,0" FontWeight="SemiBold" FontSize="12.5"
+                                       Foreground="#FFFFFF" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- A linha de pulso: estado da máquina e progresso do job. -->
+        <!-- A linha de pulso: estado da maquina e progresso do job. -->
         <controls:PulseLine Grid.Row="1"
                             State="{Binding MachineState}"
                             Progress="{Binding JobProgress}"
                             Speed="{Binding FeedSpeed}" />
 
+        <!-- ============================ Corpo ============================ -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="320" />
+                <ColumnDefinition Width="340" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="320" />
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Background="{StaticResource Brush.Bg1}"
                     BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,1,0">
                 <DockPanel>
-                    <Border DockPanel.Dock="Top" Padding="16,12"
+                    <Border DockPanel.Dock="Top" Padding="20,18,20,14"
                             BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1">
                         <StackPanel>
-                            <TextBlock Text="{Binding CurrentStepTitle}" Style="{StaticResource SectionTitle}" Margin="0" />
-                            <TextBlock Text="{Binding CurrentStepHint}" Style="{StaticResource Label}"
-                                       TextWrapping="Wrap" Margin="0,3,0,0" />
+                            <TextBlock Text="{Binding CurrentStepTitle}" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding CurrentStepHint}" Foreground="{StaticResource Brush.TextDim}"
+                                       FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ContentControl x:Name="StepHost" Margin="16,12,16,16" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ContentControl x:Name="StepHost" Margin="20,16,20,20" />
                     </ScrollViewer>
                 </DockPanel>
             </Border>
@@ -143,54 +214,101 @@
             <Border Grid.Column="2" Background="{StaticResource Brush.Bg1}"
                     BorderBrush="{StaticResource Brush.Line}" BorderThickness="1,0,0,0">
                 <DockPanel>
-                    <Border DockPanel.Dock="Top" Padding="16,12"
+                    <Border DockPanel.Dock="Top" Padding="18,16,18,12"
                             BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1">
-                        <TextBlock Text="Fila do job" Style="{StaticResource SectionTitle}" Margin="0" />
+                        <StackPanel>
+                            <TextBlock Text="FILA DO JOB" Style="{StaticResource Micro}" Margin="0" />
+                            <TextBlock Style="{StaticResource Label}" Margin="0,6,0,0" TextWrapping="Wrap">
+                                <Run Text="{Binding Queue.Count, Mode=OneWay}" /><Run Text=" arquivo(s) na sessão" />
+                            </TextBlock>
+                        </StackPanel>
                     </Border>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Queue}" Margin="12">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1"
-                                            Padding="0,8">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="3" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Rectangle Fill="{Binding Accent}" Width="3" Margin="0,1,0,1" />
-                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12" />
-                                                <TextBlock Style="{StaticResource Label}" Margin="0,2,0,0">
-                                                    <Run Text="{Binding Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Meta, Mode=OneWay}" />
-                                                </TextBlock>
-                                                <TextBlock Text="{Binding Bounds}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                                <TextBlock Text="{Binding Tools}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,1,0,0" />
-                                                <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,1,0,0">
-                                                    <Run Text="Corte " /><Run Text="{Binding CutLength, Mode=OneWay}" />
-                                                    <Run Text=" · G0 " /><Run Text="{Binding RapidLength, Mode=OneWay}" />
-                                                </TextBlock>
-                                                <TextBlock Text="{Binding Depths}" Style="{StaticResource Label}"
-                                                           TextWrapping="Wrap" Margin="0,1,0,0" />
-                                                <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,1,0,0">
-                                                    <Run Text="{Binding Depth, Mode=OneWay}" /><Run Text=" · " />
-                                                    <Run Text="{Binding Phases, Mode=OneWay}" />
-                                                </TextBlock>
-                                                <TextBlock Text="{Binding WarningCount, StringFormat={}{0} avisos}"
-                                                           Foreground="{StaticResource Brush.Warn}" FontSize="11"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+
+                    <Grid>
+                        <StackPanel x:Name="QueueEmpty" VerticalAlignment="Center" Margin="24,0"
+                                    HorizontalAlignment="Center">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Queue.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="Nenhum job na fila" FontSize="12.5" Foreground="{StaticResource Brush.TextDim}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="Abra um G-code em Arquivos para começar." FontSize="11.5"
+                                       Foreground="{StaticResource Brush.TextDim}" TextAlignment="Center"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                            <Button Content="Abrir G-code" Style="{StaticResource BtnSecondary}"
+                                    Margin="0,14,0,0" HorizontalAlignment="Center" Height="30"
+                                    Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="files" />
+                        </StackPanel>
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Queue}" Margin="10,8,10,12">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1"
+                                                Padding="8,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="3" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Rectangle Fill="{Binding Accent}" Width="3" RadiusX="1.5" RadiusY="1.5"
+                                                           Margin="0,2,0,2" />
+                                                <StackPanel Grid.Column="1" Margin="11,0,0,0">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                               FontSize="12.5" FontWeight="Medium" />
+                                                    <TextBlock Style="{StaticResource Label}" Margin="0,3,0,0"
+                                                               TextTrimming="CharacterEllipsis">
+                                                        <Run Text="{Binding Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Meta, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <Grid Margin="0,7,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="LIMITES" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,2" />
+                                                            <TextBlock Text="{Binding Bounds}" Style="{StaticResource Mono}" FontSize="10.5"
+                                                                       TextWrapping="Wrap" Foreground="{StaticResource Brush.TextDim}" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1">
+                                                            <TextBlock Text="PROFUNDIDADE" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,2" />
+                                                            <TextBlock Text="{Binding Depth}" Style="{StaticResource Mono}" FontSize="10.5"
+                                                                       TextWrapping="Wrap" Foreground="{StaticResource Brush.TextDim}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Style="{StaticResource Label}" Margin="0,7,0,0" FontSize="11"
+                                                               TextWrapping="Wrap">
+                                                        <Run Text="Corte " /><Run Text="{Binding CutLength, Mode=OneWay}" />
+                                                        <Run Text=" · G0 " /><Run Text="{Binding RapidLength, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Tools}" Style="{StaticResource Label}" FontSize="11"
+                                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding Phases}" Style="{StaticResource Label}" FontSize="11"
+                                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding WarningCount, StringFormat={}{0} avisos}"
+                                                               Foreground="{StaticResource Brush.Warn}" FontSize="10.5"
+                                                               Margin="0,5,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>
 
-        <!-- Painel de jog do modo Fresar. -->
+        <!-- ============================ Jog (so em Fresar) ============================ -->
         <Border Grid.Row="3" Background="{StaticResource Brush.Bg1}"
                 BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,1,0,0">
             <Border.Style>
@@ -203,65 +321,119 @@
                     </Style.Triggers>
                 </Style>
             </Border.Style>
-            <StackPanel Orientation="Horizontal" Margin="16,6">
-                <Button Content="X−" Command="{Binding Machine.JogXCommand}" CommandParameter="-" Margin="0,0,4,0" MinWidth="40" />
-                <Button Content="X+" Command="{Binding Machine.JogXCommand}" CommandParameter="+" Margin="0,0,12,0" MinWidth="40" />
-                <Button Content="Y−" Command="{Binding Machine.JogYCommand}" CommandParameter="-" Margin="0,0,4,0" MinWidth="40" />
-                <Button Content="Y+" Command="{Binding Machine.JogYCommand}" CommandParameter="+" Margin="0,0,12,0" MinWidth="40" />
-                <Button Content="Z−" Command="{Binding Machine.JogZCommand}" CommandParameter="-" Margin="0,0,4,0" MinWidth="40" />
-                <Button Content="Z+" Command="{Binding Machine.JogZCommand}" CommandParameter="+" Margin="0,0,12,0" MinWidth="40" />
-                <TextBlock Style="{StaticResource Label}" VerticalAlignment="Center">
-                    <TextBlock.Text>
-                        <MultiBinding StringFormat="passo {0:0.##} mm · avanço {1:0} mm/min">
-                            <Binding Path="Machine.JogStep" />
-                            <Binding Path="Machine.JogFeed" />
-                        </MultiBinding>
-                    </TextBlock.Text>
-                </TextBlock>
-            </StackPanel>
+
+            <Grid Margin="16,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="JOG" Style="{StaticResource Micro}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <Button Content="X−" Command="{Binding Machine.JogXCommand}" CommandParameter="-"
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="30" />
+                    <Button Content="X+" Command="{Binding Machine.JogXCommand}" CommandParameter="+"
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,12,0" Height="30" />
+                    <Button Content="Y−" Command="{Binding Machine.JogYCommand}" CommandParameter="-"
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="30" />
+                    <Button Content="Y+" Command="{Binding Machine.JogYCommand}" CommandParameter="+"
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,12,0" Height="30" />
+                    <Button Content="Z−" Command="{Binding Machine.JogZCommand}" CommandParameter="-"
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="30" />
+                    <Button Content="Z+" Command="{Binding Machine.JogZCommand}" CommandParameter="+"
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Height="30" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <Button Content="Homing" Command="{Binding Machine.HomeCommand}"
+                            Style="{StaticResource BtnGhost}" Height="30" Margin="0,0,4,0" />
+                    <Button Content="Destravar" Command="{Binding Machine.UnlockCommand}"
+                            Style="{StaticResource BtnGhost}" Height="30"
+                            ToolTip="Enviar $X para sair do alarme" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Label}" Margin="0,0,14,0" VerticalAlignment="Center">
+                        <TextBlock.Text>
+                            <MultiBinding StringFormat="passo {0:0.##} mm · avanço {1:0} mm/min">
+                                <Binding Path="Machine.JogStep" />
+                                <Binding Path="Machine.JogFeed" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{StaticResource Brush.TextLow}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Machine.Connected}" Value="True">
+                                        <Setter Property="Fill" Value="{StaticResource Brush.Ok}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding Machine.PositionModeLabel}" Style="{StaticResource Micro}"
+                               Margin="0" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <!-- DRO fixa. -->
+        <!-- ============================ Status ============================ -->
         <Border Grid.Row="4" Background="{StaticResource Brush.Bg1}"
                 BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,1,0,0">
             <Grid Margin="16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{Binding Machine.PositionModeLabel}"
                             Command="{Binding Machine.ToggleCoordinateModeCommand}"
+                            Style="{StaticResource BtnGhost}"
                             ToolTip="Alternar entre coordenadas de trabalho (G54) e máquina"
                             AutomationProperties.Name="Alternar coordenadas de máquina"
-                            Margin="0,0,14,0" MinWidth="48" MinHeight="28" Padding="6,2" />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,26,0">
-                        <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.DroX, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
+                            MinWidth="52" Height="28" Margin="0,0,14,0" FontSize="11" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                        <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Machine.DroX, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
+                                   FontSize="19" VerticalAlignment="Center" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,26,0">
-                        <TextBlock Text="Y" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.DroY, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                        <TextBlock Text="Y" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Machine.DroY, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
+                                   FontSize="19" VerticalAlignment="Center" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,26,0">
-                        <TextBlock Text="Z" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.DroZ, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                        <TextBlock Text="Z" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Machine.DroZ, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
+                                   FontSize="19" VerticalAlignment="Center" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
 
-                    <Rectangle Width="1" Height="28" Fill="{StaticResource Brush.Line}" Margin="0,0,20,0" />
+                    <Border Style="{StaticResource VLine}" Height="26" Margin="0,0,18,0" VerticalAlignment="Center" />
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
-                        <TextBlock Text="F" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.FeedRate, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
-                        <TextBlock Text="mm/min" Style="{StaticResource Unit}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                        <TextBlock Text="F" Style="{StaticResource Label}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Machine.FeedRate, StringFormat={}{0:0}}" Style="{StaticResource Mono}"
+                                   Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
-                        <TextBlock Text="S" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.SpindleSpeed, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
-                        <TextBlock Text="rpm" Style="{StaticResource Unit}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                        <TextBlock Text="S" Style="{StaticResource Label}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Machine.SpindleSpeed, StringFormat={}{0:0}}" Style="{StaticResource Mono}"
+                                   Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="linha" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Style="{StaticResource Mono}" VerticalAlignment="Center">
+                        <TextBlock Text="LINHA" Style="{StaticResource Micro}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource Mono}" Foreground="{StaticResource Brush.TextDim}"
+                                   VerticalAlignment="Center">
                             <TextBlock.Text>
                                 <MultiBinding StringFormat="{}{0}/{1}">
                                     <Binding Path="Machine.DisplayLine" />
@@ -272,13 +444,13 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0">
-                    <TextBlock Text="{Binding Machine.Status}" Style="{StaticResource Label}"
-                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                            HorizontalAlignment="Right">
                     <TextBlock Text="{Binding Machine.EtaText, StringFormat=ETA {0}}" Style="{StaticResource Label}"
-                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                               VerticalAlignment="Center" Margin="0,0,16,0" />
                     <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Label}"
-                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"
+                               HorizontalAlignment="Right" />
                 </StackPanel>
             </Grid>
         </Border>

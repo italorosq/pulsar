@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -13,6 +14,12 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // O viewport 3D abre preto em alguns drivers (o caminho por hardware do HelixToolkit falha
+        // sem erro). A prévia de uma placa é geometria leve: renderizar por software é mais lento,
+        // porém sempre aparece. PULSAR_GPU=1 devolve a aceleração para quem não tem o problema.
+        string? render = Environment.GetEnvironmentVariable("PULSAR_GPU");
+        RenderOptions.ProcessRenderMode = render == "1" ? RenderMode.Default : RenderMode.SoftwareOnly;
+
         var viewModel = new MainViewModel();
         var window = new MainWindow(viewModel);
         MainWindow = window;
@@ -22,6 +29,9 @@ public partial class App : Application
         string page = "connect";
         string? screenshot = null;
         string? size = null;
+        string? pgrid = null;
+        string? view = null;
+        int? toolStop = null;
 
         for (int i = 0; i < e.Args.Length; i++)
         {
@@ -29,6 +39,18 @@ public partial class App : Application
             {
                 file = e.Args[++i];
                 page = "probe";
+            }
+            else if (e.Args[i] == "--pgrid" && i + 1 < e.Args.Length)
+            {
+                pgrid = e.Args[++i];
+            }
+            else if (e.Args[i] == "--view" && i + 1 < e.Args.Length)
+            {
+                view = e.Args[++i];
+            }
+            else if (e.Args[i] == "--toolstop" && i + 1 < e.Args.Length)
+            {
+                if (int.TryParse(e.Args[++i], out int index)) toolStop = index;
             }
             else if (e.Args[i] == "--page" && i + 1 < e.Args.Length)
             {
@@ -53,9 +75,19 @@ public partial class App : Application
 
         if (size is not null) ApplySize(window, size);
         if (file is not null) viewModel.File.LoadPath(file);
+        if (pgrid is not null) viewModel.Probe.LoadMapPath(pgrid);
         viewModel.NavigateCommand.Execute(page);
 
-        if (screenshot is not null) Capture(window, screenshot);
+        // Gancho de captura: mostra o banner de troca de ferramenta sem máquina conectada.
+        if (toolStop is int stopIndex)
+        {
+            var stop = viewModel.Machine.ToolChanges.FirstOrDefault(t => t.LineIndex == stopIndex)
+                       ?? new Pulsar.Core.Jobs.ToolStop(stopIndex, 1, $"T1 (linha {stopIndex + 1})");
+
+            viewModel.Machine.ShowToolChangeForCapture(stop.ToolNumber, stop.LineIndex);
+        }
+
+        if (screenshot is not null) Capture(window, screenshot, view);
     }
 
     private static void ApplySize(Window window, string size)
@@ -72,10 +104,17 @@ public partial class App : Application
     }
 
     /// <summary>Renders the window to a PNG; used by the layout audit at several sizes and DPIs.</summary>
-    private async void Capture(Window window, string path)
+    private async void Capture(Window window, string path, string? view = null)
     {
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         await Task.Delay(900);
+
+        // A vista só pode ser trocada depois do layout: antes disso a cena ainda tem o tamanho default.
+        if (view is not null && window is MainWindow main)
+        {
+            main.ApplyView(view);
+            await Task.Delay(300);
+        }
 
         var dpi = VisualTreeHelper.GetDpi(window);
         int width = (int)Math.Round(window.ActualWidth * dpi.DpiScaleX);

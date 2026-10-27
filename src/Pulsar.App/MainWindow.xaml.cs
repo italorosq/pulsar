@@ -58,6 +58,9 @@ public partial class MainWindow : Window
         StepHost.Content = page;
     }
 
+    /// <summary>Troca a vista do viewport por nome (top|iso|front) — usado pelo modo de captura.</summary>
+    public void ApplyView(string name) => (ViewportHost.Content as ViewportView)?.SetView(name);
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.FocusedElement is TextBox) return;

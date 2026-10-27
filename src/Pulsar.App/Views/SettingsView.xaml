@@ -2,57 +2,96 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
-        <TextBlock Text="Máquina" Style="{StaticResource SectionTitle}" />
 
+        <!-- Identidade da maquina. -->
+        <TextBlock Text="MÁQUINA" Style="{StaticResource Micro}" />
         <TextBlock Text="Nome" Style="{StaticResource Label}" />
-        <TextBox Text="{Binding MachineName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+        <TextBox Text="{Binding MachineName, UpdateSourceTrigger=PropertyChanged}"
+                 AutomationProperties.Name="Nome da máquina" />
 
+        <!-- Curso: a area fisica util, em pares de duas colunas. -->
+        <TextBlock Text="CURSO" Style="{StaticResource Micro}" Margin="0,24,0,8" />
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,8">
-                <TextBlock Text="Curso X (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding WidthMm, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Grid.Row="0" Grid.Column="1">
-                <TextBlock Text="Curso Y (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding HeightMm, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
+                <TextBlock Text="X (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding WidthMm, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Curso X em milímetros" />
             </StackPanel>
 
-            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,8">
-                <TextBlock Text="Curso Z (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding ZMm, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Grid.Row="1" Grid.Column="1">
-                <TextBlock Text="Profundidade máx. (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding MaxDepthMm, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="Y (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding HeightMm, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Curso Y em milímetros" />
             </StackPanel>
 
-            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,6,8">
-                <TextBlock Text="Origem X (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding WorkOriginXMm, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Row="1" Grid.Column="0">
+                <TextBlock Text="Z (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding ZMm, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Curso Z em milímetros" />
             </StackPanel>
-            <StackPanel Grid.Row="2" Grid.Column="1">
-                <TextBlock Text="Origem Y (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding WorkOriginYMm, UpdateSourceTrigger=PropertyChanged}" />
+
+            <StackPanel Grid.Row="1" Grid.Column="2">
+                <TextBlock Text="Profundidade máx. (mm)" Style="{StaticResource Label}"
+                           TextWrapping="Wrap" />
+                <TextBox Text="{Binding MaxDepthMm, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Profundidade máxima em milímetros" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Origem de trabalho: deslocamento em relacao ao canto da maquina. -->
+        <TextBlock Text="ORIGEM DE TRABALHO" Style="{StaticResource Micro}" Margin="0,24,0,8" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="X (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding WorkOriginXMm, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Origem X em milímetros" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Y (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding WorkOriginYMm, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Origem Y em milímetros" />
             </StackPanel>
         </Grid>
 
         <TextBlock Text="A origem é a distância entre o zero de trabalho e o canto de referência da máquina."
-                   Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                   Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,12,0,0" />
+
+        <Border Style="{StaticResource Divider}" Margin="0,24,0,0" />
 
         <Button Content="Salvar" Style="{StaticResource BtnPrimary}" Command="{Binding SaveCommand}"
-                HorizontalAlignment="Left" MinWidth="96" />
-        <TextBlock Text="{Binding SavedMessage}" Style="{StaticResource Label}" Margin="0,8,0,0"
-                   TextWrapping="Wrap" />
+                HorizontalAlignment="Left" MinWidth="104" MinHeight="{StaticResource Height.ControlLg}"
+                AutomationProperties.Name="Salvar configurações" />
+
+        <TextBlock Text="{Binding SavedMessage}" TextWrapping="Wrap" Margin="0,12,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
+                    <Setter Property="FontSize" Value="{StaticResource Size.Label}" />
+                    <Setter Property="Foreground" Value="{StaticResource Brush.Ok}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SavedMessage}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
     </StackPanel>
 </UserControl>

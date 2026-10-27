@@ -76,6 +76,9 @@ public partial class MainViewModel : ObservableObject
         Machine = new MachineViewModel(SetStatus);
         Settings = new SettingsViewModel();
 
+        // O re-mill usa o mesmo mapa que nivelou o G-code: cada ponto da área recebe seu delta de Z.
+        Machine.SurfaceOffset = (x, y) => Probe.Grid?.InterpolateZ(x, y) ?? 0;
+
         Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
         Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 2 });
         Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 3 });
