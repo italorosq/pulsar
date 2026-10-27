@@ -46,6 +46,7 @@ public partial class MainViewModel : ObservableObject
         ["connect"] = ("Conectar", "Porta, velocidade e perfil da máquina."),
         ["files"] = ("Arquivos", "Importe os .nc do FlatCAM: isolamento, furação e contorno."),
         ["origin"] = ("Origem", "Zere X, Y e Z na posição da placa."),
+        ["board"] = ("Duas faces", "Prepare, vire e alinhe a face da placa."),
         ["probe"] = ("Probe", "Sonde a superfície e aplique o mapa de altura."),
         ["mill"] = ("Fresar", "Execute o job, pause, retome e ajuste o Z."),
         ["settings"] = ("Configurações", "Curso, origem e limites da máquina."),
@@ -54,6 +55,7 @@ public partial class MainViewModel : ObservableObject
     public FileViewModel File { get; }
     public ProbeViewModel Probe { get; }
     public MachineViewModel Machine { get; }
+    public BoardViewModel Board { get; }
     public SettingsViewModel Settings { get; }
 
     public ObservableCollection<StepItem> Steps { get; } = new();
@@ -74,6 +76,7 @@ public partial class MainViewModel : ObservableObject
         File = new FileViewModel();
         Probe = new ProbeViewModel();
         Machine = new MachineViewModel(SetStatus);
+        Board = new BoardViewModel();
         Settings = new SettingsViewModel();
 
         // O re-mill usa o mesmo mapa que nivelou o G-code: cada ponto da área recebe seu delta de Z.
@@ -82,8 +85,9 @@ public partial class MainViewModel : ObservableObject
         Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
         Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 2 });
         Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 3 });
-        Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 4 });
-        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 5 });
+        Steps.Add(new StepItem { Key = "board", Label = "Duas faces", Number = 4 });
+        Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 5 });
+        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 6 });
 
         File.FileChanged += (_, file) =>
         {
@@ -212,6 +216,15 @@ public partial class MainViewModel : ObservableObject
                         ? "Abra um G-code primeiro."
                         : !connected
                             ? "Conecte a máquina."
+                            : "";
+                    break;
+
+                case "board":
+                    step.IsDone = Board.IsAlignmentValid;
+                    step.Reason = Board.Side == Pulsar.Core.Jobs.BoardSide.Bottom && !Board.BoardFlipped
+                        ? "Confirme a placa virada."
+                        : !Board.IsAlignmentValid
+                            ? "Meça os dois fiduciais dentro da tolerância."
                             : "";
                     break;
 

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
             {
                 "files" => new FileView { DataContext = _viewModel.File },
                 "origin" => new OriginView { DataContext = _viewModel.Machine },
+                "board" => new BoardView { DataContext = _viewModel.Board },
                 "probe" => new ProbeView { DataContext = _viewModel.Probe },
                 "mill" => new MillView { DataContext = _viewModel.Machine },
                 "settings" => new SettingsView { DataContext = _viewModel.Settings },

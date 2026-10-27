@@ -1,0 +1,97 @@
+<UserControl x:Class="Pulsar.App.Views.BoardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="DUAS FACES" Style="{StaticResource Micro}" />
+            <TextBlock Text="Alinhamento seguro da face superior e inferior" Style="{StaticResource Label}"
+                       Margin="0,3,0,10" />
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                    <TextBlock Text="Face" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{Binding Sides}" SelectedItem="{Binding Side}"
+                              Height="30" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                    <TextBlock Text="Largura da placa (mm)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding BoardWidth, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+            </Grid>
+
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock Text="1. PREPARAR A FACE" Style="{StaticResource Micro}" />
+                    <TextBlock Text="Na face inferior, vire a placa pelos batentes e confirme antes de medir."
+                               Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                    <Button Content="Confirmar placa virada" Command="{Binding ConfirmFlipCommand}"
+                            Style="{StaticResource BtnSecondary}" Height="30" />
+                    <TextBlock Text="{Binding BoardFlipped, StringFormat=Placa virada: {0}}"
+                               Style="{StaticResource Label}" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock Text="2. FIDUCIAIS" Style="{StaticResource Micro}" />
+                    <TextBlock Text="Informe as coordenadas do projeto e as coordenadas medidas com jog."
+                               Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="F1" Style="{StaticResource Label}" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Text="{Binding Expected1X, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                        <TextBox Grid.Column="2" Text="{Binding Expected1Y, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                        <TextBox Grid.Column="3" Text="{Binding Measured1X, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                        <TextBox Grid.Column="4" Text="{Binding Measured1Y, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                    </Grid>
+                    <Grid Margin="0,5,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="F2" Style="{StaticResource Label}" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Text="{Binding Expected2X, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                        <TextBox Grid.Column="2" Text="{Binding Expected2Y, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                        <TextBox Grid.Column="3" Text="{Binding Measured2X, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                        <TextBox Grid.Column="4" Text="{Binding Measured2Y, UpdateSourceTrigger=PropertyChanged}" Margin="4,0" />
+                    </Grid>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding AlignmentTolerance, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Erro máximo permitido em milímetros." />
+                        <TextBlock Grid.Column="1" Text=" tolerância (mm)" Style="{StaticResource Label}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                    <Button Content="Calcular alinhamento" Command="{Binding MeasureAlignmentCommand}"
+                            Style="{StaticResource BtnPrimary}" Height="32" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Alignment.Value.MaximumErrorMm, StringFormat=Erro máximo: {0:0.###} mm}"
+                               Style="{StaticResource Label}" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding Alignment.Value.Transform.RotationDegrees, StringFormat=Rotação: {0:0.###}°}"
+                               Style="{StaticResource Label}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
