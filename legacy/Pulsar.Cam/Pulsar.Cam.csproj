@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    CAM legado, isolado da solução principal. O Pulsar não gera caminhos: o G-code vem do FlatCAM.
+    Este projeto guarda o planejador antigo (isolamento, furação, contorno) para referência e para
+    não perder o trabalho. Não é referenciado por Pulsar.sln.
+    Build: dotnet build legacy\Pulsar.Cam
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Pulsar.Cam</RootNamespace>
+    <AssemblyName>pulsar-cam</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Pulsar.Core\Pulsar.Core.csproj" />
+  </ItemGroup>
+
+</Project>

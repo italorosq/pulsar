@@ -39,11 +39,13 @@ SDK is pinned by `global.json` (.NET 10.0.403).
 
 ```
 src/coppercli.Core/   vendored GRBL/probing/G-code core (MIT, upstream thomergil/coppercli)
-src/Pulsar.Core/      CAM: geometry, gerber, excellon, cam planners, gcode writer/validator, jobs
+src/Pulsar.Core/      geometry, gerber, excellon, import, pulsar project (.pulsar), safety preflight
 src/Pulsar.App/       WPF app: views, viewmodels, services, 3D scene
-src/Pulsar.Cli/       headless CAM and validation
+src/Pulsar.Cli/       headless import (pulsar import)
+legacy/Pulsar.Cam/    CAM antigo (isolamento, furacao, contorno), isolado; fora de Pulsar.sln
+legacy/Pulsar.Cam.Tests/  testes do CAM antigo (dotnet test legacy\Pulsar.Cam.Tests)
 tests/coppercli.Tests/    upstream suite for the vendored core (baseline)
-tests/Pulsar.Core.Tests/  CAM golden files and validator tests
+tests/Pulsar.Core.Tests/  geometry, gerber, excellon, import and project tests
 tests/Pulsar.App.Tests/   view-model and scene tests
 docs/                 ADRs, handoff, upstream notes, TTC450 profile and guides
 ```
