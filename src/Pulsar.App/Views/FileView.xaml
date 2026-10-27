@@ -8,6 +8,22 @@
         <TextBlock Text="{Binding FileName}" Style="{StaticResource SectionTitle}" Margin="0,14,0,4"
                    TextTrimming="CharacterEllipsis" />
         <TextBlock Text="{Binding Info}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0" />
+        <Border Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
+                BorderThickness="1" Padding="10" Margin="0,12,0,0">
+            <StackPanel>
+                <TextBlock Text="Resumo do caminho" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="{Binding BoundsInfo}" Style="{StaticResource Mono}" FontSize="11" />
+                <TextBlock Text="{Binding ToolsInfo}" Style="{StaticResource Label}" Margin="0,5,0,0" />
+                <TextBlock Style="{StaticResource Label}" Margin="0,3,0,0">
+                    <Run Text="Corte: " /><Run Text="{Binding CutLengthInfo, Mode=OneWay}" />
+                    <Run Text=" · Rápidos: " /><Run Text="{Binding RapidLengthInfo, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Text="{Binding DepthInfo}" Style="{StaticResource Label}" Margin="0,3,0,0" />
+                <TextBlock Text="{Binding DepthsInfo}" Style="{StaticResource Label}"
+                           TextWrapping="Wrap" Margin="0,3,0,0" />
+                <TextBlock Text="{Binding PhasesInfo}" Style="{StaticResource Label}" Margin="0,3,0,0" />
+            </StackPanel>
+        </Border>
         <TextBlock Text="{Binding Warnings}" Foreground="{StaticResource Brush.Warn}"
                    TextWrapping="Wrap" Margin="0,8,0,0" />
 

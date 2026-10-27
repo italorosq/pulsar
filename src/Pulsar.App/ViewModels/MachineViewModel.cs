@@ -5,7 +5,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Services;
 using Pulsar.Core.Safety;
+using coppercli.Core.Controllers;
 using coppercli.Core.GCode;
+using coppercli.Core.Util;
+using GrblVector3 = coppercli.Core.Util.Vector3;
 
 namespace Pulsar.App.ViewModels;
 
@@ -15,6 +18,9 @@ public partial class MachineViewModel : ObservableObject
     private readonly Action<string> _status;
     private GCodeFile? _file;
     private IReadOnlyList<string>? _lines;
+    private JobTimeline? _timeline;
+    private JobPosition _jobPosition;
+    private GrblVector3? _timelineTopSpeeds;
     private bool _heightMapApplied;
 
     public ObservableCollection<string> Ports { get; } = new();
@@ -35,6 +41,9 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private double posX;
     [ObservableProperty] private double posY;
     [ObservableProperty] private double posZ;
+    [ObservableProperty] private double machinePosX;
+    [ObservableProperty] private double machinePosY;
+    [ObservableProperty] private double machinePosZ;
     [ObservableProperty] private double feedRate;
     [ObservableProperty] private double spindleSpeed;
     [ObservableProperty] private int lineCurrent;
@@ -45,16 +54,86 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private bool isZeroZ;
     [ObservableProperty] private bool hasHeightMap;
     [ObservableProperty] private int feedOverride = 100;
+    [ObservableProperty] private int rapidOverride = 100;
+    [ObservableProperty] private int spindleOverride = 100;
     [ObservableProperty] private double jobProgress;
+    [ObservableProperty] private int previewLine;
+    [ObservableProperty] private bool previewActive;
+    [ObservableProperty] private bool progressActive;
+    [ObservableProperty] private bool useMachineCoordinates;
+    [ObservableProperty] private string etaText = "—";
 
     public IReadOnlyList<int> BaudRates { get; } = new[] { 9600, 19200, 38400, 57600, 115200, 230400, 250000 };
     public IReadOnlyList<double> StepPresets { get; } = new[] { 0.05, 0.1, 0.5, 1.0, 5.0, 10.0 };
 
+    public bool CanPreview => !Connected && _lines is { Count: > 0 };
+    public int VisualLine => Connected ? (ProgressActive ? LineCurrent : -1) : (PreviewActive ? PreviewLine : -1);
+    public int DisplayLine => Connected
+        ? ProgressActive ? LineCurrent + 1 : 0
+        : PreviewActive ? PreviewLine + 1 : 0;
+    public string PositionModeLabel => UseMachineCoordinates ? "MPos" : "WPos";
+    public double DroX => UseMachineCoordinates ? MachinePosX : PosX;
+    public double DroY => UseMachineCoordinates ? MachinePosY : PosY;
+    public double DroZ => UseMachineCoordinates ? MachinePosZ : PosZ;
     public bool PreflightBlocked => !string.IsNullOrEmpty(PreflightMessage);
 
     public bool IsZeroAll => IsZeroX && IsZeroY && IsZeroZ;
 
     partial void OnPreflightMessageChanged(string value) => OnPropertyChanged(nameof(PreflightBlocked));
+
+    partial void OnConnectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanPreview));
+        OnPropertyChanged(nameof(VisualLine));
+        OnPropertyChanged(nameof(DisplayLine));
+        UpdateEstimate();
+    }
+
+    partial void OnUseMachineCoordinatesChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PositionModeLabel));
+        OnPropertyChanged(nameof(DroX));
+        OnPropertyChanged(nameof(DroY));
+        OnPropertyChanged(nameof(DroZ));
+    }
+
+    partial void OnPosXChanged(double value) { if (!UseMachineCoordinates) OnPropertyChanged(nameof(DroX)); }
+    partial void OnPosYChanged(double value) { if (!UseMachineCoordinates) OnPropertyChanged(nameof(DroY)); }
+    partial void OnPosZChanged(double value) { if (!UseMachineCoordinates) OnPropertyChanged(nameof(DroZ)); }
+    partial void OnMachinePosXChanged(double value) { if (UseMachineCoordinates) OnPropertyChanged(nameof(DroX)); }
+    partial void OnMachinePosYChanged(double value) { if (UseMachineCoordinates) OnPropertyChanged(nameof(DroY)); }
+    partial void OnMachinePosZChanged(double value) { if (UseMachineCoordinates) OnPropertyChanged(nameof(DroZ)); }
+
+    partial void OnLineCurrentChanged(int value)
+    {
+        OnPropertyChanged(nameof(VisualLine));
+        OnPropertyChanged(nameof(DisplayLine));
+        UpdateEstimate();
+    }
+
+    partial void OnPreviewLineChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 0, Math.Max(0, LineTotal));
+        if (clamped != value)
+        {
+            PreviewLine = clamped;
+            return;
+        }
+
+        if (!Connected) PreviewActive = true;
+        OnPropertyChanged(nameof(VisualLine));
+        OnPropertyChanged(nameof(DisplayLine));
+        UpdateEstimate();
+    }
+
+    partial void OnPreviewActiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(VisualLine));
+        OnPropertyChanged(nameof(DisplayLine));
+        UpdateEstimate();
+    }
+
+    partial void OnProgressActiveChanged(bool value) => OnPropertyChanged(nameof(VisualLine));
 
     partial void OnIsZeroXChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));
     partial void OnIsZeroYChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));
@@ -82,11 +161,15 @@ public partial class MachineViewModel : ObservableObject
             IsZeroY = _service.ZeroYSet;
             IsZeroZ = _service.ZeroZSet;
             FeedOverride = _service.FeedOverride;
+            RapidOverride = _service.RapidOverride;
+            SpindleOverride = _service.SpindleOverride;
 
             if (machine is null || !machine.Connected)
             {
                 Status = "Desconectado";
                 IsHomed = false;
+                ProgressActive = false;
+                UpdateEstimate();
                 return;
             }
 
@@ -95,16 +178,40 @@ public partial class MachineViewModel : ObservableObject
             PosX = p.X;
             PosY = p.Y;
             PosZ = p.Z;
+            var m = machine.MachinePosition;
+            MachinePosX = m.X;
+            MachinePosY = m.Y;
+            MachinePosZ = m.Z;
             Position = $"X {p.X,9:0.000}    Y {p.Y,9:0.000}    Z {p.Z,9:0.000}";
             FeedRate = machine.FeedRateRealtime;
             SpindleSpeed = machine.SpindleSpeedRealtime;
-            LineCurrent = machine.FilePosition;
-            LineTotal = machine.File.Count;
-            JobProgress = machine.File.Count == 0
-                ? 0
-                : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
+            LineTotal = _lines?.Count ?? machine.File.Count;
+            ProgressActive = MachineWait.GetActivity(machine) is MachineActivity.Running or MachineActivity.Hold
+                || machine.FilePosition > 0;
+
+            if (_lines is not null && _timeline is not null)
+            {
+                if (machine.TopSpeeds != _timelineTopSpeeds)
+                {
+                    _timelineTopSpeeds = machine.TopSpeeds;
+                    _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
+                }
+
+                _jobPosition = _timeline.Locate(new GrblVector3(p.X, p.Y, p.Z), _jobPosition, machine.FilePosition);
+                LineCurrent = Math.Clamp(_jobPosition.Line, 0, LineTotal);
+                JobProgress = _timeline.FractionDone(_jobPosition);
+            }
+            else
+            {
+                LineCurrent = machine.FilePosition;
+                JobProgress = machine.File.Count == 0
+                    ? 0
+                    : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
+            }
+
             IsHomed = machine.IsHomed;
             ProbeState = machine.PinStateProbe ? "Probe: fechado (encostado)" : "Probe: aberto";
+            UpdateEstimate();
         });
     }
 
@@ -207,10 +314,43 @@ public partial class MachineViewModel : ObservableObject
     {
         _file = file;
         _lines = file.GetGCode();
+        _timelineTopSpeeds = _service.Machine?.TopSpeeds;
+        _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
+        _jobPosition = new JobPosition(0, 0);
         _heightMapApplied = heightMapApplied;
         HasHeightMap = heightMapApplied;
         JobInfo = $"{file.FileName} · {file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}";
+        LineCurrent = 0;
+        LineTotal = _lines.Count;
+        PreviewLine = 0;
+        PreviewActive = false;
+        ProgressActive = false;
+        JobProgress = 0;
+        OnPropertyChanged(nameof(CanPreview));
+        OnPropertyChanged(nameof(VisualLine));
+        OnPropertyChanged(nameof(DisplayLine));
+        UpdateEstimate();
         PreflightMessage = "";
+    }
+
+    private void UpdateEstimate()
+    {
+        if (_timeline is null)
+        {
+            EtaText = "—";
+            return;
+        }
+
+        JobPosition at = Connected
+            ? _jobPosition
+            : PreviewActive ? new JobPosition(PreviewLine, 0) : new JobPosition(0, 0);
+        int feed = Connected ? FeedOverride : 100;
+        int rapid = Connected ? RapidOverride : 100;
+        TimeSpan remaining = _timeline.TimeLeft(at, feed, rapid);
+        string prefix = _timelineTopSpeeds is null ? "≈ " : "";
+        EtaText = prefix + (remaining.TotalHours >= 1
+            ? remaining.ToString("h\\:mm\\:ss")
+            : remaining.ToString("m\\:ss"));
     }
 
     [RelayCommand]
@@ -279,6 +419,9 @@ public partial class MachineViewModel : ObservableObject
     [RelayCommand] private void FeedUp() => _service.FeedOverrideUp();
     [RelayCommand] private void FeedDown() => _service.FeedOverrideDown();
     [RelayCommand] private void FeedReset() => _service.FeedOverrideReset100();
+
+    [RelayCommand]
+    private void ToggleCoordinateMode() => UseMachineCoordinates = !UseMachineCoordinates;
 
     [RelayCommand]
     private void Stop()

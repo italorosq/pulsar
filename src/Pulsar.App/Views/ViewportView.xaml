@@ -5,7 +5,8 @@
     <Grid Background="{StaticResource Brush.Bg0}">
         <h:HelixViewport3D x:Name="Viewport" Background="Transparent"
                           ShowCoordinateSystem="False" ShowViewCube="False"
-                          ZoomExtentsWhenLoaded="False" IsHeadLightEnabled="True">
+                          ZoomExtentsWhenLoaded="False" ZoomAroundMouseDownPoint="True"
+                          IsHeadLightEnabled="True">
             <h:DefaultLights />
         </h:HelixViewport3D>
 
@@ -13,21 +14,58 @@
                 Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
                 BorderThickness="1" Padding="4">
             <StackPanel Orientation="Horizontal">
-                <Button Content="Topo" MinHeight="24" Padding="8,2" FontSize="11" Margin="0,0,2,0" Click="OnTop" />
-                <Button Content="Iso" MinHeight="24" Padding="8,2" FontSize="11" Margin="0,0,2,0" Click="OnIso" />
-                <Button Content="Frente" MinHeight="24" Padding="8,2" FontSize="11" Margin="0,0,2,0" Click="OnFront" />
-                <Button Content="Encaixar" MinHeight="24" Padding="8,2" FontSize="11" Click="OnFit" />
+                <Button Content="Topo" MinHeight="28" Padding="10,3" Margin="0,0,3,0" Click="OnTop" />
+                <Button Content="Iso" MinHeight="28" Padding="10,3" Margin="0,0,3,0" Click="OnIso" />
+                <Button Content="Frente" MinHeight="28" Padding="10,3" Margin="0,0,3,0" Click="OnFront" />
+                <Button Content="Encaixar" MinHeight="28" Padding="10,3" Click="OnFit" />
+            </StackPanel>
+        </Border>
+
+        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
+                MaxWidth="330" Background="{StaticResource Brush.Bg1}"
+                BorderBrush="{StaticResource Brush.Line}" BorderThickness="1" Padding="10,7">
+            <StackPanel>
+                <TextBlock Text="Envelope do G-code" Style="{StaticResource Label}" Margin="0,0,0,2" />
+                <TextBlock Text="{Binding File.FileName}" FontSize="12" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding File.BoundsInfo}" Style="{StaticResource Label}" Margin="0,2,0,0" />
+                <TextBlock Text="{Binding File.DepthsInfo}" Style="{StaticResource Label}"
+                           TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
             </StackPanel>
         </Border>
 
         <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
                 Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
-                BorderThickness="1" Padding="8,4">
+                BorderThickness="1" Padding="8,5">
             <StackPanel Orientation="Horizontal">
-                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Isolation}" VerticalAlignment="Center" />
-                <TextBlock Text="corte" Style="{StaticResource Label}" Margin="6,0,12,0" />
+                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Gold}" VerticalAlignment="Center" />
+                <TextBlock Text="concluído" Style="{StaticResource Label}" Margin="6,0,12,0" />
+                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.TextLow}" VerticalAlignment="Center" />
+                <TextBlock Text="pendente" Style="{StaticResource Label}" Margin="6,0,12,0" />
                 <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.LineHi}" VerticalAlignment="Center" />
-                <TextBlock Text="deslocamento (G0)" Style="{StaticResource Label}" Margin="6,0,0,0" />
+                <TextBlock Text="G0" Style="{StaticResource Label}" Margin="6,0,12,0" />
+                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Isolation}" VerticalAlignment="Center" />
+                <TextBlock Text="atual / corte" Style="{StaticResource Label}" Margin="6,0,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12"
+                Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
+                BorderThickness="1" Padding="8,5">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                    <TextBlock Text="Camadas" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <CheckBox Content="Placa" Tag="board" IsChecked="True" Click="OnLayerToggle" Margin="0,0,8,0" />
+                    <CheckBox Content="Grade" Tag="grid" IsChecked="True" Click="OnLayerToggle" Margin="0,0,8,0" />
+                    <CheckBox Content="Cortes" Tag="cuts" IsChecked="True" Click="OnLayerToggle" Margin="0,0,8,0" />
+                    <CheckBox Content="G0" Tag="rapids" IsChecked="True" Click="OnLayerToggle" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBlock Text="Exagero Z" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Button Content="×1" Tag="1" MinHeight="24" Padding="8,1" Margin="0,0,3,0" Click="OnZExaggeration" />
+                    <Button Content="×10" Tag="10" MinHeight="24" Padding="8,1" Margin="0,0,3,0" Click="OnZExaggeration" />
+                    <Button Content="×100" Tag="100" MinHeight="24" Padding="8,1" Click="OnZExaggeration" />
+                </StackPanel>
             </StackPanel>
         </Border>
     </Grid>

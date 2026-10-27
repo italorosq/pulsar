@@ -20,7 +20,7 @@ sem copiar código incompatível de licença.
 |---|---|---|
 | coppercli.Core | MIT (vendorizado) | Base de protocolo: `Machine`, `SerialProxy`, `MachineWait`, controladores de probe/fresa/troca, `ProbeGrid` bilinear, `JobTimeline`, códigos de alarme/erro |
 | Candle | GPLv3 (só binário) | Referência de fluxo e parâmetros: painéis de jog/override, presets de passo, touch probe em dois estágios, posição segura, height map por grade, comandos do usuário, restaurar sessão |
-| OpenCNCPilot | GPLv3 | Referência conceitual de viewport 3D, mapa de altura e seguir ferramenta (sem código) |
+| OpenCNCPilot | MIT (cópia local) | Referência de viewport 3D, camadas distintas de corte/rápido/arco, mapa de altura, posição MPos/WPos, runtime, buffer GRBL e painéis operacionais |
 
 O `coppercli.Core` é o único código de terceiros embutido, e continua intocado: correções
 vêm por `scripts/sync-upstream.ps1`.
@@ -33,6 +33,8 @@ vêm por `scripts/sync-upstream.ps1`.
   job sem homing, zero, mapa de altura, limites, unidades e modo absoluto.
 - Nada do Candle é copiado; parâmetros observados no `settings.ini` (por exemplo, sequência
   `G38.2` em dois estágios e `G53 G0 Z0`) são reimplementados com código próprio.
+- A cópia local do OpenCNCPilot é MIT; seu código pode ser consultado e adaptado com o aviso de
+  copyright/licença preservado. A implementação atual do viewport é própria, usando HelixToolkit.
 - A identidade visual é própria (ver `Assets/Brand`), sem bibliotecas de ícones genéricas.
 
 ## Alternativas descartadas

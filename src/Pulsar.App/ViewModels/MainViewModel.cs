@@ -25,7 +25,19 @@ public partial class StepItem : ObservableObject
     partial void OnReasonChanged(string value) => OnPropertyChanged(nameof(IsBlocked));
 }
 
-public sealed record QueueItem(string Name, string Kind, string Meta, Brush Accent);
+public sealed record QueueItem(
+    string Name,
+    string Kind,
+    string Meta,
+    Brush Accent,
+    string Bounds,
+    string Tools,
+    string CutLength,
+    string RapidLength,
+    string Depth,
+    string Depths,
+    string Phases,
+    int WarningCount);
 
 public partial class MainViewModel : ObservableObject
 {
@@ -156,11 +168,8 @@ public partial class MainViewModel : ObservableObject
             _ => PulseState.Idle,
         };
 
-        JobProgress = machine.File.Count == 0
-            ? 0
-            : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
-
-        FeedSpeed = Math.Clamp(machine.FeedRateRealtime / 2500.0, 0, 1);
+        JobProgress = Machine.JobProgress;
+        FeedSpeed = Math.Clamp(Machine.FeedRate / 2500.0, 0, 1);
     }
 
     private void RefreshSteps()
@@ -218,8 +227,16 @@ public partial class MainViewModel : ObservableObject
         Queue.Add(new QueueItem(
             file.FileName,
             KindOf(file.FileName),
-            $"{file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}",
-            AccentOf(file.FileName)));
+            $"{file.Toolpath.Count} blocos · {file.TotalTime:hh\\:mm}",
+            AccentOf(file.FileName),
+            File.BoundsInfo,
+            File.ToolsInfo,
+            File.CutLengthInfo,
+            File.RapidLengthInfo,
+            File.DepthInfo,
+            File.DepthsInfo,
+            File.PhasesInfo,
+            File.WarningCount));
     }
 
     private static string KindOf(string name)

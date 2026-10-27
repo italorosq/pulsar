@@ -65,11 +65,20 @@ Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
   (X/Y/Z, F, S, linha) e painel de jog que aparece em Fresar.
 - Telas: `ConnectView`, `FileView`, `OriginView`, `ProbeView`, `MillView`, `SettingsView`.
 - Atalhos: WASD/setas = jog, 1–9 = passo, espaço = pausar/retomar, Esc = parar com confirmação.
-- `ViewportView` (HelixToolkit): placa 1,6 mm com topo em Z=0, grade de 10 mm, contorno, marcador
-  de ferramenta e presets Topo/Iso/Frente/Encaixar. As trilhas do arquivo entram como `LinesVisual3D`
-  (corte na cor do processo, G0 tracejado) e a placa assume as dimensões do job.
+- `ViewportView` (HelixToolkit): **Topo ortográfico por padrão**, com Iso/Frente/Encaixar; envelope
+  do G-code com margem, grade adaptativa, eixos, camadas ligáveis (placa, grade, cortes, G0) e
+  exagero Z ×1/×10/×100. Corte, deslocamento e G0 são camadas distintas; passadas recebem tons por
+  profundidade; furos viram marcadores; execução mostra concluído/pendente/atual e a ferramenta ao
+  vivo. Atualizações de progresso têm throttle de 180 ms.
+- `MotionSegment` preserva Z, tipo (G0/G1/arco), corte, linha de origem e fase; a prévia usa o mesmo
+  stream normalizado enviado à GRBL, então `SourceLine` casa com `FilePosition`.
+- DRO alterna **WPos/MPos**; ETA vem do `JobTimeline` (com override de avanço) e há slider de
+  simulação offline em Fresar.
+- Painel do arquivo/fila mostra limites, ferramenta declarada (T), comprimento de corte, G0,
+  profundidade máxima, passadas distintas, fases e contagem de avisos.
 - Correção: movimentos sem posição inicial conhecida (sentinelas do parser) ficam fora da prévia;
   antes esticavam a cena até 1e308 e travavam a UI.
+- ADR 0002 corrigido: a cópia local do OpenCNCPilot é MIT (não GPLv3).
 - Modo de desenvolvimento `--screenshot <png> [--page <etapa>] [--size 1280x800]` renderiza a janela
   em PNG (usado na auditoria de layout).
 
@@ -79,19 +88,18 @@ Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
 
 ## Próximos passos
 
-1. **Viewport com o job**: trilhas em `LinesVisual3D` por grupo (cor por processo/ferramenta), G0
-   tracejado, fresado esmaecido, trecho atual destacado; geometria congelada e updates com throttle.
-2. **Linha do tempo**: ETA com `JobTimeline`, posição real e simulação offline arrastando.
-3. **Mapa de altura no viewport**: malha colorida com legenda e exagero ×1/×10/×100.
-4. **Fila multi-arquivo**: importar vários `.nc`, detectar ferramenta (T/M6 e comentários), distância
+1. **Mapa de altura no viewport**: malha colorida com legenda, exagero e pontos de probe.
+2. **Fila multi-arquivo**: importar vários `.nc`, detectar ferramenta (T/M6 e comentários), distância
    e tempo por item, remover/reordenar; troca de ferramenta guiada.
-5. **Alinhamento por 2 fiduciais** (rotação + offset) e **retomada a partir da linha N** com modais.
-6. **Z fino ao vivo** (±0,01 mm) aplicado no envio, **macros/comandos do usuário**, perfis de
+3. **Alinhamento por 2 fiduciais** (rotação + offset) e **retomada a partir da linha N** com modais.
+4. **Z fino ao vivo** (±0,01 mm) aplicado no envio, **macros/comandos do usuário**, perfis de
    ferramenta e restaurar sessão.
-7. **Auditoria de layout**: 1280×800, 1920×1080 e 4K; DPI 100/125/150/200%; texto cortado,
+5. **Auditoria de layout**: 1280×800, 1920×1080 e 4K; DPI 100/125/150/200%; texto cortado,
    sobreposição, alvos < 32px, ordem de tab, `AutomationProperties.Name`, contraste e textos +30%.
-8. Migrar o `MachineService` para os controladores do coppercli (probe/fresa/troca) — hoje ele usa
+6. Migrar o `MachineService` para os controladores do coppercli (probe/fresa/troca) — hoje ele usa
    `Machine` direto e reimplementa parte do probe.
+7. Gerber opcional para desenhar o cobre e o contorno real da placa no viewport (hoje é o envelope
+   do G-code, não a silhueta da PCB).
 
 ## Pendências e riscos
 

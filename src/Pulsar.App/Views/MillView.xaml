@@ -30,11 +30,18 @@
         <TextBlock Style="{StaticResource Label}" Margin="0,0,0,14">
             <TextBlock.Text>
                 <MultiBinding StringFormat="Linha {0} de {1}">
-                    <Binding Path="LineCurrent" />
+                    <Binding Path="DisplayLine" />
                     <Binding Path="LineTotal" />
                 </MultiBinding>
             </TextBlock.Text>
         </TextBlock>
+        <Slider Minimum="0" Maximum="{Binding LineTotal}" Value="{Binding PreviewLine, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                IsEnabled="{Binding CanPreview}" MinHeight="28" Margin="0,0,0,2"
+                AutomationProperties.Name="Prévia da linha do G-code" />
+        <TextBlock Text="Arraste para simular o caminho quando desconectado." Style="{StaticResource Label}"
+                   TextWrapping="Wrap" Margin="0,0,0,10" />
+        <TextBlock Text="{Binding EtaText, StringFormat='Restante estimado: {0}'}" Style="{StaticResource Label}"
+                   Margin="0,0,0,12" />
 
         <TextBlock Text="Override de avanço" Style="{StaticResource SectionTitle}" />
         <Grid Margin="0,0,0,4">
@@ -52,5 +59,14 @@
                     AutomationProperties.Name="Aumentar avanço" />
             <Button Grid.Column="3" Content="100%" Command="{Binding FeedResetCommand}" />
         </Grid>
+
+        <TextBlock Style="{StaticResource Label}" Margin="0,8,0,0">
+            <TextBlock.Text>
+                <MultiBinding StringFormat="Rápido {0}% · spindle {1}%">
+                    <Binding Path="RapidOverride" />
+                    <Binding Path="SpindleOverride" />
+                </MultiBinding>
+            </TextBlock.Text>
+        </TextBlock>
     </StackPanel>
 </UserControl>

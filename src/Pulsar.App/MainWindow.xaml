@@ -164,6 +164,21 @@
                                                 <TextBlock Style="{StaticResource Label}" Margin="0,2,0,0">
                                                     <Run Text="{Binding Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Meta, Mode=OneWay}" />
                                                 </TextBlock>
+                                                <TextBlock Text="{Binding Bounds}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                <TextBlock Text="{Binding Tools}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                                <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,1,0,0">
+                                                    <Run Text="Corte " /><Run Text="{Binding CutLength, Mode=OneWay}" />
+                                                    <Run Text=" · G0 " /><Run Text="{Binding RapidLength, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Depths}" Style="{StaticResource Label}"
+                                                           TextWrapping="Wrap" Margin="0,1,0,0" />
+                                                <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,1,0,0">
+                                                    <Run Text="{Binding Depth, Mode=OneWay}" /><Run Text=" · " />
+                                                    <Run Text="{Binding Phases, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding WarningCount, StringFormat={}{0} avisos}"
+                                                           Foreground="{StaticResource Brush.Warn}" FontSize="11"
+                                                           Margin="0,2,0,0" />
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -211,19 +226,24 @@
                 BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,1,0,0">
             <Grid Margin="16,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{Binding Machine.PositionModeLabel}"
+                            Command="{Binding Machine.ToggleCoordinateModeCommand}"
+                            ToolTip="Alternar entre coordenadas de trabalho (G54) e máquina"
+                            AutomationProperties.Name="Alternar coordenadas de máquina"
+                            Margin="0,0,14,0" MinWidth="48" MinHeight="28" Padding="6,2" />
                     <StackPanel Orientation="Horizontal" Margin="0,0,26,0">
                         <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.PosX, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
+                        <TextBlock Text="{Binding Machine.DroX, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,26,0">
                         <TextBlock Text="Y" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.PosY, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
+                        <TextBlock Text="{Binding Machine.DroY, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,26,0">
                         <TextBlock Text="Z" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Bottom" />
-                        <TextBlock Text="{Binding Machine.PosZ, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
+                        <TextBlock Text="{Binding Machine.DroZ, StringFormat={}{0:0.000}}" Style="{StaticResource ValueBig}" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
 
@@ -244,7 +264,7 @@
                         <TextBlock Style="{StaticResource Mono}" VerticalAlignment="Center">
                             <TextBlock.Text>
                                 <MultiBinding StringFormat="{}{0}/{1}">
-                                    <Binding Path="Machine.LineCurrent" />
+                                    <Binding Path="Machine.DisplayLine" />
                                     <Binding Path="Machine.LineTotal" />
                                 </MultiBinding>
                             </TextBlock.Text>
@@ -252,8 +272,14 @@
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock Text="{Binding StatusMessage}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                           Style="{StaticResource Label}" TextTrimming="CharacterEllipsis" Margin="24,0,0,0" />
+                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <TextBlock Text="{Binding Machine.Status}" Style="{StaticResource Label}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Machine.EtaText, StringFormat=ETA {0}}" Style="{StaticResource Label}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Label}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

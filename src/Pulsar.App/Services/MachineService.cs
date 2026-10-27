@@ -233,6 +233,8 @@ public sealed class MachineService : IDisposable
     public bool ZeroZSet => _zeroZ;
 
     public int FeedOverride => _machine?.FeedOverride ?? 100;
+    public int RapidOverride => _machine?.RapidOverride ?? 100;
+    public int SpindleOverride => _machine?.SpindleOverride ?? 100;
 
     public void FeedOverrideUp() => _machine?.FeedOverrideIncrease();
     public void FeedOverrideDown() => _machine?.FeedOverrideDecrease();
