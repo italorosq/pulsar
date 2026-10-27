@@ -67,6 +67,13 @@ public partial class ProbeViewModel : ObservableObject
         double spacing = Math.Max(width / Math.Max(1, Columns - 1), height / Math.Max(1, Rows - 1));
         var grid = ProbeGrid.ForJob(min, max, Margin, Math.Max(0.5, spacing));
 
+        // Every point is checked before the first move: a grid that leaves the work area never starts.
+        if (!ValidateGrid(grid, out string reason))
+        {
+            Status = reason;
+            return;
+        }
+
         Grid = grid;
         Running = true;
         Progress = 0;
@@ -123,6 +130,44 @@ public partial class ProbeViewModel : ObservableObject
             _cts = null;
             MapUpdated?.Invoke();
         }
+    }
+
+    private bool ValidateGrid(ProbeGrid grid, out string reason)
+    {
+        var limits = _service.Limits;
+
+        if (!limits.IsUsable)
+        {
+            reason = "Perfil da máquina inválido (aba Configurações).";
+            return false;
+        }
+
+        if (SafeZ <= 0 || SafeZ > limits.ZMm)
+        {
+            reason = $"Altura segura fora do curso Z (0 a {limits.ZMm:0.###} mm).";
+            return false;
+        }
+
+        if (MaxDepth <= 0 || MaxDepth > limits.MaxDepthMm)
+        {
+            reason = $"Profundidade do probe acima do limite de {limits.MaxDepthMm:0.###} mm.";
+            return false;
+        }
+
+        for (int x = 0; x < grid.SizeX; x++)
+        {
+            for (int y = 0; y < grid.SizeY; y++)
+            {
+                var point = grid.GetCoordinates(x, y);
+                if (limits.ContainsXY(point.X, point.Y)) continue;
+
+                reason = $"O ponto X{point.X:0.##} Y{point.Y:0.##} sai da área da máquina. Aumente a margem ou reduza a grade.";
+                return false;
+            }
+        }
+
+        reason = "";
+        return true;
     }
 
     [RelayCommand]

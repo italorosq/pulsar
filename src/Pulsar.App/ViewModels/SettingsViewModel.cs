@@ -14,6 +14,17 @@ public sealed record MachineProfile(
     double WorkOriginYMm,
     double MaxDepthMm);
 
+public static class MachineProfileExtensions
+{
+    public static Pulsar.Core.Safety.MachineLimits ToLimits(this MachineProfile profile) => new(
+        profile.WidthMm,
+        profile.HeightMm,
+        profile.ZMm,
+        profile.WorkOriginXMm,
+        profile.WorkOriginYMm,
+        profile.MaxDepthMm);
+}
+
 public partial class SettingsViewModel : ObservableObject
 {
     private static readonly string SettingsPath = Path.Combine(
@@ -51,6 +62,7 @@ public partial class SettingsViewModel : ObservableObject
 
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(profile, new JsonSerializerOptions { WriteIndented = true }));
+        Pulsar.App.Services.AppServices.Machine.Limits = profile.ToLimits();
         SavedMessage = $"Salvo em {SettingsPath}";
     }
 }

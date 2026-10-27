@@ -32,7 +32,7 @@ public partial class MainViewModel : ObservableObject
 
         Probe.Applied += (_, levelled) =>
         {
-            Machine.SetFile(levelled);
+            Machine.SetFile(levelled, heightMapApplied: true);
             SetStatus("Height map aplicado; o G-code nivelado está pronto para executar.");
         };
     }

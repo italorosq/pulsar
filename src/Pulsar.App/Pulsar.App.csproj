@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\coppercli.Core\coppercli.Core.csproj" />
+    <ProjectReference Include="..\Pulsar.Core\Pulsar.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -4,6 +4,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Services;
+using Pulsar.Core.Safety;
 using coppercli.Core.GCode;
 
 namespace Pulsar.App.ViewModels;
@@ -12,7 +13,9 @@ public partial class MachineViewModel : ObservableObject
 {
     private readonly MachineService _service = AppServices.Machine;
     private readonly Action<string> _status;
+    private GCodeFile? _file;
     private IReadOnlyList<string>? _lines;
+    private bool _heightMapApplied;
 
     public ObservableCollection<string> Ports { get; } = new();
 
@@ -28,6 +31,7 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private string log = "";
     [ObservableProperty] private string jobInfo = "Nenhum G-code carregado.";
     [ObservableProperty] private string probeState = "Probe: aberto";
+    [ObservableProperty] private string preflightMessage = "";
 
     public MachineViewModel(Action<string> status)
     {
@@ -107,11 +111,25 @@ public partial class MachineViewModel : ObservableObject
         _status("Desconectado.");
     }
 
-    [RelayCommand] private void Home() => _service.Send("$H");
+    [RelayCommand]
+    private async Task Home()
+    {
+        _status("Fazendo homing...");
+        var outcome = await _service.HomeAsync();
+        _status(outcome.Success ? "Homing concluído." : outcome.FailureMessage ?? "Homing não concluído.");
+    }
+
     [RelayCommand] private void Unlock() => _service.Send("$X");
-    [RelayCommand] private void ZeroAll() => _service.Send("G10 L20 P1 X0 Y0 Z0");
-    [RelayCommand] private void ZeroXY() => _service.Send("G10 L20 P1 X0 Y0");
-    [RelayCommand] private void ZeroZ() => _service.Send("G10 L20 P1 Z0");
+
+    [RelayCommand] private Task ZeroAll() => ZeroAxes(true, true, true);
+    [RelayCommand] private Task ZeroXY() => ZeroAxes(true, true, false);
+    [RelayCommand] private Task ZeroZ() => ZeroAxes(false, false, true);
+
+    private async Task ZeroAxes(bool x, bool y, bool z)
+    {
+        string? error = await _service.ZeroAsync(x, y, z);
+        _status(error ?? "Zero de trabalho definido.");
+    }
 
     [RelayCommand] private void JogX(string direction) => Jog('X', direction);
     [RelayCommand] private void JogY(string direction) => Jog('Y', direction);
@@ -127,24 +145,61 @@ public partial class MachineViewModel : ObservableObject
     private async Task ProbeZ()
     {
         _status("Sondando Z...");
-        bool touched = await _service.ProbeZAsync(ProbeDepth, ProbeFeed);
-        _status(touched ? "Probe tocou a placa; Z zerado no contato." : "O probe não tocou a placa.");
+        string? error = await _service.ProbeZAsync(ProbeDepth, ProbeFeed);
+        _status(error ?? "Probe tocou a placa; Z zerado no contato.");
     }
 
-    public void SetFile(GCodeFile file)
+    /// <param name="heightMapApplied">
+    /// True when the lines come from <see cref="GCodeFile.ApplyProbeGrid"/>. That path only runs on a
+    /// complete grid, so the applied map is complete by construction.
+    /// </param>
+    public void SetFile(GCodeFile file, bool heightMapApplied = false)
     {
+        _file = file;
         _lines = file.GetGCode();
+        _heightMapApplied = heightMapApplied;
         JobInfo = $"{file.FileName} · {file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}";
+        PreflightMessage = "";
     }
 
     [RelayCommand]
     private void Run()
     {
-        if (_lines is null)
+        if (_file is null || _lines is null)
         {
             _status("Abra um G-code primeiro.");
             return;
         }
+
+        var facts = _service.Facts(_heightMapApplied, heightMapComplete: _heightMapApplied);
+        var extents = BuildExtents(_file, _lines);
+        var result = JobPreflight.Check(facts, _service.Limits, extents);
+
+        if (!result.CanRun)
+        {
+            PreflightMessage = string.Join(Environment.NewLine, result.Blocks.Select(b => "• " + b));
+            _status("Job bloqueado: " + result.Blocks[0]);
+            return;
+        }
+
+        if (result.NeedsConfirmation)
+        {
+            string question = "Confirme antes de executar:" + Environment.NewLine + Environment.NewLine
+                + string.Join(Environment.NewLine, result.Confirmations.Select(c => "• " + c))
+                + Environment.NewLine + Environment.NewLine + "Executar mesmo assim?";
+
+            var answer = MessageBox.Show(question, "Pulsar: confirmar job",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                PreflightMessage = "";
+                _status("Execução cancelada.");
+                return;
+            }
+        }
+
+        PreflightMessage = "";
 
         if (_service.RunLines(_lines))
         {
@@ -156,6 +211,17 @@ public partial class MachineViewModel : ObservableObject
         }
     }
 
+    private static JobExtents BuildExtents(GCodeFile file, IReadOnlyList<string> lines) => new(
+        HasMotion: file.ContainsMotion,
+        MinX: file.Min.X,
+        MinY: file.Min.Y,
+        MinZ: file.Min.Z,
+        MaxX: file.Max.X,
+        MaxY: file.Max.Y,
+        MaxZ: file.Max.Z,
+        ConfirmableWarnings: file.WarningsToConfirm,
+        Lines: lines);
+
     [RelayCommand] private void Pause() => _service.Pause();
     [RelayCommand] private void Resume() => _service.Resume();
 
@@ -163,6 +229,6 @@ public partial class MachineViewModel : ObservableObject
     private void Stop()
     {
         _service.Stop();
-        _status("Job interrompido. A posição pode ter sido perdida; faça homing antes do próximo.");
+        _status("Job interrompido. Os zeros foram invalidados: faça homing e zere antes do próximo job.");
     }
 }

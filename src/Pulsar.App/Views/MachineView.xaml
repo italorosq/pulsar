@@ -87,6 +87,8 @@
                     <StackPanel>
                         <TextBlock Text="Execução" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
                         <TextBlock Text="{Binding JobInfo}" Style="{StaticResource Subtle}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding PreflightMessage}" Foreground="{StaticResource Warning}"
+                                   TextWrapping="Wrap" Margin="0,0,0,8" />
                         <WrapPanel>
                             <Button Content="Executar" Style="{StaticResource Primary}" Command="{Binding RunCommand}" />
                             <Button Content="Pausar" Command="{Binding PauseCommand}" />
