@@ -1,0 +1,74 @@
+{
+  "id": "ttc450-pro",
+  "name": "TwoTrees TTC450 Pro",
+  "notes": [
+    "GRBL 32-bit em ESP32 (board TwoTrees CNC Kit V1.3 / MKS), USB CH340, 115200 baud.",
+    "O dump real de $$ manda: se divergir destes valores, atualize este arquivo.",
+    "Nunca altere parametros sem antes salvar o dump completo de $$."
+  ],
+  "workArea": { "x": 450.0, "y": 450.0, "z": 80.0 },
+  "connection": { "type": "serial", "baud": 115200, "usbChip": "CH340" },
+  "probe": {
+    "invertPin": true,
+    "safeHeight": 5.0,
+    "maxDepth": 2.0,
+    "feed": 20.0
+  },
+  "spindle": { "type": "brushed-775-pwm", "maxS": 10000, "laserMode": false },
+  "grblFactory": {
+    "$0": 10,
+    "$1": 25,
+    "$2": 0,
+    "$3": 7,
+    "$4": 0,
+    "$5": 1,
+    "$6": 1,
+    "$10": 1,
+    "$11": 0.01,
+    "$12": 0.002,
+    "$13": 0,
+    "$20": 0,
+    "$21": 1,
+    "$22": 1,
+    "$23": 7,
+    "$24": 300,
+    "$25": 800,
+    "$26": 250,
+    "$27": 1.0,
+    "$30": 10000,
+    "$31": 0,
+    "$32": 0,
+    "$100": 800,
+    "$101": 800,
+    "$102": 800,
+    "$110": 800,
+    "$111": 800,
+    "$112": 800,
+    "$120": 400,
+    "$121": 400,
+    "$122": 400,
+    "$130": 450,
+    "$131": 450,
+    "$132": 80
+  },
+  "grblRecommended": {
+    "$110": 1500,
+    "$111": 1500,
+    "$112": 300,
+    "$120": 300,
+    "$121": 300,
+    "$122": 100
+  },
+  "grblRequired": {
+    "$32": 0,
+    "$22": 1,
+    "$21": 1
+  },
+  "defaults": {
+    "boardThickness": 1.6,
+    "sacrificialThickness": 2.0,
+    "safeZ": 5.0,
+    "probeMargin": 2.0,
+    "probeGrid": 5.0
+  }
+}
