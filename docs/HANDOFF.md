@@ -66,7 +66,10 @@ Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
 - Telas: `ConnectView`, `FileView`, `OriginView`, `ProbeView`, `MillView`, `SettingsView`.
 - Atalhos: WASD/setas = jog, 1–9 = passo, espaço = pausar/retomar, Esc = parar com confirmação.
 - `ViewportView` (HelixToolkit): placa 1,6 mm com topo em Z=0, grade de 10 mm, contorno, marcador
-  de ferramenta e presets Topo/Iso/Frente/Encaixar. Ainda sem as trilhas do arquivo.
+  de ferramenta e presets Topo/Iso/Frente/Encaixar. As trilhas do arquivo entram como `LinesVisual3D`
+  (corte na cor do processo, G0 tracejado) e a placa assume as dimensões do job.
+- Correção: movimentos sem posição inicial conhecida (sentinelas do parser) ficam fora da prévia;
+  antes esticavam a cena até 1e308 e travavam a UI.
 - Modo de desenvolvimento `--screenshot <png> [--page <etapa>] [--size 1280x800]` renderiza a janela
   em PNG (usado na auditoria de layout).
 

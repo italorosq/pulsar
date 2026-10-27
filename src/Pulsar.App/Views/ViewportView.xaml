@@ -25,11 +25,9 @@
                 BorderThickness="1" Padding="8,4">
             <StackPanel Orientation="Horizontal">
                 <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Isolation}" VerticalAlignment="Center" />
-                <TextBlock Text="trilha" Style="{StaticResource Label}" Margin="6,0,12,0" />
-                <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.Gold}" VerticalAlignment="Center" />
-                <TextBlock Text="fresado" Style="{StaticResource Label}" Margin="6,0,12,0" />
+                <TextBlock Text="corte" Style="{StaticResource Label}" Margin="6,0,12,0" />
                 <Rectangle Width="12" Height="2" Fill="{StaticResource Brush.LineHi}" VerticalAlignment="Center" />
-                <TextBlock Text="pendente" Style="{StaticResource Label}" Margin="6,0,0,0" />
+                <TextBlock Text="deslocamento (G0)" Style="{StaticResource Label}" Margin="6,0,0,0" />
             </StackPanel>
         </Border>
     </Grid>

@@ -25,7 +25,7 @@ public partial class MainWindow : Window
 
         viewModel.PageRequested += ShowPage;
 
-        ViewportHost.Content = new ViewportView();
+        ViewportHost.Content = new ViewportView { DataContext = viewModel };
         ShowPage(viewModel.CurrentStep);
     }
 

@@ -51,7 +51,6 @@ public partial class FileViewModel : ObservableObject
             Warnings = string.Join(" · ", file.Warnings);
             Segments = BuildSegments(file);
             HasFile = true;
-
             FileChanged?.Invoke(this, file);
         }
         catch (Exception ex)
@@ -67,9 +66,11 @@ public partial class FileViewModel : ObservableObject
 
         foreach (var command in file.Toolpath)
         {
-            if (command is not Motion motion) continue;
+            // A move before the first absolute position has its start at the parser's sentinel;
+            // drawing it would stretch the preview to 1e308 and hang the viewport.
+            if (command is not Motion { FullyKnown: true } motion) continue;
 
-            if (motion is Arc { FullyKnown: true })
+            if (motion is Arc)
             {
                 foreach (var part in motion.Split(0.4))
                 {
@@ -88,5 +89,6 @@ public partial class FileViewModel : ObservableObject
         return lines;
     }
     private static Point ToPoint(Vector3 v) => new(v.X, v.Y);
+
 }
 
