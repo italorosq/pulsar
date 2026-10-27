@@ -188,6 +188,10 @@ re-mill, console MDI e spindle.
   novamente, uma nova grade é criada. Grades parciais continuam retomando apenas os pontos faltantes.
   Exceções inesperadas durante o probe agora aparecem como erro visível, sem encerrar silenciosamente
   o aplicativo.
+- Branch `feat/double-sided-boards`: adiciona preparação Top/Bottom, confirmação obrigatória da
+  virada, cálculo de alinhamento por dois fiduciais, transformação XY, bounds transformados e
+  preflight específico por face. O fluxo está documentado em `docs/DOUBLE-SIDED.md`; arcos com
+  `I/J` precisam ser linearizados antes da transformação.
 - Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
   falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
   aceleração. A superfície do mapa é `EmissiveMaterial` com gradiente vetorial (ciano→violeta→magenta)
