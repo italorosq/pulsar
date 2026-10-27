@@ -1,4 +1,4 @@
-using Pulsar.Core.Geometry;
+﻿using Pulsar.Core.Geometry;
 
 namespace Pulsar.Core.Excellon;
 
@@ -30,4 +30,20 @@ public sealed class DrillProgram
     public DrillTool? Tool(int number) => Tools.FirstOrDefault(t => t.Number == number);
 
     public IEnumerable<double> Diameters() => Tools.Select(t => t.DiameterMm).Distinct().OrderBy(d => d);
+
+    /// <summary>The same program moved by (dx, dy), without mutating the original.</summary>
+    public DrillProgram Translated(double dx, double dy)
+    {
+        var copy = new DrillProgram { Plated = Plated, FileFunction = FileFunction };
+        copy.Tools.AddRange(Tools);
+        copy.Hits.AddRange(Hits.Select(h => h with { At = new PointMm(h.At.X + dx, h.At.Y + dy) }));
+        copy.Slots.AddRange(Slots.Select(s => s with
+        {
+            Start = new PointMm(s.Start.X + dx, s.Start.Y + dy),
+            End = new PointMm(s.End.X + dx, s.End.Y + dy),
+        }));
+        copy.Diagnostics.AddRange(Diagnostics);
+        return copy;
+    }
 }
+
