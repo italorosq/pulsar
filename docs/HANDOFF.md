@@ -84,3 +84,23 @@ dotnet run --project src/Pulsar.Cli -- import "tests\fixtures\teste-trilhas" --o
 - KiCad 10.0.6: `C:\Program Files\KiCad\10.0\bin\kicad-cli.exe`.
 - FlatCAM (sÃ³ referÃªncia): `C:\Program Files\FlatCAM`.
 
+
+---
+
+## Pivô: Pulsar como sender (após feedback do usuário)
+
+O CAM foi **removido da interface**. O Pulsar agora é sender, consumindo os `.nc` do FlatCAM
+(um arquivo por operação).
+
+- [x] Tela **Abrir G-code**: `GCodeFile.Load`, ficha (tamanho, comandos, tempo, fases, avisos) e prévia 2D.
+- [x] Tela **Probe / Height map** estilo Candle: colunas/linhas, margem, altura segura,
+      profundidade, feed, Sondar/Parar, progresso, mapa colorido com valores, aplicar ao G-code,
+      salvar/carregar `.pgrid`.
+- [x] Execução do arquivo (original ou nivelado) pela aba Máquina.
+- [x] CAM/Import/Prévia 3D removidos do app (o `Pulsar.Core` e o CLI continuam no repositório).
+
+### Pendências
+
+- Validar o probe na TTC450 (movimento + contato) — código usa `Machine` direto, sem teste de hardware.
+- Melhorias de probe planejadas: continuidade antes do grid, mapa chapado, 2 estágios, touch plate.
+- Retomada de probe interrompido e exportação de G-code nivelado.

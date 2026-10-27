@@ -4,15 +4,15 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Services;
-using Pulsar.Core.Jobs;
+using coppercli.Core.GCode;
 
 namespace Pulsar.App.ViewModels;
 
 public partial class MachineViewModel : ObservableObject
 {
-    private readonly MachineService _service = new();
+    private readonly MachineService _service = AppServices.Machine;
     private readonly Action<string> _status;
-    private string? _gcode;
+    private IReadOnlyList<string>? _lines;
 
     public ObservableCollection<string> Ports { get; } = new();
 
@@ -26,9 +26,7 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private double probeDepth = 3;
     [ObservableProperty] private double probeFeed = 50;
     [ObservableProperty] private string log = "";
-    [ObservableProperty] private bool running;
-    [ObservableProperty] private bool paused;
-    [ObservableProperty] private string jobInfo = "Nenhum G-code gerado.";
+    [ObservableProperty] private string jobInfo = "Nenhum G-code carregado.";
     [ObservableProperty] private string probeState = "Probe: aberto";
 
     public MachineViewModel(Action<string> status)
@@ -37,10 +35,6 @@ public partial class MachineViewModel : ObservableObject
         _service.Changed += OnChanged;
         _service.Message += AppendLog;
         RefreshPorts();
-
-        var profile = SettingsViewModel.LoadOrDefault();
-        JogFeed = 1000;
-        ProbeDepth = Math.Min(5, Math.Max(1, profile.MaxDepthMm));
     }
 
     private void OnChanged()
@@ -137,25 +131,23 @@ public partial class MachineViewModel : ObservableObject
         _status(touched ? "Probe tocou a placa; Z zerado no contato." : "O probe não tocou a placa.");
     }
 
-    public void SetJob(CamJob job)
+    public void SetFile(GCodeFile file)
     {
-        _gcode = job.ToGCode();
-        JobInfo = $"{job.Operations.Count} operações · {job.TotalLengthMm:0} mm de corte";
+        _lines = file.GetGCode();
+        JobInfo = $"{file.FileName} · {file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}";
     }
 
     [RelayCommand]
     private void Run()
     {
-        if (_gcode is null)
+        if (_lines is null)
         {
-            _status("Gere o CAM primeiro.");
+            _status("Abra um G-code primeiro.");
             return;
         }
 
-        if (_service.Run(_gcode))
+        if (_service.RunLines(_lines))
         {
-            Running = true;
-            Paused = false;
             _status("Executando o G-code.");
         }
         else
@@ -164,26 +156,13 @@ public partial class MachineViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private void Pause()
-    {
-        _service.Pause();
-        Paused = true;
-    }
-
-    [RelayCommand]
-    private void Resume()
-    {
-        _service.Resume();
-        Paused = false;
-    }
+    [RelayCommand] private void Pause() => _service.Pause();
+    [RelayCommand] private void Resume() => _service.Resume();
 
     [RelayCommand]
     private void Stop()
     {
         _service.Stop();
-        Running = false;
-        Paused = false;
         _status("Job interrompido. A posição pode ter sido perdida; faça homing antes do próximo.");
     }
 }

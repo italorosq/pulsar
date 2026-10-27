@@ -32,3 +32,4 @@ Requer .NET SDK 10 (pinado em `global.json`).
 - `docs/UPSTREAM.md` â€” origem e sincronizaÃ§Ã£o do nÃºcleo vendorizado.
 - `docs/machine/ttc450-pro.json` â€” perfil da mÃ¡quina.
 
+

@@ -15,16 +15,6 @@ public partial class MainWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    protected override void OnSourceInitialized(EventArgs e)
-    {
-        base.OnSourceInitialized(e);
-
-        // Ask the compositor for a dark title bar, so the frame matches the app.
-        var handle = new WindowInteropHelper(this).Handle;
-        int enabled = 1;
-        DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
-    }
-
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
@@ -32,13 +22,16 @@ public partial class MainWindow : Window
         DataContext = viewModel;
 
         viewModel.PageRequested += ShowPage;
-        viewModel.Cam.JobReady += (_, job) =>
-        {
-            viewModel.Preview.Job = job.Job;
-            viewModel.Machine.SetJob(job.Job);
-        };
+        ShowPage("file");
+    }
 
-        ShowPage("import");
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        var handle = new WindowInteropHelper(this).Handle;
+        int enabled = 1;
+        DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
     }
 
     private void ShowPage(string name)
@@ -47,11 +40,10 @@ public partial class MainWindow : Window
         {
             page = name switch
             {
-                "cam" => new CamView { DataContext = _viewModel.Cam },
-                "preview" => new PreviewView { DataContext = _viewModel.Preview },
+                "probe" => new ProbeView { DataContext = _viewModel.Probe },
                 "machine" => new MachineView { DataContext = _viewModel.Machine },
                 "settings" => new SettingsView { DataContext = _viewModel.Settings },
-                _ => new ImportView { DataContext = _viewModel.Import },
+                _ => new FileView { DataContext = _viewModel.File },
             };
 
             _pages[name] = page;
@@ -60,5 +52,3 @@ public partial class MainWindow : Window
         ContentHost.Content = page;
     }
 }
-
-

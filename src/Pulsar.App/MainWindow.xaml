@@ -22,10 +22,10 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Top">
-                    <Button Style="{StaticResource Nav}" Content="1  Importar" Command="{Binding NavigateCommand}" CommandParameter="import" />
-                    <Button Style="{StaticResource Nav}" Content="2  CAM" Command="{Binding NavigateCommand}" CommandParameter="cam" />
-                    <Button Style="{StaticResource Nav}" Content="3  Prévia 3D" Command="{Binding NavigateCommand}" CommandParameter="preview" />
-                    <Button Style="{StaticResource Nav}" Content="4  Máquina" Command="{Binding NavigateCommand}" CommandParameter="machine" />
+                    <Button Style="{StaticResource Nav}" Content="1  Abrir G-code" Command="{Binding NavigateCommand}" CommandParameter="file" />
+                    <Button Style="{StaticResource Nav}" Content="2  Probe" Command="{Binding NavigateCommand}" CommandParameter="probe" />
+                    
+                    <Button Style="{StaticResource Nav}" Content="3  Máquina" Command="{Binding NavigateCommand}" CommandParameter="machine" />
                     <Button Style="{StaticResource Nav}" Content="   Configurações" Command="{Binding NavigateCommand}" CommandParameter="settings" />
                 </StackPanel>
 
@@ -59,3 +59,4 @@
         </Grid>
     </Grid>
 </Window>
+

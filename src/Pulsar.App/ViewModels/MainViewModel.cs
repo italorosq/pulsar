@@ -5,25 +5,36 @@ namespace Pulsar.App.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public ImportViewModel Import { get; }
-    public CamViewModel Cam { get; }
-    public PreviewViewModel Preview { get; }
+    public FileViewModel File { get; }
+    public ProbeViewModel Probe { get; }
     public MachineViewModel Machine { get; }
     public SettingsViewModel Settings { get; }
 
     public event Action<string>? PageRequested;
 
-    [ObservableProperty] private string pageTitle = "Importar";
-    [ObservableProperty] private string pageSubtitle = "Escolha a pasta Gerber ou um projeto do KiCad.";
+    [ObservableProperty] private string pageTitle = "Abrir G-code";
+    [ObservableProperty] private string pageSubtitle = "Carregue o .nc gerado pelo FlatCAM.";
     [ObservableProperty] private string statusMessage = "Pronto.";
 
     public MainViewModel()
     {
-        Import = new ImportViewModel(SetStatus);
-        Cam = new CamViewModel(Import, SetStatus);
-        Preview = new PreviewViewModel();
+        File = new FileViewModel();
+        Probe = new ProbeViewModel();
         Machine = new MachineViewModel(SetStatus);
         Settings = new SettingsViewModel();
+
+        File.FileChanged += (_, file) =>
+        {
+            Probe.SetFile(file);
+            Machine.SetFile(file);
+            SetStatus($"G-code carregado: {file.FileName}");
+        };
+
+        Probe.Applied += (_, levelled) =>
+        {
+            Machine.SetFile(levelled);
+            SetStatus("Height map aplicado; o G-code nivelado está pronto para executar.");
+        };
     }
 
     [RelayCommand]
@@ -31,11 +42,10 @@ public partial class MainViewModel : ObservableObject
     {
         (PageTitle, PageSubtitle) = page switch
         {
-            "cam" => ("CAM", "Profundidade, passes e ferramenta do isolamento."),
-            "preview" => ("Prévia 3D", "Placa, trilhas e o caminho de cada ferramenta."),
+            "probe" => ("Probe / Height map", "Sonda a superfície e aplica o mapa ao G-code."),
             "machine" => ("Máquina", "Conexão, jog, zero, probe e execução."),
             "settings" => ("Configurações", "Área de trabalho e parâmetros da máquina."),
-            _ => ("Importar", "Escolha a pasta Gerber ou um projeto do KiCad."),
+            _ => ("Abrir G-code", "Carregue o .nc gerado pelo FlatCAM."),
         };
 
         PageRequested?.Invoke(page);

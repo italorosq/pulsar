@@ -14,24 +14,23 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
 
-        string? import = null;
-        string page = "import";
+        string? file = null;
+        string page = "file";
 
         for (int i = 0; i < e.Args.Length; i++)
         {
-            if (e.Args[i] == "--import" && i + 1 < e.Args.Length) import = e.Args[++i];
-            else if (e.Args[i] == "--page" && i + 1 < e.Args.Length) page = e.Args[++i];
+            if (e.Args[i] == "--file" && i + 1 < e.Args.Length)
+            {
+                file = e.Args[++i];
+                page = "probe";
+            }
+            else if (e.Args[i] == "--page" && i + 1 < e.Args.Length)
+            {
+                page = e.Args[++i];
+            }
         }
 
-        if (import is not null)
-        {
-            viewModel.Import.LoadFolder(import);
-        }
-
-        if (page != "import")
-        {
-            viewModel.NavigateCommand.Execute(page);
-        }
+        if (file is not null) viewModel.File.LoadPath(file);
+        if (page != "file") viewModel.NavigateCommand.Execute(page);
     }
 }
-

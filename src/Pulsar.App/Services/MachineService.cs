@@ -1,12 +1,14 @@
+using System.Diagnostics;
 using coppercli.Core.Communication;
+using coppercli.Core.Controllers;
 using coppercli.Core.Settings;
 using coppercli.Core.Util;
 
 namespace Pulsar.App.Services;
 
 /// <summary>
-/// Thin wrapper over the vendored coppercli machine: connection, jog, zero, a single Z probe
-/// and file streaming. The UI never sends a line the core would not send.
+/// Thin wrapper over the vendored coppercli machine: connection, jog, zero, probing and file
+/// streaming. The UI never sends a line the core would not send.
 /// </summary>
 public sealed class MachineService : IDisposable
 {
@@ -51,10 +53,18 @@ public sealed class MachineService : IDisposable
 
     public void Jog(char axis, double distance, double feed) => _machine?.Jog(axis, distance, feed);
 
-    /// <summary>A single slow Z probe, then zero at the contact point and lift two millimetres.</summary>
-    public async Task<bool> ProbeZAsync(double maxDepth, double feed)
+    /// <summary>Moves to X/Y at the safe height, probes down and returns the work Z at contact.</summary>
+    public async Task<(bool Touched, double Z)> ProbeAtAsync(double x, double y, double safeZ,
+                                                             double maxDepth, double feed,
+                                                             CancellationToken ct = default)
     {
-        if (_machine is null || !_machine.Connected) return false;
+        if (_machine is null || !_machine.Connected) return (false, 0);
+
+        _machine.SendLine($"G0 Z{F(safeZ)}");
+        if (!await WaitIdleAsync(ct)) return (false, 0);
+
+        _machine.SendLine($"G0 X{F(x)} Y{F(y)}");
+        if (!await WaitIdleAsync(ct)) return (false, 0);
 
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -64,11 +74,49 @@ public sealed class MachineService : IDisposable
 
         try
         {
+            if (!_machine.ProbeStart()) return (false, 0);
+
+            _machine.SendLine($"G21 G91 G38.2 Z-{F(maxDepth)} F{F(feed)}");
+
+            bool finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(20), ct)) == completion.Task;
+            bool touched = finished && completion.Task.Result;
+
+            _machine.SendLine("G90");
+
+            if (!touched) return (false, 0);
+
+            double z = _machine.WorkPosition.Z;
+            _machine.SendLine($"G0 Z{F(safeZ)}");
+            return (true, z);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, 0);
+        }
+        finally
+        {
+            _machine.ProbeFinished -= OnProbe;
+            _machine.EnsureManualMode();
+        }
+    }
+
+    /// <summary>A single Z probe where the tool already is, then zero at the contact.</summary>
+    public async Task<bool> ProbeZAsync(double maxDepth, double feed)
+    {
+        if (_machine is null || !_machine.Connected) return false;
+
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnProbe(Vector3 position, bool success) => completion.TrySetResult(success);
+
+        _machine.ProbeFinished += OnProbe;
+
+        try
+        {
             if (!_machine.ProbeStart()) return false;
 
-            _machine.SendLine($"G21 G91 G38.2 Z-{maxDepth:0.###} F{feed:0.###}");
+            _machine.SendLine($"G21 G91 G38.2 Z-{F(maxDepth)} F{F(feed)}");
 
-            var finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(25))) == completion.Task;
+            bool finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(25))) == completion.Task;
             bool touched = finished && completion.Task.Result;
 
             _machine.SendLine("G90");
@@ -88,17 +136,10 @@ public sealed class MachineService : IDisposable
         }
     }
 
-    public bool Run(string gcode)
+    public bool RunLines(IReadOnlyList<string> lines)
     {
         if (_machine is null || !_machine.Connected) return false;
-
-        var lines = gcode
-            .Split('\n')
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0 && !l.StartsWith(';'))
-            .ToList();
-
-        if (!_machine.SetFile(lines)) return false;
+        if (!_machine.SetFile(lines.ToList())) return false;
         return _machine.FileStart();
     }
 
@@ -109,4 +150,23 @@ public sealed class MachineService : IDisposable
     public void Stop() => _machine?.SoftReset();
 
     public void Dispose() => Disconnect();
+
+    private async Task<bool> WaitIdleAsync(CancellationToken ct)
+    {
+        var elapsed = Stopwatch.StartNew();
+
+        while (elapsed.ElapsedMilliseconds < 10000)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (_machine is null || !_machine.Connected) return false;
+            if (MachineWait.IsIdle(_machine)) return true;
+
+            await Task.Delay(40, ct);
+        }
+
+        return false;
+    }
+
+    private static string F(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 }
