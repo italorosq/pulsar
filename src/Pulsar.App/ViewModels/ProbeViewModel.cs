@@ -28,11 +28,13 @@ public partial class ProbeViewModel : ObservableObject
     [ObservableProperty] private bool running;
     [ObservableProperty] private string range = "";
     [ObservableProperty] private string fileLabel = "";
+    [ObservableProperty] private bool hasMap;
 
     public void SetFile(GCodeFile file)
     {
         _file = file;
         Grid = null;
+        HasMap = false;
         FileLabel = file.FileName;
         Status = "Arquivo carregado. Configure a grade e sonde.";
         Range = "";
@@ -111,6 +113,7 @@ public partial class ProbeViewModel : ObservableObject
 
             if (grid.HasCompleteData)
             {
+                HasMap = true;
                 Range = $"Z {grid.MinHeight:0.###} .. {grid.MaxHeight:0.###} mm";
                 Status = $"Probe completo: {total} pontos.";
             }
@@ -210,6 +213,7 @@ public partial class ProbeViewModel : ObservableObject
         try
         {
             Grid = ProbeGrid.Load(dialog.FileName);
+            HasMap = Grid.HasCompleteData;
             Range = Grid.HasValidHeights ? $"Z {Grid.MinHeight:0.###} .. {Grid.MaxHeight:0.###} mm" : "";
             Status = "Mapa carregado.";
             MapUpdated?.Invoke();

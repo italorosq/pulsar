@@ -1,87 +1,74 @@
 <UserControl x:Class="Pulsar.App.Views.ProbeView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="340" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <StackPanel>
+        <TextBlock Text="Height map" Style="{StaticResource SectionTitle}" />
+        <TextBlock Text="{Binding FileLabel}" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis" />
 
-        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="Height map" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
-                        <TextBlock Text="{Binding FileLabel}" Style="{StaticResource Subtle}" TextTrimming="CharacterEllipsis" />
+        <Grid Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,8">
-                                <TextBlock Text="Colunas" Style="{StaticResource Subtle}" />
-                                <TextBox Text="{Binding Columns, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="0" Grid.Column="1">
-                                <TextBlock Text="Linhas" Style="{StaticResource Subtle}" />
-                                <TextBox Text="{Binding Rows, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,8">
-                                <TextBlock Text="Margem (mm)" Style="{StaticResource Subtle}" />
-                                <TextBox Text="{Binding Margin, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="1">
-                                <TextBlock Text="Altura segura (mm)" Style="{StaticResource Subtle}" />
-                                <TextBox Text="{Binding SafeZ, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="Profundidade (mm)" Style="{StaticResource Subtle}" />
-                                <TextBox Text="{Binding MaxDepth, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="2" Grid.Column="1">
-                                <TextBlock Text="Feed do probe" Style="{StaticResource Subtle}" />
-                                <TextBox Text="{Binding Feed, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                        </Grid>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button Content="Sondar" Style="{StaticResource Primary}" Command="{Binding ProbeCommand}" />
-                            <Button Content="Parar" Command="{Binding StopCommand}" />
-                        </StackPanel>
-
-                        <ProgressBar Height="6" Margin="0,6,0,0" Minimum="0" Maximum="1" Value="{Binding Progress}"
-                                     Foreground="{StaticResource Accent}" Background="{StaticResource PanelAlt}" />
-
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding Range}" Style="{StaticResource Subtle}" Margin="0,4,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <Button Content="Aplicar ao G-code" Style="{StaticResource Primary}" Command="{Binding ApplyMapCommand}" />
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="Salvar mapa" Command="{Binding SaveMapCommand}" />
-                            <Button Content="Carregar mapa" Command="{Binding LoadMapCommand}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,8">
+                <TextBlock Text="Colunas" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding Columns, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
-        </ScrollViewer>
+            <StackPanel Grid.Row="0" Grid.Column="1">
+                <TextBlock Text="Linhas" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding Rows, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
 
-        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="0" Margin="12,0,0,0" Background="#0B0F16">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                <Canvas x:Name="Map" Margin="16" />
-            </ScrollViewer>
-        </Border>
-    </Grid>
+            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,8">
+                <TextBlock Text="Margem (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding Margin, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1">
+                <TextBlock Text="Altura segura (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding SafeZ, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,6,0">
+                <TextBlock Text="Profundidade (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding MaxDepth, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1">
+                <TextBlock Text="Avanço do probe" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding Feed, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <Button Content="Sondar" Style="{StaticResource BtnPrimary}" Command="{Binding ProbeCommand}"
+                    Margin="0,0,6,0" />
+            <Button Content="Parar" Command="{Binding StopCommand}" />
+        </StackPanel>
+
+        <ProgressBar Margin="0,10,0,0" Minimum="0" Maximum="1" Value="{Binding Progress}" />
+
+        <TextBlock Text="{Binding Status}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <TextBlock Text="{Binding Range}" Style="{StaticResource Label}" Margin="0,2,0,0" />
+
+        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxWidth="288" Margin="0,10,0,0"
+                 HorizontalAlignment="Left">
+            <Border x:Name="MapHost" Visibility="Collapsed"
+                    BorderBrush="{StaticResource Brush.Line}" BorderThickness="1"
+                    Background="{StaticResource Brush.Bg0}" Padding="2">
+                <Canvas x:Name="Map" />
+            </Border>
+        </Viewbox>
+
+        <Button Content="Aplicar ao G-code" Style="{StaticResource BtnPrimary}"
+                Command="{Binding ApplyMapCommand}" Margin="0,12,0,6" />
+        <StackPanel Orientation="Horizontal">
+            <Button Content="Salvar mapa" Command="{Binding SaveMapCommand}" Margin="0,0,6,0" />
+            <Button Content="Carregar mapa" Command="{Binding LoadMapCommand}" />
+        </StackPanel>
+    </StackPanel>
 </UserControl>

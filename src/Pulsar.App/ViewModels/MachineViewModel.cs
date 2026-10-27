@@ -32,6 +32,33 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private string jobInfo = "Nenhum G-code carregado.";
     [ObservableProperty] private string probeState = "Probe: aberto";
     [ObservableProperty] private string preflightMessage = "";
+    [ObservableProperty] private double posX;
+    [ObservableProperty] private double posY;
+    [ObservableProperty] private double posZ;
+    [ObservableProperty] private double feedRate;
+    [ObservableProperty] private double spindleSpeed;
+    [ObservableProperty] private int lineCurrent;
+    [ObservableProperty] private int lineTotal;
+    [ObservableProperty] private bool isHomed;
+    [ObservableProperty] private bool isZeroX;
+    [ObservableProperty] private bool isZeroY;
+    [ObservableProperty] private bool isZeroZ;
+    [ObservableProperty] private bool hasHeightMap;
+    [ObservableProperty] private int feedOverride = 100;
+    [ObservableProperty] private double jobProgress;
+
+    public IReadOnlyList<int> BaudRates { get; } = new[] { 9600, 19200, 38400, 57600, 115200, 230400, 250000 };
+    public IReadOnlyList<double> StepPresets { get; } = new[] { 0.05, 0.1, 0.5, 1.0, 5.0, 10.0 };
+
+    public bool PreflightBlocked => !string.IsNullOrEmpty(PreflightMessage);
+
+    public bool IsZeroAll => IsZeroX && IsZeroY && IsZeroZ;
+
+    partial void OnPreflightMessageChanged(string value) => OnPropertyChanged(nameof(PreflightBlocked));
+
+    partial void OnIsZeroXChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));
+    partial void OnIsZeroYChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));
+    partial void OnIsZeroZChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));
 
     public MachineViewModel(Action<string> status)
     {
@@ -51,15 +78,32 @@ public partial class MachineViewModel : ObservableObject
             var machine = _service.Machine;
             Connected = machine?.Connected == true;
 
+            IsZeroX = _service.ZeroXSet;
+            IsZeroY = _service.ZeroYSet;
+            IsZeroZ = _service.ZeroZSet;
+            FeedOverride = _service.FeedOverride;
+
             if (machine is null || !machine.Connected)
             {
                 Status = "Desconectado";
+                IsHomed = false;
                 return;
             }
 
             Status = machine.Status;
             var p = machine.WorkPosition;
+            PosX = p.X;
+            PosY = p.Y;
+            PosZ = p.Z;
             Position = $"X {p.X,9:0.000}    Y {p.Y,9:0.000}    Z {p.Z,9:0.000}";
+            FeedRate = machine.FeedRateRealtime;
+            SpindleSpeed = machine.SpindleSpeedRealtime;
+            LineCurrent = machine.FilePosition;
+            LineTotal = machine.File.Count;
+            JobProgress = machine.File.Count == 0
+                ? 0
+                : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
+            IsHomed = machine.IsHomed;
             ProbeState = machine.PinStateProbe ? "Probe: fechado (encostado)" : "Probe: aberto";
         });
     }
@@ -131,6 +175,12 @@ public partial class MachineViewModel : ObservableObject
         _status(error ?? "Zero de trabalho definido.");
     }
 
+    [RelayCommand]
+    private void SetStep(double value)
+    {
+        if (value > 0) JogStep = value;
+    }
+
     [RelayCommand] private void JogX(string direction) => Jog('X', direction);
     [RelayCommand] private void JogY(string direction) => Jog('Y', direction);
     [RelayCommand] private void JogZ(string direction) => Jog('Z', direction);
@@ -158,6 +208,7 @@ public partial class MachineViewModel : ObservableObject
         _file = file;
         _lines = file.GetGCode();
         _heightMapApplied = heightMapApplied;
+        HasHeightMap = heightMapApplied;
         JobInfo = $"{file.FileName} · {file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}";
         PreflightMessage = "";
     }
@@ -224,6 +275,10 @@ public partial class MachineViewModel : ObservableObject
 
     [RelayCommand] private void Pause() => _service.Pause();
     [RelayCommand] private void Resume() => _service.Resume();
+
+    [RelayCommand] private void FeedUp() => _service.FeedOverrideUp();
+    [RelayCommand] private void FeedDown() => _service.FeedOverrideDown();
+    [RelayCommand] private void FeedReset() => _service.FeedOverrideReset100();
 
     [RelayCommand]
     private void Stop()

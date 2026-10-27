@@ -42,6 +42,8 @@ public sealed class MachineService : IDisposable
         machine.ConnectionStateChanged += () => Changed?.Invoke();
         machine.NonFatalException += m => Message?.Invoke("Grbl: " + m);
         machine.Info += m => Message?.Invoke(m);
+        machine.OverrideChanged += () => Changed?.Invoke();
+        machine.FilePositionChanged += () => Changed?.Invoke();
 
         machine.Connect();
         _machine = machine;
@@ -225,6 +227,16 @@ public sealed class MachineService : IDisposable
         if (!_machine.SetFile(lines.ToList())) return false;
         return _machine.FileStart();
     }
+
+    public bool ZeroXSet => _zeroX;
+    public bool ZeroYSet => _zeroY;
+    public bool ZeroZSet => _zeroZ;
+
+    public int FeedOverride => _machine?.FeedOverride ?? 100;
+
+    public void FeedOverrideUp() => _machine?.FeedOverrideIncrease();
+    public void FeedOverrideDown() => _machine?.FeedOverrideDecrease();
+    public void FeedOverrideReset100() => _machine?.FeedOverrideReset();
 
     public void Pause() => _machine?.FeedHold();
 

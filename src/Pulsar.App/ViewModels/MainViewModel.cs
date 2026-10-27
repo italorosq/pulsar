@@ -1,20 +1,61 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pulsar.App.Controls;
+using Pulsar.App.Services;
+using coppercli.Core.Controllers;
+using coppercli.Core.GCode;
 
 namespace Pulsar.App.ViewModels;
 
+public partial class StepItem : ObservableObject
+{
+    public required string Key { get; init; }
+    public required string Label { get; init; }
+    public required int Number { get; init; }
+
+    [ObservableProperty] private bool isCurrent;
+    [ObservableProperty] private bool isDone;
+    [ObservableProperty] private string reason = "";
+
+    public bool IsBlocked => !string.IsNullOrEmpty(Reason);
+
+    partial void OnReasonChanged(string value) => OnPropertyChanged(nameof(IsBlocked));
+}
+
+public sealed record QueueItem(string Name, string Kind, string Meta, Brush Accent);
+
 public partial class MainViewModel : ObservableObject
 {
+    private static readonly Dictionary<string, (string Title, string Hint)> StepText = new()
+    {
+        ["connect"] = ("Conectar", "Porta, velocidade e perfil da máquina."),
+        ["files"] = ("Arquivos", "Importe os .nc do FlatCAM: isolamento, furação e contorno."),
+        ["origin"] = ("Origem", "Zere X, Y e Z na posição da placa."),
+        ["probe"] = ("Probe", "Sonde a superfície e aplique o mapa de altura."),
+        ["mill"] = ("Fresar", "Execute o job, pause, retome e ajuste o Z."),
+        ["settings"] = ("Configurações", "Curso, origem e limites da máquina."),
+    };
+
     public FileViewModel File { get; }
     public ProbeViewModel Probe { get; }
     public MachineViewModel Machine { get; }
     public SettingsViewModel Settings { get; }
 
-    public event Action<string>? PageRequested;
+    public ObservableCollection<StepItem> Steps { get; } = new();
+    public ObservableCollection<QueueItem> Queue { get; } = new();
 
-    [ObservableProperty] private string pageTitle = "Abrir G-code";
-    [ObservableProperty] private string pageSubtitle = "Carregue o .nc gerado pelo FlatCAM.";
+    [ObservableProperty] private string currentStep = "connect";
+    [ObservableProperty] private string currentStepTitle = "Conectar";
+    [ObservableProperty] private string currentStepHint = "Porta, velocidade e perfil da máquina.";
     [ObservableProperty] private string statusMessage = "Pronto.";
+    [ObservableProperty] private PulseState machineState = PulseState.Disconnected;
+    [ObservableProperty] private double jobProgress;
+    [ObservableProperty] private double feedSpeed;
+
+    public event Action<string>? PageRequested;
 
     public MainViewModel()
     {
@@ -23,32 +64,183 @@ public partial class MainViewModel : ObservableObject
         Machine = new MachineViewModel(SetStatus);
         Settings = new SettingsViewModel();
 
+        Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
+        Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 2 });
+        Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 3 });
+        Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 4 });
+        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 5 });
+
         File.FileChanged += (_, file) =>
         {
             Probe.SetFile(file);
             Machine.SetFile(file);
+            BuildQueue(file);
             SetStatus($"G-code carregado: {file.FileName}");
+            RefreshSteps();
         };
 
         Probe.Applied += (_, levelled) =>
         {
             Machine.SetFile(levelled, heightMapApplied: true);
             SetStatus("Height map aplicado; o G-code nivelado está pronto para executar.");
+            RefreshSteps();
         };
+
+        Probe.MapUpdated += RefreshSteps;
+        Machine.PropertyChanged += (_, _) =>
+        {
+            RefreshSteps();
+            RefreshMachineState();
+        };
+
+        AppServices.Machine.Changed += OnServiceChanged;
+
+        ApplyStep("connect");
+        RefreshSteps();
     }
 
     [RelayCommand]
-    private void Navigate(string page)
+    private void Navigate(string key)
     {
-        (PageTitle, PageSubtitle) = page switch
+        CurrentStep = key;
+    }
+
+    partial void OnCurrentStepChanged(string value)
+    {
+        ApplyStep(value);
+        RefreshSteps();
+        PageRequested?.Invoke(value);
+    }
+
+    private void ApplyStep(string key)
+    {
+        if (!StepText.TryGetValue(key, out var text))
         {
-            "probe" => ("Probe / Height map", "Sonda a superfície e aplica o mapa ao G-code."),
-            "machine" => ("Máquina", "Conexão, jog, zero, probe e execução."),
-            "settings" => ("Configurações", "Área de trabalho e parâmetros da máquina."),
-            _ => ("Abrir G-code", "Carregue o .nc gerado pelo FlatCAM."),
+            text = ("Conectar", "");
+        }
+
+        CurrentStepTitle = text.Title;
+        CurrentStepHint = text.Hint;
+    }
+
+    private void OnServiceChanged()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+
+        dispatcher.BeginInvoke(() =>
+        {
+            RefreshMachineState();
+            RefreshSteps();
+        });
+    }
+
+    private void RefreshMachineState()
+    {
+        var machine = AppServices.Machine.Machine;
+
+        if (machine is null || !machine.Connected)
+        {
+            MachineState = PulseState.Disconnected;
+            JobProgress = 0;
+            FeedSpeed = 0;
+            return;
+        }
+
+        MachineState = MachineWait.GetActivity(machine) switch
+        {
+            MachineActivity.Alarm => PulseState.Alarm,
+            MachineActivity.Hold => PulseState.Hold,
+            MachineActivity.Running => PulseState.Running,
+            MachineActivity.Disconnected => PulseState.Disconnected,
+            _ => PulseState.Idle,
         };
 
-        PageRequested?.Invoke(page);
+        JobProgress = machine.File.Count == 0
+            ? 0
+            : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
+
+        FeedSpeed = Math.Clamp(machine.FeedRateRealtime / 2500.0, 0, 1);
+    }
+
+    private void RefreshSteps()
+    {
+        bool connected = Machine.Connected;
+        bool homed = Machine.IsHomed;
+        bool zeroed = Machine.IsZeroAll;
+
+        foreach (var step in Steps)
+        {
+            step.IsCurrent = step.Key == CurrentStep;
+
+            switch (step.Key)
+            {
+                case "connect":
+                    step.IsDone = connected;
+                    step.Reason = "";
+                    break;
+
+                case "files":
+                    step.IsDone = File.HasFile;
+                    step.Reason = "";
+                    break;
+
+                case "origin":
+                    step.IsDone = zeroed;
+                    step.Reason = !connected
+                        ? "Conecte a máquina."
+                        : !homed
+                            ? "Faça o homing antes de zerar."
+                            : "";
+                    break;
+
+                case "probe":
+                    step.IsDone = Probe.HasMap && Machine.HasHeightMap;
+                    step.Reason = !File.HasFile
+                        ? "Abra um G-code primeiro."
+                        : !connected
+                            ? "Conecte a máquina."
+                            : "";
+                    break;
+
+                case "mill":
+                    step.IsDone = false;
+                    step.Reason = Machine.PreflightBlocked ? "O job está bloqueado: veja o motivo em Fresar." : "";
+                    break;
+            }
+        }
+    }
+
+    private void BuildQueue(GCodeFile file)
+    {
+        Queue.Clear();
+
+        Queue.Add(new QueueItem(
+            file.FileName,
+            KindOf(file.FileName),
+            $"{file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}",
+            AccentOf(file.FileName)));
+    }
+
+    private static string KindOf(string name)
+    {
+        string lower = name.ToLowerInvariant();
+
+        if (lower.Contains("isol")) return "Isolamento";
+        if (lower.Contains("drill") || lower.Contains("fura")) return "Furação";
+        if (lower.Contains("contour") || lower.Contains("contorno") || lower.Contains("outline")) return "Contorno";
+
+        return "Arquivo";
+    }
+
+    private static Brush AccentOf(string name)
+    {
+        string lower = name.ToLowerInvariant();
+        string key = lower.Contains("isol") ? "Brush.Isolation"
+            : lower.Contains("drill") || lower.Contains("fura") ? "Brush.Drill"
+            : "Brush.Contour";
+
+        return (Brush)(Application.Current?.TryFindResource(key) ?? Brushes.Gray);
     }
 
     private void SetStatus(string message) => StatusMessage = message;

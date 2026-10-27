@@ -8,7 +8,7 @@ namespace Pulsar.App.Views;
 
 public partial class ProbeView : UserControl
 {
-    private const double CellSize = 46;
+    private const double CellSize = 44;
 
     private ProbeViewModel? _viewModel;
 
@@ -43,6 +43,7 @@ public partial class ProbeView : UserControl
         Map.Children.Clear();
 
         var grid = _viewModel?.Grid;
+        MapHost.Visibility = grid is null ? Visibility.Collapsed : Visibility.Visible;
         if (grid is null) return;
 
         bool hasHeights = grid.HasValidHeights;
@@ -65,8 +66,8 @@ public partial class ProbeView : UserControl
                     Height = CellSize - 2,
                     Fill = height.HasValue
                         ? new SolidColorBrush(HeightColor((height.Value - min) / span))
-                        : new SolidColorBrush(Color.FromRgb(0x1B, 0x23, 0x31)),
-                    Stroke = new SolidColorBrush(Color.FromRgb(0x26, 0x32, 0x4A)),
+                        : ThemeBrush("Brush.Bg2", Colors.DimGray),
+                    Stroke = ThemeBrush("Brush.Line", Colors.DimGray),
                     StrokeThickness = 1,
                 };
 
@@ -79,8 +80,9 @@ public partial class ProbeView : UserControl
                 var label = new TextBlock
                 {
                     Text = height.Value.ToString("0.000"),
-                    FontSize = 10,
-                    Foreground = Brushes.White,
+                    FontFamily = (FontFamily)(TryFindResource("Font.Mono") ?? new FontFamily("Consolas")),
+                    FontSize = 9,
+                    Foreground = ThemeBrush("Brush.Text", Colors.White),
                 };
 
                 Canvas.SetLeft(label, x * CellSize + 6);
@@ -89,6 +91,9 @@ public partial class ProbeView : UserControl
             }
         }
     }
+
+    private Brush ThemeBrush(string key, Color fallback) =>
+        TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
 
     /// <summary>Blue for the lowest point, green in the middle, red for the highest.</summary>
     private static Color HeightColor(double ratio)

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -44,11 +44,11 @@ public partial class FileViewModel : ObservableObject
             FileName = Path.GetFileName(path);
 
             var (min, max) = file.CuttingBounds;
-            Info = $"{max.X - min.X:0.##} Ã— {max.Y - min.Y:0.##} mm Â· " +
-                   $"{file.Toolpath.Count} comandos Â· {file.TotalTime:hh\\:mm} Â· " +
+            Info = $"{max.X - min.X:0.##} × {max.Y - min.Y:0.##} mm · " +
+                   $"{file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm} · " +
                    $"{file.Phases.Count} fase(s)";
 
-            Warnings = string.Join(" Â· ", file.Warnings);
+            Warnings = string.Join(" · ", file.Warnings);
             Segments = BuildSegments(file);
             HasFile = true;
 

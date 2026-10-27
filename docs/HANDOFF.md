@@ -1,106 +1,124 @@
-﻿# Pulsar â€” Handoff
+﻿# Pulsar — Handoff
 
 Atualize este arquivo ao fim de cada fase e antes de qualquer tarefa longa.
-Se o contexto da conversa acabar, a prÃ³xima sessÃ£o comeÃ§a lendo este arquivo e o `AGENTS.md`.
+Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo e o `AGENTS.md`.
 
 ## Fase atual
 
-**Fase 2 â€” CAM e G-code** (nÃ£o iniciada)
+**Redesign do sender** — sistema de design e shell prontos; viewport 3D básico.
+Próxima etapa: trilhas do G-code no viewport, fila multi-arquivo e alinhamento.
 
-## DecisÃµes travadas
+## Decisões travadas
 
 - App **Pulsar**, WPF, `net10.0-windows`; `coppercli.Core` vendorizado (`net8.0`, commit `609e8ee`).
 - Projeto novo em `C:\Users\italo\source\repos\pulsar` (fora do OneDrive).
-- v1 **single-sided**; dupla-face, mÃ¡scara e copper clearing ficam para depois.
-- CAM com Clipper2; parsers Gerber/Excellon prÃ³prios, alvo KiCad 10.
-- UI em pt-BR.
-- MÃ¡quina alvo: TTC450 Pro (450Ã—450Ã—80, CH340, 115200, `$6=1`, `$32=0`, homing ativo).
+- v1 **single-sided**; dupla-face, máscara e copper clearing ficam para depois.
+- UI em pt-BR. Máquina alvo: TTC450 Pro (450×450×80, CH340, 115200, homing ativo).
+- **O Pulsar é sender**, não CAM (ver ADR 0002). O CAM antigo vive em `legacy/Pulsar.Cam`, fora de `Pulsar.sln`.
+- Referências de comportamento: coppercli (base, MIT), Candle (fluxo, GPLv3 só binário), OpenCNCPilot (viewport, conceito). Nenhum código GPL foi copiado.
 
-## Feito (Fases 0 e 1)
+## Feito
 
-### Fase 0 â€” FundaÃ§Ã£o
-- [x] SDK .NET 10.0.403 instalado (`global.json` fixa a versÃ£o).
-- [x] Estrutura do repositÃ³rio, `AGENTS.md`, `README.md`, ADR 0001, `docs/UPSTREAM.md`.
-- [x] `coppercli.Core` vendorizado em `src/coppercli.Core` (73 arquivos, sem `bin/obj`, LICENSE).
-- [x] SuÃ­te do upstream portada para `tests/coppercli.Tests`: **593 testes verdes**.
-- [x] SoluÃ§Ã£o com `Pulsar.Core` (net8.0), `Pulsar.App` (WPF net10.0-windows),
-      `Pulsar.Cli` (net10.0), `coppercli.Core` e os dois projetos de teste.
-- [x] Pacotes: Clipper2 2.0.0, HelixToolkit.Wpf 3.1.2, WPF-UI 4.3.0, CommunityToolkit.Mvvm 8.3.2.
-- [x] Perfil da mÃ¡quina em `docs/machine/ttc450-pro.json`; cupom em `tests/fixtures/ttc450-test-coupon.nc`.
+### Fases 0 e 1 — fundação e ingestão (histórico)
 
-### Fase 1 â€” IngestÃ£o
-- [x] Kernel geomÃ©trico em `Pulsar.Core/Geometry` (nm inteiros sobre Clipper2):
-      `PolygonSet` com union/subtract/intersect/offset/clip/rotate, cÃ­rculo, elipse, retÃ¢ngulo,
-      obround, polÃ­gono regular e strokes com ponta redonda/reta.
-- [x] Parser Gerber (`GerberParser`, `ApertureMacro`, `GerberGeometryBuilder`):
-      FS/MO/AD/AM/LP/SR/TF, aperturas C/R/O/P, macros 1/4/5/20/21/22, arcos G02/G03 (G74/G75),
-      regiÃµes G36/G37, step-repeat, polaridade dark/clear.
-- [x] Parser Excellon (`ExcellonParser`): header M48, FMAT/METRIC/INCH, ferramentas, hits,
-      slots G85, leitura decimal e formato fixo 3.3/2.4, detecÃ§Ã£o de plated/non-plated.
-- [x] Classificador de camadas por atributo X2 e por nome de arquivo.
-- [x] `BoardImport`: importa pasta, classifica, calcula o tamanho da placa pela **linha de centro**
-      do Edge.Cuts (nÃ£o pela espessura do traÃ§o) e reporta diagnÃ³sticos.
-- [x] `KiCadCli`: localiza o `kicad-cli` e exporta Gerber (F.Cu, B.Cu, Edge.Cuts) + drill.
-- [x] `.pulsar`: ZIP com `project.json` (schema 1) e `sources/`; `PulsarProject.Save/Open`.
-- [x] CLI: `pulsar import <pasta|.kicad_pcb> [--out projeto.pulsar]`.
-- [x] Testes: 26 novos em `tests/Pulsar.Core.Tests`, incluindo os arquivos reais de KiCad 10.
-      **Total da soluÃ§Ã£o: 619 testes verdes.**
+- SDK .NET 10.0.403 (`global.json`), solução com Core/App/Cli, suíte do upstream (593 testes).
+- Parsers Gerber/Excellon, geometria sobre Clipper2, `BoardImport`, `KiCadCli`, `.pulsar`, CLI de import.
+- Perfil da máquina em `docs/machine/ttc450-pro.json`.
 
-## PrÃ³ximo passo (Fase 2 â€” CAM)
+### Pivô para sender
 
-1. `Pulsar.Core/Cam/Tool.cs` e `ToolLibrary`: V-bit com largura efetiva por Ã¢ngulo Ã— profundidade.
-2. `IsolationPlanner`: offset do cobre, mÃºltiplas passadas, ordenaÃ§Ã£o, lead-in.
-3. `DrillPlanner`: agrupar por ferramenta, ordenar, peck, slots.
-4. `ContourPlanner`: offset do Edge.Cuts, multi-profundidade, tabs.
-5. `GCodeWriter` (cultura invariante, um `.nc` por operaÃ§Ã£o + manifest).
-6. `GCodeValidator`: bounds vs mÃ¡quina, Z, safe rapid, spindle, `$32`, homing/zero/probe.
-7. Golden files em `tests/fixtures/golden/` e testes de determinismo por hash.
+- Tela de G-code: `GCodeFile.Load`, ficha (tamanho, comandos, tempo, fases, avisos).
+- Probe/height map estilo Candle: grade, margem, altura segura, profundidade, feed, mapa colorido,
+  aplicar ao G-code, salvar/carregar `.pgrid`.
+- Execução do arquivo (original ou nivelado).
 
-## PendÃªncias conhecidas
+### Segurança (commit `2028e76`)
 
-- Falta uma placa `.kicad_pcb` real nos fixtures: a de `Downloads\teste trilhas` Ã© um arquivo vazio
-  (sÃ³ o cabeÃ§alho), entÃ£o o caminho `KiCadCli.Export` ainda nÃ£o tem teste de ponta a ponta.
-- `PolygonSet` usa tolerÃ¢ncia de arco de 1 Âµm; revisar se o CAM de isolamento precisar de mais precisÃ£o.
-- O `Pulsar.App` ainda Ã© o template WPF; a UI comeÃ§a na Fase 3.
+- `Pulsar.Core/Safety/JobPreflight` + `MachineLimits`, com 27 testes.
+- Bloqueia job sem: conexão, máquina parada, homing, zero X/Y/Z, mapa de altura completo e aplicado,
+  área da máquina, curso Z, profundidade dentro do limite e modo absoluto (G91 é bloqueado).
+- Polegadas (G20), G92 e avisos DANGER do parser exigem confirmação explícita.
+- Homing passa por `MachineWait.HomeAsync` (único caminho que marca `IsHomed`).
+- Zero usa `G10 L20` com resposta confirmada; é invalidado no stop.
+- Probe Z zera no contato (G10 L20) antes de subir; grade do probe valida todos os pontos antes do primeiro movimento.
 
-## Comandos Ãºteis
+### Isolamento do CAM (commit `f552309`)
+
+- `Pulsar.Core/Cam`, `Jobs/CamJob`, `GCodeWriter`, `GCodeValidator` e o comando `cam` foram para
+  `legacy/Pulsar.Cam`; testes em `legacy/Pulsar.Cam.Tests` (9 verdes). `Gerber`, `Excellon`,
+  `Geometry`, `Import` e `Jobs/PulsarProject` ficam no core.
+
+### Design system e shell
+
+- Identidade em `src/Pulsar.App/Assets/Brand` (`Pulsar.Icons.xaml`, `pulsar.ico`, logo SVG).
+- Fontes OFL embutidas: Instrument Sans (interface) e Martian Mono (números/G-code), com as licenças
+  em `Assets/Fonts/*-OFL.txt`.
+- `Themes/Tokens.xaml`: paleta da máscara de solda + ouro, cores de processo, tipografia, grade de 4px.
+- `Themes/Controls.xaml`: botões (primário/secundário/perigo/emergência), inputs, combo escuro,
+  rótulos, cards sem raio, progresso.
+- `Controls/PulsarIcon`: desenha as camadas `.Primary`/`.Accent` da folha de ícones.
+- `Controls/PulseLine`: linha de 1px sob o cabeçalho — cinza desconectado, ouro ocioso, onda em
+  execução (frequência segue o avanço), laranja em hold, vermelha em alarme; o progresso do job
+  preenche a mesma linha.
+- Shell: cabeçalho (marca, stepper Conectar→Arquivos→Origem→Probe→Fresar, Configurações, parada de
+  emergência), painel esquerdo da etapa, viewport central sempre visível, fila à direita, DRO fixa
+  (X/Y/Z, F, S, linha) e painel de jog que aparece em Fresar.
+- Telas: `ConnectView`, `FileView`, `OriginView`, `ProbeView`, `MillView`, `SettingsView`.
+- Atalhos: WASD/setas = jog, 1–9 = passo, espaço = pausar/retomar, Esc = parar com confirmação.
+- `ViewportView` (HelixToolkit): placa 1,6 mm com topo em Z=0, grade de 10 mm, contorno, marcador
+  de ferramenta e presets Topo/Iso/Frente/Encaixar. Ainda sem as trilhas do arquivo.
+- Modo de desenvolvimento `--screenshot <png> [--page <etapa>] [--size 1280x800]` renderiza a janela
+  em PNG (usado na auditoria de layout).
+
+## Testes
+
+- `Pulsar.Core.Tests`: 53 verdes. `coppercli.Tests`: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
+
+## Próximos passos
+
+1. **Viewport com o job**: trilhas em `LinesVisual3D` por grupo (cor por processo/ferramenta), G0
+   tracejado, fresado esmaecido, trecho atual destacado; geometria congelada e updates com throttle.
+2. **Linha do tempo**: ETA com `JobTimeline`, posição real e simulação offline arrastando.
+3. **Mapa de altura no viewport**: malha colorida com legenda e exagero ×1/×10/×100.
+4. **Fila multi-arquivo**: importar vários `.nc`, detectar ferramenta (T/M6 e comentários), distância
+   e tempo por item, remover/reordenar; troca de ferramenta guiada.
+5. **Alinhamento por 2 fiduciais** (rotação + offset) e **retomada a partir da linha N** com modais.
+6. **Z fino ao vivo** (±0,01 mm) aplicado no envio, **macros/comandos do usuário**, perfis de
+   ferramenta e restaurar sessão.
+7. **Auditoria de layout**: 1280×800, 1920×1080 e 4K; DPI 100/125/150/200%; texto cortado,
+   sobreposição, alvos < 32px, ordem de tab, `AutomationProperties.Name`, contraste e textos +30%.
+8. Migrar o `MachineService` para os controladores do coppercli (probe/fresa/troca) — hoje ele usa
+   `Machine` direto e reimplementa parte do probe.
+
+## Pendências e riscos
+
+- Probe e homing ainda não validados na TTC450 real.
+- `ProbeView` desenha o mapa 2D num painel estreito; o mapa 3D no viewport é o destino.
+- Assets de identidade incompletos na origem (`Downloads/visual`): faltam SVGs individuais dos
+  ícones, PNGs do ícone 16–512 e as variantes claras do logo. O que existe está embutido.
+- Documento de altura usa grade fixa de 5×5 por padrão; avaliar padrão por tamanho de placa.
+
+## Comandos úteis
 
 ```powershell
 dotnet build Pulsar.sln
 dotnet test Pulsar.sln
+dotnet test legacy\Pulsar.Cam.Tests
 dotnet run --project src/Pulsar.Cli -- import "tests\fixtures\teste-trilhas" --out teste.pulsar
+src\Pulsar.App\bin\Debug\net10.0-windows\Pulsar.App.exe --screenshot out.png --page mill --size 1320x820
 ```
 
 ## Bloqueios
 
-- Nenhum. GitHub/`gh` nÃ£o Ã© necessÃ¡rio (trabalho local).
-- A CNC nÃ£o estava conectada na Ãºltima verificaÃ§Ã£o; testes de mÃ¡quina usam `FakeGrbl`.
+- Nenhum. GitHub/`gh` não é necessário (trabalho local).
+- A CNC não estava conectada na última verificação; testes de máquina usam `FakeGrbl`.
 
 ## Origem dos arquivos
 
-- coppercli local: `C:\Users\italo\OneDrive\Ãrea de Trabalho\coppercli` (commit `609e8ee`).
-- OpenCNCPilot local (referÃªncia): `C:\Users\italo\OneDrive\Ãrea de Trabalho\OpenCNCPilot`.
+- coppercli local: `C:\Users\italo\OneDrive\Área de Trabalho\coppercli` (commit `609e8ee`).
+- OpenCNCPilot local (referência): `C:\Users\italo\OneDrive\Área de Trabalho\OpenCNCPilot`.
+- Candle (referência de comportamento): `C:\Users\italo\Downloads\Candle_1.1.7`.
+- Identidade visual: `C:\Users\italo\Downloads\visual`.
 - Guias TTC450: `C:\Users\italo\Desktop\ttc450-pro\`.
 - KiCad 10.0.6: `C:\Program Files\KiCad\10.0\bin\kicad-cli.exe`.
-- FlatCAM (sÃ³ referÃªncia): `C:\Program Files\FlatCAM`.
-
-
----
-
-## Pivô: Pulsar como sender (após feedback do usuário)
-
-O CAM foi **removido da interface**. O Pulsar agora é sender, consumindo os `.nc` do FlatCAM
-(um arquivo por operação).
-
-- [x] Tela **Abrir G-code**: `GCodeFile.Load`, ficha (tamanho, comandos, tempo, fases, avisos) e prévia 2D.
-- [x] Tela **Probe / Height map** estilo Candle: colunas/linhas, margem, altura segura,
-      profundidade, feed, Sondar/Parar, progresso, mapa colorido com valores, aplicar ao G-code,
-      salvar/carregar `.pgrid`.
-- [x] Execução do arquivo (original ou nivelado) pela aba Máquina.
-- [x] CAM/Import/Prévia 3D removidos do app (o `Pulsar.Core` e o CLI continuam no repositório).
-
-### Pendências
-
-- Validar o probe na TTC450 (movimento + contato) — código usa `Machine` direto, sem teste de hardware.
-- Melhorias de probe planejadas: continuidade antes do grid, mapa chapado, 2 estágios, touch plate.
-- Retomada de probe interrompido e exportação de G-code nivelado.
+- FlatCAM (só referência): `C:\Program Files\FlatCAM`.

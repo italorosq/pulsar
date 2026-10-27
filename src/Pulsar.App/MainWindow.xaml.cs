@@ -1,7 +1,9 @@
 ﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
+using Pulsar.App.Controls;
 using Pulsar.App.ViewModels;
 using Pulsar.App.Views;
 
@@ -22,7 +24,9 @@ public partial class MainWindow : Window
         DataContext = viewModel;
 
         viewModel.PageRequested += ShowPage;
-        ShowPage("file");
+
+        ViewportHost.Content = new ViewportView();
+        ShowPage(viewModel.CurrentStep);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -40,15 +44,87 @@ public partial class MainWindow : Window
         {
             page = name switch
             {
+                "files" => new FileView { DataContext = _viewModel.File },
+                "origin" => new OriginView { DataContext = _viewModel.Machine },
                 "probe" => new ProbeView { DataContext = _viewModel.Probe },
-                "machine" => new MachineView { DataContext = _viewModel.Machine },
+                "mill" => new MillView { DataContext = _viewModel.Machine },
                 "settings" => new SettingsView { DataContext = _viewModel.Settings },
-                _ => new FileView { DataContext = _viewModel.File },
+                _ => new ConnectView { DataContext = _viewModel.Machine },
             };
 
             _pages[name] = page;
         }
 
-        ContentHost.Content = page;
+        StepHost.Content = page;
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox) return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
+
+        if (e.Key == Key.Escape)
+        {
+            ConfirmStop();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Space)
+        {
+            if (_viewModel.MachineState == PulseState.Running) _viewModel.Machine.PauseCommand.Execute(null);
+            else if (_viewModel.MachineState == PulseState.Hold) _viewModel.Machine.ResumeCommand.Execute(null);
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is >= Key.D1 and <= Key.D9)
+        {
+            double[] presets = { 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 20, 50 };
+            _viewModel.Machine.JogStep = presets[e.Key - Key.D1];
+            e.Handled = true;
+            return;
+        }
+
+        if (_viewModel.CurrentStep is not ("origin" or "mill")) return;
+
+        switch (e.Key)
+        {
+            case Key.W or Key.Up:
+                _viewModel.Machine.JogYCommand.Execute("+");
+                break;
+            case Key.S or Key.Down:
+                _viewModel.Machine.JogYCommand.Execute("-");
+                break;
+            case Key.A or Key.Left:
+                _viewModel.Machine.JogXCommand.Execute("-");
+                break;
+            case Key.D or Key.Right:
+                _viewModel.Machine.JogXCommand.Execute("+");
+                break;
+            case Key.Q or Key.PageUp:
+                _viewModel.Machine.JogZCommand.Execute("+");
+                break;
+            case Key.E or Key.PageDown:
+                _viewModel.Machine.JogZCommand.Execute("-");
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    private void ConfirmStop()
+    {
+        var answer = MessageBox.Show(
+            "Parar a máquina? O job será interrompido e os zeros de trabalho invalidados.",
+            "Pulsar — parar",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        if (answer == MessageBoxResult.Yes) _viewModel.Machine.StopCommand.Execute(null);
     }
 }
