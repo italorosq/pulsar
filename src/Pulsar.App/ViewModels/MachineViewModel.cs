@@ -154,6 +154,8 @@ public partial class MachineViewModel : ObservableObject
         _service.Changed += OnChanged;
         _service.Message += AppendLog;
         _service.ToolChangePaused += OnToolChangePaused;
+        _service.ProgramPauseDetected += OnProgramPause;
+        _service.LinkRecovered += OnLinkRecovered;
         RefreshPorts();
     }
 
@@ -703,6 +705,195 @@ public partial class MachineViewModel : ObservableObject
         ToolChangeMessage = "";
         OnPropertyChanged(nameof(CanConfirmToolChange));
         _status("Job abortado na troca de ferramenta.");
+    }
+
+    // ============================ Pausa de programa e retomada ============================
+
+    [ObservableProperty] private bool programPausePending;
+    [ObservableProperty] private string programPauseMessage = "";
+
+    /// <summary>Linha (1-based) de onde "Executar daqui" começa.</summary>
+    [ObservableProperty] private int runFromStartLine = 1;
+
+    private void OnProgramPause(string reason, int line)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(() => OnProgramPause(reason, line));
+            return;
+        }
+
+        _spindleWasRunningAtPause = _service.SpindleRunning || SpindleIsOn;
+        ProgramPausePending = true;
+        ProgramPauseMessage = $"{reason} na linha {line + 1}.";
+        _status("Job pausado pelo programa.");
+    }
+
+    [RelayCommand]
+    private async Task ContinueProgram()
+    {
+        if (!ProgramPausePending) return;
+
+        if (!Connected)
+        {
+            _status("A máquina desconectou; reconecte e faça homing.");
+            return;
+        }
+
+        // O arquivo terminou (M2/M30 na última linha): não há o que retomar.
+        if (_service.Machine is { } m && m.FilePosition >= m.File.Count)
+        {
+            ProgramPausePending = false;
+            ProgramPauseMessage = "";
+            _jobCompleted = true;
+            ProgressActive = false;
+            JobProgress = 1;
+            _status("Programa terminado (M2/M30).");
+            return;
+        }
+
+        if (SpindleAuto || _spindleWasRunningAtPause)
+        {
+            string? error = await _service.SpindleAsync(true, SpindleRpm);
+
+            if (error is not null)
+            {
+                _status("Spindle não ligou: " + error);
+                return;
+            }
+
+            SpindleIsOn = true;
+            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+        }
+
+        if (!_service.ResumeFile())
+        {
+            _status("Não foi possível continuar o arquivo.");
+            return;
+        }
+
+        ProgramPausePending = false;
+        ProgramPauseMessage = "";
+        _status("Job retomado.");
+    }
+
+    /// <summary>Mostra o estado de pausa para a captura de tela (não mexe na máquina).</summary>
+    public void ShowProgramPauseForCapture(int lineIndex)
+    {
+        ProgramPausePending = true;
+        ProgramPauseMessage = $"M0 — parada de programa na linha {lineIndex + 1}.";
+    }
+
+    [RelayCommand]
+    private void AbortProgramPause() => Stop();
+
+    /// <summary>Queda de USB: a porta voltou, mas a GRBL reiniciou — nada de posição vale.</summary>
+    private void OnLinkRecovered()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(OnLinkRecovered);
+            return;
+        }
+
+        bool wasRunning = ProgressActive || ToolChangePending || ProgramPausePending;
+
+        ToolChangePending = false;
+        ToolChangeMessage = "";
+        ProgramPausePending = false;
+        ProgramPauseMessage = "";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+
+        _heightMapApplied = false;
+        HasHeightMap = false;
+        ProgressActive = false;
+        _jobCompleted = false;
+        SpindleIsOn = false;
+        SpindleStatus = "Desconhecido após reconexão.";
+
+        _status(wasRunning
+            ? "USB caiu e voltou: a GRBL reiniciou e o job foi interrompido. Faça homing, zere e sonde de novo."
+            : "Porta reaberta após queda de USB. Faça homing antes de executar.");
+    }
+
+    [RelayCommand]
+    private async Task RunFromLine()
+    {
+        if (ToolChangePending || ProgramPausePending)
+        {
+            _status("Termine a pausa pendente antes de executar.");
+            return;
+        }
+
+        if (_file is null || _lines is null)
+        {
+            _status("Abra um G-code primeiro.");
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(SanitizerMessage))
+        {
+            PreflightMessage = SanitizerMessage;
+            _status("Job bloqueado: o arquivo tem comandos que o Pulsar não executa com segurança.");
+            return;
+        }
+
+        var plan = RunFromLinePlanner.Plan(_lines, RunFromStartLine - 1, RemillSafeZ);
+
+        if (!plan.CanRun)
+        {
+            _status(plan.Problem!);
+            return;
+        }
+
+        var facts = _service.Facts(_heightMapApplied, heightMapComplete: _heightMapApplied);
+        var extents = BuildExtents(_file, _lines);
+        var result = JobPreflight.Check(facts, _service.Limits, extents);
+
+        if (!result.CanRun)
+        {
+            PreflightMessage = string.Join(Environment.NewLine, result.Blocks.Select(b => "• " + b));
+            _status("Retomada bloqueada: " + result.Blocks[0]);
+            return;
+        }
+
+        PreflightMessage = "";
+        _jobCompleted = false;
+
+        if (plan.IsPlainRun)
+        {
+            if (_service.RunLines(_lines))
+            {
+                _status("Executando o G-code.");
+            }
+            else
+            {
+                _status("Não foi possível iniciar: verifique a conexão e o arquivo.");
+            }
+
+            if (SpindleAuto && !SpindleIsOn) SpindleStatus = "Spindle ligado pelo prólogo.";
+            return;
+        }
+
+        string? error = await _service.RunFromAsync(_lines, plan, SpindleRpm, SpindleAuto);
+
+        if (error is not null)
+        {
+            _status("Não retomou: " + error);
+            return;
+        }
+
+        if (SpindleAuto)
+        {
+            SpindleIsOn = true;
+            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+        }
+
+        _status($"Retomando da linha {RunFromStartLine}.");
     }
 
     // ============================ Re-fresagem por área ============================

@@ -41,15 +41,15 @@ public static class RunFromLinePlanner
                 $"A linha {startLine + 1} está fora do arquivo ({lines.Count} linhas).");
         }
 
-        if (startLine == 0)
-        {
-            return new RunFromPlan(0, null, null, Array.Empty<string>(), null);
-        }
-
-        if (startLine >= lines.Count)
+        if (startLine < 0 || startLine >= lines.Count)
         {
             return new RunFromPlan(startLine, null, null, Array.Empty<string>(),
                 $"A linha {startLine + 1} está fora do arquivo ({lines.Count} linhas).");
+        }
+
+        if (startLine == 0)
+        {
+            return new RunFromPlan(0, null, null, Array.Empty<string>(), null);
         }
 
         double? lastX = null;

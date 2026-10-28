@@ -192,6 +192,14 @@ re-mill, console MDI e spindle.
   virada, cálculo de alinhamento por dois fiduciais, transformação XY, bounds transformados e
   preflight específico por face. O fluxo está documentado em `docs/DOUBLE-SIDED.md`; arcos com
   `I/J` precisam ser linearizados antes da transformação.
+- **Pausa de programa, retomada por linha e reconexão.** O mesmo classificador do core
+  (`GCodeParser.ClassifyPauseLine`) agora cobre M0/M1/M2/M30: o banner ciano "Pausa no programa"
+  oferece Continuar/Abortar sem exigir zero novo. `RunFromLinePlanner` (10 testes) monta o prólogo
+  `G90 G21 G94` + `G0 Z<seguro>` + `G0 X Y` da linha anterior; `RunFromAsync` manda o prólogo com
+  `SendAsync` (esperando o ok) antes de `SetFile(startAt)`, senão as linhas ficariam na fila e nunca
+  sairiam. Queda de USB: 5 tentativas de reconexão a cada 3 s, e a volta **não** retoma o job — no
+  CH340 abrir a porta reinicia a placa, então zero/mapa são descartados e a UI pede homing.
+  Gancho de captura: `--progpause`; campo "Linha inicial" + "Executar daqui" na aba Fresar.
 - Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
   falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
   aceleração. A superfície do mapa é `EmissiveMaterial` com gradiente vetorial (ciano→violeta→magenta)

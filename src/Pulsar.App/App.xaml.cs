@@ -32,6 +32,7 @@ public partial class App : Application
         string? pgrid = null;
         string? view = null;
         int? toolStop = null;
+        bool programPause = false;
 
         for (int i = 0; i < e.Args.Length; i++)
         {
@@ -51,6 +52,10 @@ public partial class App : Application
             else if (e.Args[i] == "--toolstop" && i + 1 < e.Args.Length)
             {
                 if (int.TryParse(e.Args[++i], out int index)) toolStop = index;
+            }
+            else if (e.Args[i] == "--progpause")
+            {
+                programPause = true;
             }
             else if (e.Args[i] == "--page" && i + 1 < e.Args.Length)
             {
@@ -86,6 +91,8 @@ public partial class App : Application
 
             viewModel.Machine.ShowToolChangeForCapture(stop.ToolNumber, stop.LineIndex);
         }
+
+        if (programPause) viewModel.Machine.ShowProgramPauseForCapture(0);
 
         if (screenshot is not null) Capture(window, screenshot, view);
     }

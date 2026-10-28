@@ -2,8 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using coppercli.Core.Communication;
 using coppercli.Core.Controllers;
-using coppercli.Core.Util;
+using coppercli.Core.GCode;
 using coppercli.Core.Settings;
+using coppercli.Core.Util;
 using Pulsar.App.ViewModels;
 using Pulsar.Core.Jobs;
 using Pulsar.Core.Safety;
@@ -51,10 +52,20 @@ public sealed class MachineService : IDisposable
     /// <summary>O stream parou num M6: o operador precisa trocar a ferramenta para continuar.</summary>
     public event Action<ToolStop>? ToolChangePaused;
 
+    /// <summary>O stream parou num M0/M1/M2: o operador decide continuar ou encerrar.</summary>
+    public event Action<string, int>? ProgramPauseDetected;
+
+    /// <summary>A porta caiu e voltou sozinha; a GRBL reiniciou, então nada de posição vale.</summary>
+    public event Action? LinkRecovered;
+
     private IReadOnlyList<ToolStop> _toolStops = Array.Empty<ToolStop>();
     private int _lastPausedLine = -1;
-    private ToolStop? _pendingPause;
+    private ToolStop? _pendingToolPause;
+    private string? _pendingProgramReason;
+    private int _pendingLine;
     private bool _pendingAutoResume;
+    private bool _userDisconnect;
+    private int _reconnectAttempt;
 
     public bool SpindleIsOn { get; private set; }
 
@@ -83,7 +94,9 @@ public sealed class MachineService : IDisposable
     public void ResetToolPause()
     {
         _lastPausedLine = -1;
-        _pendingPause = null;
+        _pendingToolPause = null;
+        _pendingProgramReason = null;
+        _pendingAutoResume = false;
     }
 
     /// <summary>
@@ -144,33 +157,57 @@ public sealed class MachineService : IDisposable
         Changed?.Invoke();
 
         var machine = _machine;
-        if (machine is null || _toolStops.Count == 0) return;
+        if (machine is null || machine.File.Count == 0) return;
         if (machine.Mode != Machine.OperatingMode.Manual) return;
 
-        // O core incrementa FilePosition antes de pausar, então a linha do M6 é a anterior.
+        // O core incrementa FilePosition antes de pausar, então a linha da pausa é a anterior.
         int index = machine.FilePosition - 1;
         if (index < 0 || index >= machine.File.Count || index == _lastPausedLine) return;
 
-        // Scan deduplica M6 adjacentes (T1/M6/M6), mas o core pausa em cada um. A duplicata não é uma
-        // troca nova: retoma sozinha, sem pedir outra fresa nem outro zero.
-        var stop = _toolStops.FirstOrDefault(s => s.LineIndex == index);
+        // O mesmo classificador que faz o core parar o stream, para os dois nunca discordarem.
+        var kind = GCodeParser.ClassifyPauseLine(machine.File[index]);
 
-        if (stop is null)
+        if (kind == GCodeNumbers.PauseMCode.ToolChange)
         {
-            var duplicate = ToolChangeMap.PausedAt(machine.File, machine.FilePosition);
-            if (duplicate is null) return;
+            // Scan deduplica M6 adjacentes (T1/M6/M6), mas o core pausa em cada um. A duplicata não
+            // é uma troca nova: retoma sozinha, sem pedir outra fresa nem outro zero.
+            var stop = _toolStops.FirstOrDefault(s => s.LineIndex == index);
+
+            if (stop is null)
+            {
+                var duplicate = ToolChangeMap.PausedAt(machine.File, machine.FilePosition);
+                if (duplicate is null) return;
+
+                _lastPausedLine = index;
+                _pendingToolPause = duplicate;
+                _pendingAutoResume = true;
+                TryRaisePause();
+                return;
+            }
 
             _lastPausedLine = index;
-            _pendingAutoResume = true;
-            _pendingPause = duplicate;
+            _pendingToolPause = stop;
+            _pendingAutoResume = false;
             TryRaisePause();
             return;
         }
 
-        _lastPausedLine = index;
-        _pendingAutoResume = false;
-        _pendingPause = stop;
-        TryRaisePause();
+        if (kind is GCodeNumbers.PauseMCode.ProgramStop
+            or GCodeNumbers.PauseMCode.OptionalStop
+            or GCodeNumbers.PauseMCode.ProgramEnd)
+        {
+            _lastPausedLine = index;
+            _pendingToolPause = null;
+            _pendingProgramReason = kind switch
+            {
+                GCodeNumbers.PauseMCode.ProgramStop => "M0 — parada de programa",
+                GCodeNumbers.PauseMCode.OptionalStop => "M1 — parada opcional",
+                _ => "M2/M30 — fim de programa",
+            };
+            _pendingLine = index;
+            _pendingAutoResume = false;
+            TryRaisePause();
+        }
     }
 
     /// <summary>
@@ -180,11 +217,16 @@ public sealed class MachineService : IDisposable
     private void TryRaisePause()
     {
         var machine = _machine;
-        var stop = _pendingPause;
-        if (machine is null || stop is null) return;
+        if (machine is null) return;
+        if (_pendingToolPause is null && _pendingProgramReason is null) return;
         if (MachineWait.GetActivity(machine) != MachineActivity.Idle) return;
 
-        _pendingPause = null;
+        var tool = _pendingToolPause;
+        var reason = _pendingProgramReason;
+        int line = _pendingLine;
+
+        _pendingToolPause = null;
+        _pendingProgramReason = null;
 
         if (_pendingAutoResume)
         {
@@ -193,11 +235,15 @@ public sealed class MachineService : IDisposable
             return;
         }
 
-        ToolChangePaused?.Invoke(stop);
+        if (tool is not null) ToolChangePaused?.Invoke(tool);
+        else ProgramPauseDetected?.Invoke(reason!, line);
     }
 
     public bool Connect(string port, int baud)
     {
+        _userDisconnect = false;
+        _reconnectAttempt = 0;
+
         // A second Connect would abandon the live instance and keep the port locked.
         if (_machine is not null)
         {
@@ -215,7 +261,7 @@ public sealed class MachineService : IDisposable
         var machine = new Machine(settings);
         machine.StatusChanged += OnStatusChanged;
         machine.PositionUpdateReceived += () => Changed?.Invoke();
-        machine.ConnectionStateChanged += () => Changed?.Invoke();
+        machine.ConnectionStateChanged += OnLinkChanged;
         machine.NonFatalException += m => Message?.Invoke("Grbl: " + m);
         machine.Info += m => Message?.Invoke(m);
         machine.OverrideChanged += () => Changed?.Invoke();
@@ -238,6 +284,8 @@ public sealed class MachineService : IDisposable
 
     public void Disconnect()
     {
+        _userDisconnect = true;
+
         _simRun?.Cancel();
         _simRun = null;
         _simulation = false;
@@ -253,6 +301,58 @@ public sealed class MachineService : IDisposable
     {
         Changed?.Invoke();
         TryRaisePause();
+    }
+
+    private void OnLinkChanged()
+    {
+        Changed?.Invoke();
+
+        var machine = _machine;
+        if (machine is null || machine.Connected || _userDisconnect) return;
+
+        _ = Task.Run(() => TryReconnectAsync(machine));
+    }
+
+    /// <summary>
+    /// Queda de USB: reabre a porta algumas vezes. Não retoma o job — no CH340 a abertura do port
+    /// reinicia a placa, então posição, zero e mapa deixam de valer e o operador precisa homing.
+    /// </summary>
+    private async Task TryReconnectAsync(Machine machine)
+    {
+        for (int attempt = 1; attempt <= 5 && !_userDisconnect; attempt++)
+        {
+            _reconnectAttempt = attempt;
+
+            if (!ReferenceEquals(machine, _machine)) return;
+            if (machine.Connected) break;
+
+            try
+            {
+                machine.Connect();
+            }
+            catch (Exception ex)
+            {
+                Message?.Invoke($"Reconexão {attempt}/5 falhou: {ex.Message}");
+            }
+
+            if (machine.Connected)
+            {
+                SpindleIsOn = false;
+                ResetToolPause();
+                ClearZero();
+                Changed?.Invoke();
+                Message?.Invoke("Porta reaberta. A GRBL reiniciou: faça homing e zere antes de executar.");
+                LinkRecovered?.Invoke();
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        }
+
+        if (!_userDisconnect)
+        {
+            Message?.Invoke("A porta não voltou. Reinste o cabo e clique em Conectar.");
+        }
     }
 
     /// <summary>What the preflight needs to know about the machine right now.</summary>
@@ -523,11 +623,83 @@ public sealed class MachineService : IDisposable
         return _machine.FileStart();
     }
 
-    private async Task SimulateRunAsync(IReadOnlyList<string> lines, CancellationTokenSource source)
+    /// <summary>
+    /// Retoma de uma linha: o prólogo sobe em Z, move para o XY da linha anterior e restaura os
+    /// modais; só então o stream começa na linha pedida. Sem isso o primeiro G1 cortaria a partir
+    /// de onde a máquina estivesse parada.
+    /// </summary>
+    public async Task<string?> RunFromAsync(IReadOnlyList<string> lines, RunFromPlan plan, int rpm, bool spindleAuto)
+    {
+        if (!plan.CanRun) return plan.Problem;
+
+        if (_simulation)
+        {
+            if (_simRun is not null) return "Já existe um job em execução (simulador).";
+            if (!_simHomed) return "Faça o homing do simulador antes de executar.";
+
+            _simFileCount = lines.Count;
+            _simFilePosition = plan.StartLine;
+            _simRun = new CancellationTokenSource();
+            _ = SimulateRunAsync(lines, _simRun, plan.StartLine);
+            Changed?.Invoke();
+            return null;
+        }
+
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+        if (!MachineWait.IsIdle(machine)) return "A máquina precisa estar parada para retomar de uma linha.";
+
+        try
+        {
+            foreach (string line in plan.Prologue)
+            {
+                var reply = await machine.SendAsync(line, 5000).ConfigureAwait(false);
+
+                if (!reply.Ran)
+                {
+                    return $"A GRBL recusou {line}: {reply.Rejection?.ToString() ?? reply.Answer.ToString()}.";
+                }
+            }
+
+            if (spindleAuto && rpm > 0)
+            {
+                var reply = await machine.SendAsync("M3 S" + rpm.ToString(CultureInfo.InvariantCulture), 5000)
+                    .ConfigureAwait(false);
+
+                if (!reply.Ran)
+                {
+                    return $"A GRBL recusou ligar o spindle: {reply.Rejection?.ToString() ?? reply.Answer.ToString()}.";
+                }
+
+                SpindleIsOn = true;
+            }
+
+            ResetToolPause();
+
+            if (!machine.SetFile(lines.ToList(), plan.StartLine))
+            {
+                return "Não foi possível carregar o arquivo a partir dessa linha.";
+            }
+
+            if (!machine.FileStart())
+            {
+                return "Não foi possível iniciar a partir dessa linha.";
+            }
+
+            Changed?.Invoke();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return "Falha ao retomar: " + ex.Message;
+        }
+    }
+
+    private async Task SimulateRunAsync(IReadOnlyList<string> lines, CancellationTokenSource source, int startAt = 0)
     {
         try
         {
-            for (_simFilePosition = 0; _simFilePosition < lines.Count; _simFilePosition++)
+            for (_simFilePosition = startAt; _simFilePosition < lines.Count; _simFilePosition++)
             {
                 source.Token.ThrowIfCancellationRequested();
                 await Task.Delay(35, source.Token);
