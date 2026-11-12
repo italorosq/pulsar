@@ -11,7 +11,7 @@
   "probe": {
     "invertPin": true,
     "safeHeight": 5.0,
-    "maxDepth": 2.0,
+    "maxDepth": 10.0,
     "feed": 20.0
   },
   "spindle": { "type": "brushed-775-pwm", "maxS": 10000, "laserMode": false },

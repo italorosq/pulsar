@@ -49,7 +49,10 @@
                             <Button Grid.Row="0" Grid.Column="0" Content="Y+" Command="{Binding JogYCommand}" CommandParameter="+" />
                             <Button Grid.Row="0" Grid.Column="2" Content="Z+" Command="{Binding JogZCommand}" CommandParameter="+" />
                             <Button Grid.Row="1" Grid.Column="0" Content="X−" Command="{Binding JogXCommand}" CommandParameter="-" />
-                            <Button Grid.Row="1" Grid.Column="1" Content="⦿" Command="{Binding ZeroXYCommand}" />
+                            <Button Grid.Row="1" Grid.Column="1" Content="PARAR"
+                                    Style="{StaticResource BtnEmergency}"
+                                    Command="{Binding StopCommand}"
+                                    ToolTip="Parar imediatamente as ações da máquina" />
                             <Button Grid.Row="1" Grid.Column="2" Content="X+" Command="{Binding JogXCommand}" CommandParameter="+" />
                             <Button Grid.Row="2" Grid.Column="0" Content="Y−" Command="{Binding JogYCommand}" CommandParameter="-" />
                             <Button Grid.Row="2" Grid.Column="2" Content="Z−" Command="{Binding JogZCommand}" CommandParameter="-" />

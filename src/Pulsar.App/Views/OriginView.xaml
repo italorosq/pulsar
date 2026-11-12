@@ -156,6 +156,74 @@
                     ToolTip="Zerar X, Y e Z nesta posição" />
         </Grid>
 
+        <!-- ============================ Zero salvo ============================ -->
+        <TextBlock Text="ZERO SALVO (MPos)" Style="{StaticResource Micro}" Margin="0,16,0,8" />
+
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="18" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="X" Style="{StaticResource Label}"
+                               Margin="0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding SavedZeroX}"
+                               Style="{StaticResource Value}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource Unit}" />
+                </Grid>
+
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="18" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Y" Style="{StaticResource Label}"
+                               Margin="0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding SavedZeroY}"
+                               Style="{StaticResource Value}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource Unit}" />
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="18" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Z" Style="{StaticResource Label}"
+                               Margin="0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding SavedZeroZ}"
+                               Style="{StaticResource Value}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource Unit}" />
+                </Grid>
+
+                <TextBlock Text="{Binding SavedZeroStatus}" Style="{StaticResource Label}"
+                           TextWrapping="Wrap" Margin="0,6,0,0" />
+
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Content="Restaurar zero" Height="32" Margin="0,0,4,0"
+                            Style="{StaticResource BtnSecondary}"
+                            Command="{Binding RestoreSavedZeroCommand}"
+                            IsEnabled="{Binding HasSavedZero}"
+                            AutomationProperties.Name="Restaurar zero salvo"
+                            ToolTip="Grava o zero salvo na GRBL e relê o $#" />
+                    <Button Grid.Column="1" Content="Esquecer" Height="32" Margin="4,0,0,0"
+                            Style="{StaticResource BtnSecondary}"
+                            Command="{Binding ForgetSavedZeroCommand}"
+                            IsEnabled="{Binding HasSavedZero}"
+                            AutomationProperties.Name="Esquecer zero salvo"
+                            ToolTip="Apaga o zero salvo deste computador" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
         <!-- ============================ Maquina ============================ -->
         <TextBlock Text="MÁQUINA" Style="{StaticResource Micro}" Margin="0,16,0,8" />
 
@@ -181,7 +249,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                <TextBlock Text="Profundidade (mm)" Style="{StaticResource Label}" />
+                <TextBlock Text="Busca do probe (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding ProbeDepth, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="4,0,0,0">

@@ -35,7 +35,7 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private string position = "X 0.000   Y 0.000   Z 0.000";
     [ObservableProperty] private double jogStep = 1;
     [ObservableProperty] private double jogFeed = 1000;
-    [ObservableProperty] private double probeDepth = 3;
+    [ObservableProperty] private double probeDepth = SettingsViewModel.LoadOrDefault().ProbeMaxDepthMm;
     [ObservableProperty] private double probeFeed = 50;
 
     /// <summary>Espessura da placa de toque: o contato é na face de cima dela.</summary>
@@ -85,6 +85,14 @@ public partial class MachineViewModel : ObservableObject
     public double DroY => UseMachineCoordinates ? MachinePosY : PosY;
     public double DroZ => UseMachineCoordinates ? MachinePosZ : PosZ;
     public bool PreflightBlocked => !string.IsNullOrEmpty(PreflightMessage);
+
+    public bool HasSavedZero => _service.HasSavedZero;
+    public string SavedZeroX => _service.SavedZero is { XSet: true } zx ? zx.X.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "—";
+    public string SavedZeroY => _service.SavedZero is { YSet: true } zy ? zy.Y.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "—";
+    public string SavedZeroZ => _service.SavedZero is { ZSet: true } zz ? zz.Z.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "—";
+    public string SavedZeroStatus => HasSavedZero
+        ? "Gravado em relação ao zero de máquina (homing)."
+        : "Nenhum zero salvo ainda.";
 
     public bool IsZeroAll => IsZeroX && IsZeroY && IsZeroZ;
 
@@ -162,7 +170,7 @@ public partial class MachineViewModel : ObservableObject
     private void OnChanged()
     {
         var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null) return;
+        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
 
         dispatcher.BeginInvoke(() =>
         {
@@ -172,6 +180,11 @@ public partial class MachineViewModel : ObservableObject
             IsZeroX = _service.ZeroXSet;
             IsZeroY = _service.ZeroYSet;
             IsZeroZ = _service.ZeroZSet;
+            OnPropertyChanged(nameof(HasSavedZero));
+            OnPropertyChanged(nameof(SavedZeroX));
+            OnPropertyChanged(nameof(SavedZeroY));
+            OnPropertyChanged(nameof(SavedZeroZ));
+            OnPropertyChanged(nameof(SavedZeroStatus));
             FeedOverride = _service.FeedOverride;
             RapidOverride = _service.RapidOverride;
             SpindleOverride = _service.SpindleOverride;
@@ -266,7 +279,7 @@ public partial class MachineViewModel : ObservableObject
     private void AppendLog(string message)
     {
         var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null) return;
+        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
 
         dispatcher.BeginInvoke(() =>
         {
@@ -296,7 +309,9 @@ public partial class MachineViewModel : ObservableObject
         {
             if (!_service.Connect(SelectedPort!, Baud))
             {
-                _status($"A porta {SelectedPort} não abriu. Feche outro programa que esteja usando a porta e tente de novo.");
+                _status(SerialPort.GetPortNames().Contains(SelectedPort!)
+                    ? $"A porta {SelectedPort} não abriu. Feche outro programa que esteja usando a porta e tente de novo."
+                    : $"{SelectedPort} não está presente. Conecte o cabo USB e clique em Atualizar portas.");
                 return;
             }
 
@@ -340,15 +355,30 @@ public partial class MachineViewModel : ObservableObject
 
     private async Task ZeroAxes(bool x, bool y, bool z)
     {
-        string? error = await _service.ZeroAsync(x, y, z);
-        _status(error ?? "Zero de trabalho definido.");
+        var outcome = await _service.ZeroAsync(x, y, z);
+        _status(outcome.Error ?? "Zero de trabalho definido.");
 
         // Zeroing moves the origin the map was measured from, so the map no longer applies.
-        if (error is null) InvalidateHeightMap("O zero de trabalho mudou");
+        if (outcome.Attempted) InvalidateHeightMap("O zero de trabalho mudou");
 
         // Zerar Z na própria fresa é o método clássico depois de trocar a ferramenta; sem isto o
         // banner de troca continuaria travado mesmo com o zero feito a mão.
-        if (error is null && z) MarkZeroed();
+        if (outcome.Ok && z) MarkZeroed();
+    }
+
+    [RelayCommand]
+    private async Task RestoreSavedZero()
+    {
+        var outcome = await _service.RestoreSavedZeroAsync();
+        _status(outcome.Error ?? "Zero salvo restaurado.");
+        if (outcome.Attempted) InvalidateHeightMap("O zero de trabalho mudou");
+    }
+
+    [RelayCommand]
+    private void ForgetSavedZero()
+    {
+        _service.ForgetSavedZero();
+        _status("Zero salvo apagado.");
     }
 
     /// <summary>Registra um zero de Z novo e libera o botão de retomada da troca.</summary>
@@ -391,7 +421,12 @@ public partial class MachineViewModel : ObservableObject
         _status("Sondando Z...");
         string? error = await _service.ProbeZAsync(ProbeDepth, ProbeFeed, ProbeThickness);
 
-        if (error is null) MarkZeroed();
+        if (error is null)
+        {
+            MarkZeroed();
+            InvalidateHeightMap("O zero de Z mudou");
+        }
+
         _status(error ?? "Probe tocou a placa; Z zerado no contato.");
     }
 

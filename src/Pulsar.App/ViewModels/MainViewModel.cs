@@ -79,6 +79,13 @@ public partial class MainViewModel : ObservableObject
         Board = new BoardViewModel();
         Settings = new SettingsViewModel();
 
+        Settings.Saved += () =>
+        {
+            double limit = AppServices.Machine.Limits.ProbeMaxDepthMm;
+            if (Machine.ProbeDepth > limit) Machine.ProbeDepth = limit;
+            if (Probe.MaxDepth > limit) Probe.MaxDepth = limit;
+        };
+
         // O re-mill usa o mesmo mapa que nivelou o G-code: cada ponto da área recebe seu delta de Z.
         Machine.SurfaceOffset = (x, y) => Probe.Grid?.InterpolateZ(x, y) ?? 0;
 

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Pulsar.App.Services;
 using Pulsar.Core.GCode;
+using Pulsar.Core.Safety;
 using coppercli.Core.GCode;
 
 namespace Pulsar.App.ViewModels;
@@ -12,7 +13,10 @@ public partial class ProbeViewModel : ObservableObject
 {
     private readonly MachineService _service = AppServices.Machine;
     private GCodeFile? _file;
+    private readonly object _returnGate = new();
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _returnCts;
+    private volatile bool _emergencyStop;
 
     public ProbeGrid? Grid { get; private set; }
 
@@ -23,7 +27,7 @@ public partial class ProbeViewModel : ObservableObject
     [ObservableProperty] private int rows = 5;
     [ObservableProperty] private double margin = 2;
     [ObservableProperty] private double safeZ = 5;
-    [ObservableProperty] private double maxDepth = 3;
+    [ObservableProperty] private double maxDepth = SettingsViewModel.LoadOrDefault().ProbeMaxDepthMm;
     [ObservableProperty] private double feed = 50;
     [ObservableProperty] private string status = "Abra um G-code e conecte a máquina.";
     [ObservableProperty] private double progress;
@@ -173,7 +177,13 @@ public partial class ProbeViewModel : ObservableObject
 
     private void OnStopRequested()
     {
+        _emergencyStop = true;
         _cts?.Cancel();
+        lock (_returnGate)
+        {
+            _returnCts?.Cancel();
+        }
+
         Running = false;
         Status = "Probe interrompido pela parada de emergência.";
     }
@@ -209,6 +219,8 @@ public partial class ProbeViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanProbe))]
     private async Task Probe()
     {
+        _emergencyStop = false;
+
         if (_file is null)
         {
             Status = "Abra um G-code primeiro.";
@@ -255,6 +267,13 @@ public partial class ProbeViewModel : ObservableObject
             grid.RequeueUnmeasuredPoints();
         }
 
+        string? coordinateError = await _service.SelectWorkCoordinatesAsync();
+        if (coordinateError is not null)
+        {
+            Status = coordinateError;
+            return;
+        }
+
         // O mapa pertence a este arquivo e a este zero de trabalho; sem isso, aplicar mais tarde
         // contra outro zero desloca todos os Z.
         var machinePosition = _service.WorkPosition;
@@ -266,6 +285,12 @@ public partial class ProbeViewModel : ObservableObject
             Status = reason;
             return;
         }
+
+        var start = _service.WorkPosition;
+        double returnSafeZ = SafeZ;
+        bool hasReturnPoint = double.IsFinite(start.X) && double.IsFinite(start.Y)
+            && _service.Limits.ContainsXY(start.X, start.Y);
+        bool returnToStart = false;
 
         Grid = grid;
         Columns = grid.SizeX;
@@ -297,6 +322,9 @@ public partial class ProbeViewModel : ObservableObject
                 {
                     grid.SkipPoint(point.X, point.Y);
                     failed++;
+                    returnToStart = true;
+
+                    if (!_service.IsConnected || !_service.IsHomed) break;
                 }
 
                 done++;
@@ -318,10 +346,12 @@ public partial class ProbeViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             Status = "Probe interrompido.";
+            returnToStart = true;
         }
         catch (Exception ex)
         {
             Status = "Falha durante o probe: " + ex.Message;
+            returnToStart = true;
             MessageBox.Show(
                 "A sondagem foi interrompida.\n\n" + ex.Message,
                 "Falha no probe",
@@ -330,10 +360,55 @@ public partial class ProbeViewModel : ObservableObject
         }
         finally
         {
-            Running = false;
             _cts?.Dispose();
             _cts = null;
-            MapUpdated?.Invoke();
+
+            try
+            {
+                if (returnToStart && hasReturnPoint && !_emergencyStop)
+                {
+                    var returnCts = new CancellationTokenSource();
+
+                    lock (_returnGate)
+                    {
+                        _returnCts = returnCts;
+                        if (_emergencyStop) returnCts.Cancel();
+                    }
+
+                    try
+                    {
+                        string? returnError = await _service.ReturnToWorkXYAsync(
+                            start.X, start.Y, returnSafeZ, returnCts.Token);
+
+                        if (returnError is not null)
+                        {
+                            Status = returnError;
+                        }
+                        else if (!string.IsNullOrEmpty(Status))
+                        {
+                            Status += " A máquina voltou ao XY de início.";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Status = "Falha ao voltar ao XY: " + ex.Message;
+                    }
+                    finally
+                    {
+                        lock (_returnGate)
+                        {
+                            if (ReferenceEquals(_returnCts, returnCts)) _returnCts = null;
+                        }
+
+                        returnCts.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                Running = false;
+                MapUpdated?.Invoke();
+            }
         }
     }
 
@@ -354,15 +429,21 @@ public partial class ProbeViewModel : ObservableObject
             return false;
         }
 
-        if (SafeZ <= 0 || SafeZ > limits.ZMm)
+        if (!double.IsFinite(SafeZ) || SafeZ <= 0 || SafeZ > limits.ZMm)
         {
             reason = $"Altura segura fora do curso Z (0 a {limits.ZMm:0.###} mm).";
             return false;
         }
 
-        if (MaxDepth <= 0 || MaxDepth > limits.MaxDepthMm)
+        if (!double.IsFinite(Feed) || Feed <= 0)
         {
-            reason = $"Profundidade do probe acima do limite de {limits.MaxDepthMm:0.###} mm.";
+            reason = "Avanço do probe inválido.";
+            return false;
+        }
+
+        if (!limits.AcceptsProbeDepth(MaxDepth))
+        {
+            reason = $"A busca do probe deve ser maior que {MachineLimits.MinimumProbeDepthMm:0.###} mm e no máximo {limits.ProbeMaxDepthMm:0.###} mm.";
             return false;
         }
 
@@ -393,7 +474,7 @@ public partial class ProbeViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyMap))]
-    private void ApplyMap()
+    private async Task ApplyMap()
     {
         if (_file is null || Grid is null) return;
 
@@ -406,6 +487,13 @@ public partial class ProbeViewModel : ObservableObject
         // Um mapa medido noutro zero (ou noutro arquivo) desloca todos os Z do job.
         if (_service.Machine is { Connected: true } machine)
         {
+            string? coordinateError = await _service.SelectWorkCoordinatesAsync();
+            if (coordinateError is not null)
+            {
+                Status = coordinateError;
+                return;
+            }
+
             var applicability = Grid.GetApplicability(_file.FilePath, machine.WorkPosition);
 
             if (applicability is ProbeApplicability.OriginMoved or ProbeApplicability.DifferentFile)

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using coppercli.Core.Communication;
 using coppercli.Core.Controllers;
 using coppercli.Core.GCode;
@@ -16,6 +17,11 @@ namespace Pulsar.App.Services;
 /// streaming. The UI never sends an unchecked motion. Every motion that starts here is checked
 /// against <see cref="Limits"/> first.
 /// </summary>
+public readonly record struct ZeroOutcome(bool Attempted, string? Error)
+{
+    public bool Ok => Attempted && Error is null;
+}
+
 public sealed class MachineService : IDisposable
 {
     private Machine? _machine;
@@ -25,6 +31,16 @@ public sealed class MachineService : IDisposable
     private int _simFilePosition, _simFileCount;
     private CancellationTokenSource? _simRun;
     private bool _zeroX, _zeroY, _zeroZ;
+
+    private static readonly string WorkZeroPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pulsar", "work-zero.json");
+
+    private WorkZero? _savedZero;
+
+    public MachineService()
+    {
+        _savedZero = WorkZero.Load(WorkZeroPath);
+    }
 
     public Machine? Machine => _machine;
     public bool IsConnected => _simulation || _machine?.Connected == true;
@@ -39,6 +55,9 @@ public sealed class MachineService : IDisposable
     public Vector3 WorkPosition => _simulation
         ? new Vector3(_simX, _simY, _simZ)
         : _machine?.WorkPosition ?? new Vector3(double.NaN, double.NaN, double.NaN);
+
+    public WorkZero? SavedZero => _savedZero;
+    public bool HasSavedZero => _savedZero?.HasAnyAxis == true;
 
     /// <summary>The work area from the machine profile; refreshed when the settings are saved.</summary>
     public MachineLimits Limits { get; set; } = SettingsViewModel.LoadOrDefault().ToLimits();
@@ -64,8 +83,13 @@ public sealed class MachineService : IDisposable
     private string? _pendingProgramReason;
     private int _pendingLine;
     private bool _pendingAutoResume;
-    private bool _userDisconnect;
-    private int _reconnectAttempt;
+    private readonly object _linkGate = new();
+    private object? _reconnectOwner;
+    private volatile bool _userDisconnect;
+
+    private const int ReconnectAttempts = 5;
+    private static readonly TimeSpan ReconnectFirstDelay = TimeSpan.FromMilliseconds(1200);
+    private static readonly TimeSpan ReconnectRetryDelay = TimeSpan.FromSeconds(3);
 
     public bool SpindleIsOn { get; private set; }
 
@@ -241,60 +265,78 @@ public sealed class MachineService : IDisposable
 
     public bool Connect(string port, int baud)
     {
-        _userDisconnect = false;
-        _reconnectAttempt = 0;
-
-        // A second Connect would abandon the live instance and keep the port locked.
-        if (_machine is not null)
+        lock (_linkGate)
         {
-            Disconnect();
+            // Keep teardown of a previous connection from being interpreted as a USB drop.
+            _userDisconnect = true;
+
+            // A second Connect would abandon the live instance and keep the port locked.
+            if (_machine is not null)
+            {
+                Disconnect();
+            }
+
+            _userDisconnect = false;
+
+            var settings = new MachineSettings
+            {
+                ConnectionType = ConnectionType.Serial,
+                SerialPortName = port,
+                SerialPortBaud = baud,
+                SerialPortDTR = false,
+            };
+
+            var machine = new Machine(settings);
+            machine.StatusChanged += OnStatusChanged;
+            machine.PositionUpdateReceived += () => Changed?.Invoke();
+            machine.ConnectionStateChanged += OnLinkChanged;
+            machine.NonFatalException += m => Message?.Invoke("Grbl: " + m);
+            machine.Info += m => Message?.Invoke(m);
+            machine.OverrideChanged += () => Changed?.Invoke();
+            machine.FilePositionChanged += OnFilePositionChanged;
+            machine.PinStateChanged += () => Changed?.Invoke();
+
+            // Published before the open: a link that drops immediately after opening still
+            // has an owner to reconnect. A failed open takes it back below.
+            _machine = machine;
+            machine.Connect();
+
+            if (!machine.Connected)
+            {
+                if (ReferenceEquals(_machine, machine)) _machine = null;
+                Message?.Invoke($"A porta {port} não abriu. Verifique o cabo e se outro programa a está usando.");
+                return false;
+            }
+
+            _savedZero = WorkZero.Load(WorkZeroPath);
+            ClearZero();
+            Changed?.Invoke();
+            return true;
         }
-
-        var settings = new MachineSettings
-        {
-            ConnectionType = ConnectionType.Serial,
-            SerialPortName = port,
-            SerialPortBaud = baud,
-            SerialPortDTR = false,
-        };
-
-        var machine = new Machine(settings);
-        machine.StatusChanged += OnStatusChanged;
-        machine.PositionUpdateReceived += () => Changed?.Invoke();
-        machine.ConnectionStateChanged += OnLinkChanged;
-        machine.NonFatalException += m => Message?.Invoke("Grbl: " + m);
-        machine.Info += m => Message?.Invoke(m);
-        machine.OverrideChanged += () => Changed?.Invoke();
-        machine.FilePositionChanged += OnFilePositionChanged;
-        machine.PinStateChanged += () => Changed?.Invoke();
-
-        machine.Connect();
-
-        if (!machine.Connected)
-        {
-            Message?.Invoke($"A porta {port} não abriu. Verifique o cabo e se outro programa a está usando.");
-            return false;
-        }
-
-        _machine = machine;
-        ClearZero();
-        Changed?.Invoke();
-        return true;
     }
 
     public void Disconnect()
     {
-        _userDisconnect = true;
+        lock (_linkGate)
+        {
+            _userDisconnect = true;
 
-        _simRun?.Cancel();
-        _simRun = null;
-        _simulation = false;
-        try { _machine?.Disconnect(); } catch (Exception) { /* closing */ }
-        _machine = null;
-        SpindleIsOn = false;
-        ResetToolPause();
-        ClearZero();
-        Changed?.Invoke();
+            _simRun?.Cancel();
+            _simRun = null;
+            _simulation = false;
+
+            // Cleared before Machine.Disconnect so its ConnectionStateChanged handler does
+            // not schedule a reconnect for a link the operator is closing.
+            var machine = _machine;
+            _machine = null;
+
+            try { machine?.Disconnect(); } catch (Exception) { /* closing */ }
+
+            SpindleIsOn = false;
+            ResetToolPause();
+            ClearZero();
+            Changed?.Invoke();
+        }
     }
 
     private void OnStatusChanged()
@@ -307,53 +349,113 @@ public sealed class MachineService : IDisposable
     {
         Changed?.Invoke();
 
-        var machine = _machine;
+        var machine = Volatile.Read(ref _machine);
         if (machine is null || machine.Connected || _userDisconnect) return;
 
-        _ = Task.Run(() => TryReconnectAsync(machine));
+        ScheduleReconnect(machine);
+    }
+
+    /// <summary>
+    /// One reconnect task at a time. The owner token is cleared by the task itself, and it
+    /// re-arms when the link dropped again while the task was finishing, so a drop right
+    /// after a successful reopen is not lost.
+    /// </summary>
+    private void ScheduleReconnect(Machine machine)
+    {
+        object owner = new();
+        if (Interlocked.CompareExchange(ref _reconnectOwner, owner, null) is not null) return;
+
+        _ = Task.Run(async () =>
+        {
+            bool exhausted = false;
+
+            try
+            {
+                exhausted = await TryReconnectAsync(machine).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Message?.Invoke("Reconexão falhou: " + ex.Message);
+                exhausted = true;
+            }
+            finally
+            {
+                if (Interlocked.CompareExchange(ref _reconnectOwner, null, owner) == owner && !exhausted)
+                {
+                    var current = Volatile.Read(ref _machine);
+                    if (current is not null && !current.Connected && !_userDisconnect)
+                    {
+                        ScheduleReconnect(current);
+                    }
+                }
+            }
+        });
     }
 
     /// <summary>
     /// Queda de USB: reabre a porta algumas vezes. Não retoma o job — no CH340 a abertura do port
     /// reinicia a placa, então posição, zero e mapa deixam de valer e o operador precisa homing.
     /// </summary>
-    private async Task TryReconnectAsync(Machine machine)
+    /// <returns>True when every attempt failed and the reconnect gave up.</returns>
+    private async Task<bool> TryReconnectAsync(Machine machine)
     {
-        for (int attempt = 1; attempt <= 5 && !_userDisconnect; attempt++)
+        for (int attempt = 1; attempt <= ReconnectAttempts; attempt++)
         {
-            _reconnectAttempt = attempt;
+            // The drop's Machine.Disconnect runs on the serial worker and only closes the
+            // port after its stop sequence (CommandDelayMs + ResetWaitMs). Opening before
+            // that is what made Windows report the port as busy. A fixed wait is safer than
+            // watching Status: just after a reopen Status is still "Disconnected" until the
+            // first status report arrives, so it cannot prove the teardown finished.
+            await Task.Delay(attempt == 1 ? ReconnectFirstDelay : ReconnectRetryDelay)
+                .ConfigureAwait(false);
 
-            if (!ReferenceEquals(machine, _machine)) return;
-            if (machine.Connected) break;
+            if (IsReconnectStale(machine)) return false;
 
-            try
+            lock (_linkGate)
             {
-                machine.Connect();
-            }
-            catch (Exception ex)
-            {
-                Message?.Invoke($"Reconexão {attempt}/5 falhou: {ex.Message}");
-            }
+                // The operator may have connected or disconnected while the delay ran; the
+                // machine this task was created for is no longer ours in that case.
+                if (IsReconnectStale(machine)) return false;
 
-            if (machine.Connected)
-            {
+                if (machine.Connected) return false;
+
+                try
+                {
+                    machine.Connect();
+                }
+                catch (Exception ex)
+                {
+                    Message?.Invoke($"Reconexão {attempt}/{ReconnectAttempts} falhou: {ex.Message}");
+                }
+
+                if (!machine.Connected) continue;
+
+                // A connection opened after the operator gave up on it would hold the port
+                // with no owner and no UI able to close it.
+                if (IsReconnectStale(machine))
+                {
+                    try { machine.Disconnect(); } catch (Exception) { /* closing */ }
+                    return false;
+                }
+
                 SpindleIsOn = false;
                 ResetToolPause();
                 ClearZero();
                 Changed?.Invoke();
                 Message?.Invoke("Porta reaberta. A GRBL reiniciou: faça homing e zere antes de executar.");
                 LinkRecovered?.Invoke();
-                return;
+                return false;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
         }
 
-        if (!_userDisconnect)
-        {
-            Message?.Invoke("A porta não voltou. Reinste o cabo e clique em Conectar.");
-        }
+        if (IsReconnectStale(machine)) return false;
+
+        Message?.Invoke("A porta não voltou. Reconecte o cabo e clique em Conectar.");
+        return true;
     }
+
+    private bool IsReconnectStale(Machine machine) =>
+        _userDisconnect || !ReferenceEquals(machine, Volatile.Read(ref _machine));
 
     /// <summary>What the preflight needs to know about the machine right now.</summary>
     public MachineFacts Facts(bool heightMapApplied, bool heightMapComplete)
@@ -418,40 +520,139 @@ public sealed class MachineService : IDisposable
             return HomingOutcome.Interrupted("Máquina desconectada.");
         }
 
-        return await MachineWait.HomeAsync(_machine, Constants.HomingTimeoutMs, ct);
+        var outcome = await MachineWait.HomeAsync(_machine, Constants.HomingTimeoutMs, ct);
+        if (outcome.Success) await ReconcileSavedZeroAsync(ct).ConfigureAwait(false);
+        return outcome;
     }
 
     /// <summary>
     /// Writes the work offset for the chosen axes at the current position (G10 L20) and waits for
     /// GRBL's answer. Returns null when it was written, otherwise the reason.
     /// </summary>
-    public async Task<string?> ZeroAsync(bool x, bool y, bool z)
+    public async Task<ZeroOutcome> ZeroAsync(bool x, bool y, bool z)
     {
         if (_simulation)
         {
-            if (!_simHomed) return "Faça homing antes de zerar.";
+            if (!_simHomed) return new(false, "Faça homing antes de zerar.");
             _zeroX |= x; _zeroY |= y; _zeroZ |= z;
             Changed?.Invoke();
-            return null;
+            return new(true, null);
         }
 
-        if (_machine is null || !_machine.Connected) return "Máquina desconectada.";
-        if (!MachineWait.IsIdle(_machine)) return "A máquina precisa estar parada para zerar.";
+        if (_machine is null || !_machine.Connected) return new(false, "Máquina desconectada.");
+        if (!_machine.IsHomed)
+        {
+            return new(false, "Faça homing antes de zerar: o zero de trabalho é gravado em relação ao zero de máquina.");
+        }
+
+        if (!MachineWait.IsIdle(_machine)) return new(false, "A máquina precisa estar parada para zerar.");
+
+        var select = await _machine.SendAsync("G54", Constants.CommandAnswerTimeoutMs).ConfigureAwait(false);
+        if (!select.Ran) return new(false, "A GRBL recusou selecionar G54.");
 
         var axes = new List<string>();
         if (x) axes.Add("X0");
         if (y) axes.Add("Y0");
         if (z) axes.Add("Z0");
-        if (axes.Count == 0) return null;
+        if (axes.Count == 0) return new(false, null);
 
         string? error = await MachineWait.ZeroWorkOffsetAsync(_machine, string.Join(" ", axes));
-        if (error is not null) return error;
+        if (error is not null) return new(true, error);
+
+        SaveZeroFromMachine(x, y, z);
 
         _zeroX |= x;
         _zeroY |= y;
         _zeroZ |= z;
         Changed?.Invoke();
-        return null;
+        return new(true, null);
+    }
+
+    public async Task<ZeroOutcome> RestoreSavedZeroAsync(CancellationToken ct = default)
+    {
+        var zero = _savedZero;
+        if (zero is null || !zero.HasAnyAxis) return new(false, "Nenhum zero salvo para restaurar.");
+
+        if (_simulation)
+        {
+            if (!_simHomed) return new(false, "Faça homing antes de restaurar o zero.");
+            _zeroX |= zero.XSet;
+            _zeroY |= zero.YSet;
+            _zeroZ |= zero.ZSet;
+            Changed?.Invoke();
+            return new(true, null);
+        }
+
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return new(false, "Máquina desconectada.");
+        if (!machine.IsHomed) return new(false, "Faça homing antes de restaurar o zero.");
+        if (!MachineWait.IsIdle(machine)) return new(false, "A máquina precisa estar parada para restaurar o zero.");
+
+        var limits = Limits;
+        if (!zero.IsSane(limits.WidthMm, limits.HeightMm, limits.ZMm))
+        {
+            return new(false, "O zero salvo está fora do curso da máquina.");
+        }
+
+        var select = await machine.SendAsync("G54", Constants.CommandAnswerTimeoutMs, ct).ConfigureAwait(false);
+        if (!select.Ran) return new(false, "A GRBL recusou selecionar G54.");
+
+        var axes = new List<string>();
+        if (zero.XSet) axes.Add("X" + F(zero.X));
+        if (zero.YSet) axes.Add("Y" + F(zero.Y));
+        if (zero.ZSet) axes.Add("Z" + F(zero.Z));
+        if (axes.Count == 0) return new(false, "Nenhum eixo no zero salvo.");
+
+        var reply = await machine.SendAsync(
+            GrblProtocol.CmdSetWorkOffset + " " + string.Join(" ", axes),
+            Constants.CommandAnswerTimeoutMs, ct).ConfigureAwait(false);
+
+        if (!reply.Ran) return new(true, "A GRBL recusou o zero salvo.");
+
+        if (!await machine.RefreshWorkOffsetsAsync(Constants.WorkOffsetQueryTimeoutMs, ct).ConfigureAwait(false))
+        {
+            return new(true, "A GRBL não confirmou o zero restaurado.");
+        }
+
+        if (!zero.Matches(machine.G54Offset)) return new(true, "A GRBL não assumiu o zero salvo.");
+
+        _zeroX |= zero.XSet;
+        _zeroY |= zero.YSet;
+        _zeroZ |= zero.ZSet;
+        Changed?.Invoke();
+        return new(true, null);
+    }
+
+    public void ForgetSavedZero()
+    {
+        _savedZero = null;
+        WorkZero.Delete(WorkZeroPath);
+        Changed?.Invoke();
+    }
+
+    public async Task<string?> SelectWorkCoordinatesAsync(CancellationToken ct = default)
+    {
+        if (_simulation) return null;
+
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+
+        long before = machine.StatusReportCount;
+
+        var reply = await machine.SendAsync("G54", Constants.CommandAnswerTimeoutMs, ct).ConfigureAwait(false);
+        if (!reply.Ran) return "A GRBL recusou selecionar G54.";
+
+        var elapsed = Stopwatch.StartNew();
+
+        while (machine.Connected && machine.StatusReportCount <= before && elapsed.ElapsedMilliseconds < 2000)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Delay(20, ct).ConfigureAwait(false);
+        }
+
+        return machine.StatusReportCount > before
+            ? null
+            : "A GRBL não confirmou a seleção de G54.";
     }
 
     /// <summary>Moves to X/Y at the safe height, probes down and returns the work Z at contact.</summary>
@@ -469,37 +670,47 @@ public sealed class MachineService : IDisposable
             return (true, z);
         }
 
-        if (_machine is null || !_machine.Connected) return (false, 0);
-        if (!ProbeWithinLimits(x, y, safeZ, maxDepth)) return (false, 0);
-        if (MachineWait.GetActivity(_machine) == MachineActivity.Alarm) return (false, 0);
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return (false, 0);
+        if (!machine.IsHomed) return (false, 0);
+        if (!ProbeWithinLimits(x, y, safeZ, maxDepth, feed)) return (false, 0);
+        if (MachineWait.GetActivity(machine) == MachineActivity.Alarm) return (false, 0);
 
-        // The cycle has to open before any motion: opening it after the G0 would leave the first
-        // move unprotected, and a double click could move the machine while another probe runs.
-        if (!_machine.ProbeStart()) return (false, 0);
+        if (!machine.ProbeStart()) return (false, 0);
 
         var completion = new TaskCompletionSource<(bool Touched, double Z)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // The event carries the contact position; reading the polled WorkPosition drifts by the
-        // feed times the 100 ms status interval, which is a quarter of a 0.1 mm isolation cut.
         void OnProbe(Vector3 position, bool success) => completion.TrySetResult((success, position.Z));
 
-        _machine.ProbeFinished += OnProbe;
+        machine.ProbeFinished += OnProbe;
 
         try
         {
-            _machine.SendLine($"G0 Z{F(safeZ)}");
-            if (!await WaitIdleAsync(ct).ConfigureAwait(false)) return (false, 0);
+            machine.SendLine("G54");
+            machine.SendLine($"G0 Z{F(safeZ)}");
+            if (!await MachineWait.WaitForArrivalAsync(
+                    machine, new MoveTarget(Z: safeZ), 30000, ct).ConfigureAwait(false))
+            {
+                return (false, 0);
+            }
 
-            _machine.SendLine($"G0 X{F(x)} Y{F(y)}");
-            if (!await WaitIdleAsync(ct).ConfigureAwait(false)) return (false, 0);
+            machine.SendLine($"G0 X{F(x)} Y{F(y)}");
+            if (!await MachineWait.WaitForArrivalAsync(
+                    machine, new MoveTarget(x, y), 60000, ct).ConfigureAwait(false))
+            {
+                return (false, 0);
+            }
 
-            _machine.SendLine($"G21 G91 G38.2 Z-{F(maxDepth)} F{F(feed)}");
+            machine.SendLine("G21 G91 " + GrblProtocol.CmdProbeToward + $" Z-{F(maxDepth)} F{F(feed)}");
 
-            bool finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(20), ct))
+            bool finished = await Task.WhenAny(completion.Task, Task.Delay(ProbeTimeout(maxDepth, feed), ct))
                 .ConfigureAwait(false) == completion.Task;
 
-            if (!finished) return (false, 0);
+            if (!finished)
+            {
+                throw new TimeoutException("O probe não respondeu a tempo. Verifique a máquina.");
+            }
 
             var (touched, z) = await completion.Task.ConfigureAwait(false);
             return touched ? (true, z) : (false, 0);
@@ -510,17 +721,20 @@ public sealed class MachineService : IDisposable
         }
         finally
         {
-            _machine.ProbeFinished -= OnProbe;
+            machine.ProbeFinished -= OnProbe;
 
-            // One exit for every path: a failed, timed out or cancelled probe used to leave the
-            // tool buried at the maximum depth, with the next point starting inside the board.
-            if (_machine.Connected)
+            double retractZ = Math.Max(safeZ, 1);
+
+            if (machine.Connected)
             {
-                _machine.SendLine("G90");
-                _machine.SendLine($"G0 Z{F(Math.Max(safeZ, 1))}");
+                machine.SendLine("G90");
+                machine.SendLine($"G0 Z{F(retractZ)}");
+                await MachineWait.WaitForArrivalAsync(
+                    machine, new MoveTarget(Z: retractZ), 60000, CancellationToken.None).ConfigureAwait(false);
             }
 
-            _machine.EnsureManualMode();
+            if (machine.Mode == Machine.OperatingMode.Probe) machine.ProbeStop();
+            machine.EnsureManualMode();
         }
     }
 
@@ -545,41 +759,61 @@ public sealed class MachineService : IDisposable
             return null;
         }
 
-        if (_machine is null || !_machine.Connected) return "Máquina desconectada.";
-        if (!MachineWait.IsIdle(_machine)) return "A máquina precisa estar parada para sondar.";
-        if (maxDepth <= 0 || maxDepth > Limits.MaxDepthMm)
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+        if (!Limits.IsUsable) return "Perfil da máquina inválido (aba Configurações).";
+        if (!machine.IsHomed) return "Faça homing antes de sondar e zerar o Z.";
+        if (!MachineWait.IsIdle(machine)) return "A máquina precisa estar parada para sondar.";
+        if (!Limits.AcceptsProbeDepth(maxDepth))
         {
-            return $"Profundidade do probe acima do limite de {Limits.MaxDepthMm:0.###} mm.";
+            return $"A busca do probe deve ser maior que {MachineLimits.MinimumProbeDepthMm:0.###} mm e no máximo {Limits.ProbeMaxDepthMm:0.###} mm.";
         }
+
+        if (!double.IsFinite(feed) || feed <= 0) return "Avanço do probe inválido.";
+        if (!double.IsFinite(probeThickness) || probeThickness < 0) return "Espessura da placa de toque inválida.";
+
+        var stop = new CancellationTokenSource();
+        void OnStop() => stop.Cancel();
+        StopRequested += OnStop;
 
         var completion = new TaskCompletionSource<(bool Touched, double Z)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
         void OnProbe(Vector3 position, bool success) => completion.TrySetResult((success, position.Z));
 
-        _machine.ProbeFinished += OnProbe;
+        machine.ProbeFinished += OnProbe;
         double safeZ = Math.Max(2, probeThickness + 1);
 
         try
         {
-            if (!_machine.ProbeStart()) return "O ciclo de probe não abriu.";
+            if (!machine.ProbeStart()) return "O ciclo de probe não abriu.";
 
-            _machine.SendLine($"G21 G91 G38.2 Z-{F(maxDepth)} F{F(feed)}");
+            machine.SendLine("G54");
+            machine.SendLine("G21 G91 " + GrblProtocol.CmdProbeToward + $" Z-{F(maxDepth)} F{F(feed)}");
 
-            bool finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(25)))
+            bool finished = await Task.WhenAny(completion.Task, Task.Delay(ProbeTimeout(maxDepth, feed), stop.Token))
                 .ConfigureAwait(false) == completion.Task;
 
-            var (touched, _) = finished ? await completion.Task.ConfigureAwait(false) : (false, 0);
+            if (!finished)
+            {
+                return stop.IsCancellationRequested
+                    ? "Probe interrompido."
+                    : "O probe não respondeu a tempo. Verifique a máquina.";
+            }
 
-            _machine.SendLine("G90");
+            var (touched, _) = await completion.Task.ConfigureAwait(false);
 
+            machine.SendLine("G90");
+
+            if (stop.IsCancellationRequested) return "Probe interrompido.";
             if (!touched) return "O probe não tocou a placa.";
 
-            // Zero first, then lift: climbing before writing the offset would put Z0 above the contact.
             string? error = await MachineWait.ZeroWorkOffsetAsync(
-                _machine, "Z" + F(Math.Max(0, probeThickness))).ConfigureAwait(false);
+                machine, "Z" + F(Math.Max(0, probeThickness))).ConfigureAwait(false);
 
             if (error is not null) return error;
+
+            SaveZeroFromMachine(false, false, true);
 
             _zeroZ = true;
             Changed?.Invoke();
@@ -587,15 +821,95 @@ public sealed class MachineService : IDisposable
         }
         finally
         {
-            _machine.ProbeFinished -= OnProbe;
+            StopRequested -= OnStop;
+            stop.Dispose();
+            machine.ProbeFinished -= OnProbe;
 
-            if (_machine.Connected)
+            if (machine.Connected)
             {
-                _machine.SendLine("G90");
-                _machine.SendLine($"G0 Z{F(safeZ)}");
+                machine.SendLine("G90");
+                machine.SendLine($"G0 Z{F(safeZ)}");
+                await MachineWait.WaitForArrivalAsync(
+                    machine, new MoveTarget(Z: safeZ), 60000, CancellationToken.None).ConfigureAwait(false);
             }
 
-            _machine.EnsureManualMode();
+            if (machine.Mode == Machine.OperatingMode.Probe) machine.ProbeStop();
+            machine.EnsureManualMode();
+        }
+    }
+
+    public async Task<string?> ReturnToWorkXYAsync(double x, double y, double safeZ, CancellationToken ct = default)
+    {
+        if (_simulation)
+        {
+            if (!_simHomed) return "Faça homing antes de mover.";
+            _simX = x;
+            _simY = y;
+            _simZ = Math.Max(safeZ, 0);
+            Changed?.Invoke();
+            return null;
+        }
+
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(safeZ))
+        {
+            return "Posição de retorno inválida.";
+        }
+
+        if (!Limits.IsUsable || !Limits.ContainsXY(x, y)) return "O XY de retorno está fora da área da máquina.";
+        if (safeZ <= 0 || safeZ > Limits.ZMm) return "Altura segura fora do curso Z.";
+        if (MachineWait.IsDoor(machine)) return "Feche a porta antes de mover.";
+        if (MachineWait.IsAlarm(machine)) return "A máquina está em alarme; destrave antes de mover.";
+        if (!machine.IsHomed) return "A máquina não está referenciada; faça homing antes de mover.";
+
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (!MachineWait.IsIdle(machine) && !await WaitIdleAsync(ct, 15000, machine).ConfigureAwait(false))
+            {
+                return "A máquina precisa estar parada para voltar ao início.";
+            }
+
+            machine.EnsureManualMode();
+
+            var plan = ProbeRecovery.ReturnPlan(x, y, safeZ);
+
+            var select = await machine.SendAsync(
+                plan[0], Constants.CommandAnswerTimeoutMs, ct).ConfigureAwait(false);
+
+            if (!select.Ran) return "A GRBL recusou o retorno ao XY de início.";
+
+            machine.SendLine(plan[1]);
+
+            if (!await MachineWait.WaitForArrivalAsync(
+                    machine, new MoveTarget(Z: safeZ), 60000, ct).ConfigureAwait(false))
+            {
+                return "Não foi possível confirmar a retração em Z.";
+            }
+
+            machine.SendLine(plan[2]);
+
+            if (!await MachineWait.WaitForArrivalAsync(
+                    machine, new MoveTarget(x, y), 60000, ct).ConfigureAwait(false))
+            {
+                return "Não foi possível confirmar o retorno ao XY de início.";
+            }
+
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            return "Retorno ao XY cancelado.";
+        }
+        catch (Exception ex)
+        {
+            return "Falha ao voltar ao XY: " + ex.Message;
+        }
+        finally
+        {
+            machine.EnsureManualMode();
         }
     }
 
@@ -735,7 +1049,7 @@ public sealed class MachineService : IDisposable
     /// <summary>
     /// Soft reset. The work zero is no longer trusted after it, so every axis must be zeroed again.
     /// The probe loop listens to <see cref="StopRequested"/> and ends its own work: a token alone
-    /// could not stop the G38.2 already in flight.
+    /// could not stop the G38.x already in flight.
     /// </summary>
     public void Stop()
     {
@@ -768,26 +1082,81 @@ public sealed class MachineService : IDisposable
         _zeroZ = false;
     }
 
-    private bool ProbeWithinLimits(double x, double y, double safeZ, double maxDepth)
+    private void SaveZeroFromMachine(bool x, bool y, bool z)
+    {
+        if (_machine is null) return;
+
+        var g54 = _machine.G54Offset;
+        _savedZero = new WorkZero(
+            g54.X,
+            g54.Y,
+            g54.Z,
+            x || _savedZero?.XSet == true,
+            y || _savedZero?.YSet == true,
+            z || _savedZero?.ZSet == true,
+            DateTimeOffset.Now.ToString("O"));
+
+        try
+        {
+            _savedZero.Save(WorkZeroPath);
+        }
+        catch (Exception ex)
+        {
+            Message?.Invoke("Não foi possível salvar o zero: " + ex.Message);
+        }
+    }
+
+    private async Task ReconcileSavedZeroAsync(CancellationToken ct)
+    {
+        var zero = _savedZero;
+        var machine = _machine;
+
+        if (zero is null || !zero.HasAnyAxis) return;
+        if (machine is null || !machine.IsHomed || !machine.Connected) return;
+
+        var select = await machine.SendAsync("G54", Constants.CommandAnswerTimeoutMs, ct).ConfigureAwait(false);
+        if (!select.Ran) return;
+
+        if (!await machine.RefreshWorkOffsetsAsync(Constants.WorkOffsetQueryTimeoutMs, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (!zero.Matches(machine.G54Offset)) return;
+
+        _zeroX |= zero.XSet;
+        _zeroY |= zero.YSet;
+        _zeroZ |= zero.ZSet;
+        Changed?.Invoke();
+    }
+
+    private bool ProbeWithinLimits(double x, double y, double safeZ, double maxDepth, double feed)
     {
         var limits = Limits;
         if (!limits.IsUsable) return false;
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(safeZ)) return false;
         if (!limits.ContainsXY(x, y)) return false;
         if (safeZ <= 0 || safeZ > limits.ZMm) return false;
-        if (maxDepth <= 0 || maxDepth > limits.MaxDepthMm) return false;
+        if (!limits.AcceptsProbeDepth(maxDepth)) return false;
+        if (!double.IsFinite(feed) || feed <= 0) return false;
         return true;
     }
 
-    private async Task<bool> WaitIdleAsync(CancellationToken ct)
+    private static TimeSpan ProbeTimeout(double maxDepth, double feed) =>
+        TimeSpan.FromSeconds(Math.Clamp(maxDepth / Math.Max(feed, 1) * 60 * 1.5 + 5, 20, 180));
+
+    private async Task<bool> WaitIdleAsync(CancellationToken ct, int timeoutMs = 10000, IMachine? machine = null)
     {
         var elapsed = Stopwatch.StartNew();
+        var target = machine ?? _machine;
 
-        while (elapsed.ElapsedMilliseconds < 10000)
+        while (elapsed.ElapsedMilliseconds < timeoutMs)
         {
             ct.ThrowIfCancellationRequested();
 
-            if (_machine is null || !_machine.Connected) return false;
-            if (MachineWait.IsIdle(_machine)) return true;
+            if (target is null || !target.Connected) return false;
+            if (machine is not null && !ReferenceEquals(machine, Volatile.Read(ref _machine))) return false;
+            if (MachineWait.IsIdle(target)) return true;
 
             await Task.Delay(40, ct);
         }

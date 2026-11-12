@@ -65,7 +65,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                    <TextBlock Text="Profundidade máx. do probe (mm)" Style="{StaticResource Label}"
+                    <TextBlock Text="Busca (mm)" Style="{StaticResource Label}"
                                ToolTip="Quanto a sonda pode descer procurando contato; não é a profundidade de corte." />
                     <TextBox Text="{Binding MaxDepth, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
@@ -79,7 +79,7 @@
                 </StackPanel>
             </Grid>
 
-            <TextBlock Text="Profundidade máx. do probe = limite de busca até tocar a placa, não a profundidade do corte. Zere o Z em Origem (etapa 3) antes de sondar: o mapa usa esse zero."
+            <TextBlock Text="Busca máx. do probe = limite de descida até tocar a placa, não a profundidade do corte. Zere o Z em Origem (etapa 3) antes de sondar: o mapa usa esse zero. Em falha, a máquina retorna ao XY de início desta sondagem, sem homing."
                        Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
             <Grid Margin="0,10,0,0">

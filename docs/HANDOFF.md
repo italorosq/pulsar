@@ -200,6 +200,27 @@ re-mill, console MDI e spindle.
   sairiam. Queda de USB: 5 tentativas de reconexão a cada 3 s, e a volta **não** retoma o job — no
   CH340 abrir a porta reinicia a placa, então zero/mapa são descartados e a UI pede homing.
   Gancho de captura: `--progpause`; campo "Linha inicial" + "Executar daqui" na aba Fresar.
+- **Porta serial presa / reconexão (correção).** O exe antigo reabria COM7 antes do `Disconnect`
+  anterior fechar (`Connected=false` vem antes de `SendStop`/`Close` em `Machine.Disconnect`), o que
+  gerava `Cannot access COMx - serial port is in use`; pior, uma reconexão que terminava depois de
+  `_machine = null` deixava a conexão órfã segurando a porta. Agora `MachineService` serializa
+  Connect/Disconnect/reconexão num gate, espera 1,2 s o teardown (200 ms + 500 ms) antes da primeira
+  tentativa, e revalida `_machine`/`_userDisconnect` **depois** do open — se o operador desconectou
+  nesse meio-tempo, a conexão recém-aberta é fechada. `App.OnExit` e `MainWindow.OnClosing` chamam
+  `AppServices.Machine.Dispose()`; o worker serial é thread foreground, então antes fechar a janela
+  deixava o processo vivo (sem janela) segurando COM7. Instância única por mutex (exceto
+  `--screenshot`, para a auditoria de layout).
+- **CH340 × `System.IO.Ports` (causa raiz dos `Fatal Error`).** O driver CH340 3.9.2024.9 responde
+  leituras assíncronas pendentes com 0 bytes e o `SerialStream` traduz isso em
+  `IOException: The I/O operation has been aborted...`; a sessão abria e caía logo depois (o
+  loop de reconexão só mascarava o sintoma). O Core vendorizado agora abre a serial com
+  `ReadTimeout` finito (100 ms) e lê por um `LineReader` **síncrono** numa thread própria, que
+  entrega linhas completas ao work loop por `Channel`. Validado na TTC450 real: 114 status reports
+  em 12 s sem queda, `Idle` na UI, sem `Fatal`/`Porta reaberta`; fechar o app com a máquina
+  conectada encerra o processo com código 0 e libera COM7. Referência: dotnet/runtime#113296
+  (driver 3.9.2024.9). **Patch local no Core vendorizado** (`Communication/Machine.cs`);
+  `scripts/sync-upstream.ps1` o sobrescreve — reaplicar até o upstream resolver. Alternativa de
+  bancada: driver CH340 3.7.2022.1.
 - Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
   falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
   aceleração. A superfície do mapa é `EmissiveMaterial` com gradiente vetorial (ciano→violeta→magenta)
@@ -208,10 +229,27 @@ re-mill, console MDI e spindle.
   (gerador em `%TEMP%/gcodeprobe`, formas bandeja/rampa/calota/ruído/fora-de-faixa) e capturas em
   `artifacts/shots/maps/` (3D e 2D). `PULSAR_MAP=1` abre no modo Mapa 2D; `PULSAR_DEBUG_MAP=1|2`
   registra decisões de cena e pinta a malha de vermelho para isolar geometria de paleta.
+- **Zero de trabalho persistido e relativo ao homing.** `ZeroAsync` recusa zerar antes do homing e,
+  depois do `G10 L20`, grava em `%APPDATA%\Pulsar\work-zero.json` o G54 em coordenadas de máquina
+  (`WorkZero` no `Pulsar.Core`). O app relê o `$#` no homing: se o G54 atual casa com o zero salvo,
+  os eixos voltam a contar como zerados; se não casa, não marca. A aba Origem ganhou o cartão
+  **ZERO SALVO (MPos)** com **Restaurar zero** (`G10 L2 P1`) e **Esquecer**. O zero de Z do probe
+  também atualiza o arquivo. `G38.2` virou `G38.3` nos dois caminhos de probe (`ProbeAtAsync` e
+  `ProbeZAsync`): sem contato a GRBL não entra em `ALARM:5`, não derruba `IsHomed` e o app não
+  obriga homing.
+- **Busca do probe separada da profundidade de corte.** `MachineLimits.ProbeMaxDepthMm` (padrão
+  **10 mm**) é editável em Configurações → PROBE e vale para o probe Z e para a grade; a profundidade
+  de corte (`MaxDepthMm`, 3 mm) continua no `JobPreflight`. A regra é `> 3 mm`, até o máximo
+  configurado e até o curso Z. `ProbeDepth` (Origem) e `MaxDepth` (Probe) começam nesse valor.
+  `docs/machine/ttc450-pro.json` foi atualizado para 10 mm.
+- **Falha do mapa volta ao XY do operador.** `ProbeViewModel` captura o XY de trabalho no início da
+  grade; em ponto sem contato, exceção ou cancelamento por erro, `MachineService.ReturnToWorkXYAsync`
+  sobe em Z seguro e volta ao XY capturado (`Pulsar.Core/Jobs/ProbeRecovery`). O plano não contém
+  `$H`, `G28`, `G30` nem `G53`; a parada de emergência continua sem retorno automático.
 
 ## Testes
 
-- `Pulsar.Core.Tests`: 53 verdes. Testes do núcleo de comunicação: 593 verdes.
+- `Pulsar.Core.Tests`: 212 verdes + 1 ignorado. Testes do núcleo de comunicação: 593 verdes.
   `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
 ## Próximos passos
@@ -232,6 +270,15 @@ re-mill, console MDI e spindle.
 ## Pendências e riscos
 
 - Probe e homing ainda não validados na TTC450 real.
+- Liberação de COM7 no fechamento validada com a máquina conectada (processo sai com código 0).
+  Se a leitura serial voltar a abortar, conferir o driver CH340: o app contorna o 3.9.2024.9, e a
+  alternativa conhecida é o 3.7.2022.1.
+- O patch do `LineReader` em `src/coppercli.Core/Communication/Machine.cs` é local e será
+  sobrescrito por `scripts/sync-upstream.ps1`; reaplicar (ReadTimeout finito + leitura síncrona)
+  ou subir a correção para o upstream.
+- Se a leitura serial abortar mesmo sem Candle/segunda instância, investigar o enlace físico
+  (cabo/porta USB, economia de energia do hub) — o CH340 caiu pelo menos uma vez durante o
+  diagnóstico.
 - `ProbeView` desenha o mapa 2D num painel estreito; o mapa 3D no viewport é o destino.
 - Assets de identidade incompletos na origem (`Downloads/visual`): faltam SVGs individuais dos
   ícones, PNGs do ícone 16–512 e as variantes claras do logo. O que existe está embutido.
@@ -250,7 +297,8 @@ src\Pulsar.App\bin\Debug\net10.0-windows\Pulsar.App.exe --screenshot out.png --p
 ## Bloqueios
 
 - Nenhum. GitHub/`gh` não é necessário (trabalho local).
-- A CNC não estava conectada na última verificação; testes de máquina usam `FakeGrbl`.
+- TTC450 conectada em COM7; conexão e ciclo abrir/fechar validados. Testes de máquina sem hardware
+  continuam usando `FakeGrbl`.
 
 ## Origem dos arquivos
 

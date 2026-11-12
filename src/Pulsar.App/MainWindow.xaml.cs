@@ -1,9 +1,11 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using Pulsar.App.Controls;
+using Pulsar.App.Services;
 using Pulsar.App.ViewModels;
 using Pulsar.App.Views;
 
@@ -36,6 +38,13 @@ public partial class MainWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         int enabled = 1;
         DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Fecha a serial antes da janela sumir; o OnExit do App é o segundo cinto de segurança.
+        AppServices.Machine.Disconnect();
+        base.OnClosing(e);
     }
 
     private void ShowPage(string name)

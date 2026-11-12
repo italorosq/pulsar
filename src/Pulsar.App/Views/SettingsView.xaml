@@ -41,10 +41,10 @@
             </StackPanel>
 
             <StackPanel Grid.Row="1" Grid.Column="2">
-                <TextBlock Text="Profundidade máx. (mm)" Style="{StaticResource Label}"
+                <TextBlock Text="Profundidade máx. de corte (mm)" Style="{StaticResource Label}"
                            TextWrapping="Wrap" />
                 <TextBox Text="{Binding MaxDepthMm, UpdateSourceTrigger=PropertyChanged}"
-                         AutomationProperties.Name="Profundidade máxima em milímetros" />
+                         AutomationProperties.Name="Profundidade máxima de corte em milímetros" />
             </StackPanel>
         </Grid>
 
@@ -72,6 +72,15 @@
 
         <TextBlock Text="A origem é a distância entre o zero de trabalho e o canto de referência da máquina."
                    Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,12,0,0" />
+
+        <TextBlock Text="PROBE" Style="{StaticResource Micro}" Margin="0,24,0,8" />
+        <StackPanel>
+            <TextBlock Text="Busca máx. do probe (mm)" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding ProbeMaxDepthMm, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.Name="Busca máxima do probe em milímetros" />
+            <TextBlock Text="Limite de descida do G38.x até tocar a placa. Deve ser maior que 3 mm e não é a profundidade de corte."
+                       Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
 
         <Border Style="{StaticResource Divider}" Margin="0,24,0,0" />
 

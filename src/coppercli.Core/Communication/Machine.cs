@@ -11,8 +11,10 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Ports;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 
 namespace coppercli.Core.Communication
@@ -502,8 +504,11 @@ namespace coppercli.Core.Communication
         {
             try
             {
-                StreamReader reader = new StreamReader(Connection);
-                StreamWriter writer = new StreamWriter(Connection);
+                var reader = new LineReader(
+                    Connection,
+                    _settings.ConnectionType == ConnectionType.Serial,
+                    () => Connected);
+                StreamWriter writer = new StreamWriter(Connection, leaveOpen: true);
 
                 int StatusPollInterval = _settings.StatusPollInterval;
                 int ControllerBufferSize = _settings.ControllerBufferSize;
@@ -786,6 +791,14 @@ namespace coppercli.Core.Communication
                     {
                         SerialPort port = new SerialPort(_settings.SerialPortName, _settings.SerialPortBaud);
                         port.DtrEnable = _settings.SerialPortDTR;
+
+                        // CH340 driver 3.9.2024.9: an async read with the default infinite
+                        // timeout is reported as ERROR_OPERATION_ABORTED when the driver
+                        // returns zero bytes for a read that has no data yet. A finite
+                        // timeout keeps SerialStream out of that path; LineReader below
+                        // reads synchronously on its own thread and retries zero reads.
+                        port.ReadTimeout = Constants.SerialReadTimeoutMs;
+
                         port.Open();
                         Connection = port.BaseStream;
                         Connected = true;
@@ -1787,6 +1800,116 @@ namespace coppercli.Core.Communication
         private void RaiseEvent(Action action)
         {
             action?.Invoke();
+        }
+
+        /// <summary>
+        /// Reads GRBL lines on a dedicated thread with synchronous reads. The Windows
+        /// SerialStream async path on CH340 driver 3.9.2024.9 fails with
+        /// ERROR_OPERATION_ABORTED when the driver answers a pending read with zero bytes;
+        /// synchronous reads work, so the reader thread owns the stream and the work loop
+        /// consumes complete lines from a channel. A partial line is kept across reads.
+        /// </summary>
+        /// <remarks>
+        /// Local Pulsar patch: upstream Machine.Work reads through StreamReader.ReadLineAsync.
+        /// </remarks>
+        private sealed class LineReader
+        {
+            private readonly Stream _stream;
+            private readonly bool _retryZeroReads;
+            private readonly Func<bool> _isConnected;
+            private readonly Channel<string> _lines = Channel.CreateUnbounded<string>(
+                new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+
+            public LineReader(Stream stream, bool retryZeroReads, Func<bool> isConnected)
+            {
+                _stream = stream;
+                _retryZeroReads = retryZeroReads;
+                _isConnected = isConnected;
+
+                var thread = new Thread(ReadLoop)
+                {
+                    IsBackground = true,
+                    Name = "GRBL serial reader",
+                };
+                thread.Start();
+            }
+
+            public async Task<string> ReadLineAsync()
+            {
+                try
+                {
+                    return await _lines.Reader.ReadAsync().ConfigureAwait(false);
+                }
+                catch (ChannelClosedException)
+                {
+                    // The reader thread ended because the port closed or the peer left.
+                    return null;
+                }
+            }
+
+            private void ReadLoop()
+            {
+                var buffer = new byte[1024];
+                var partial = new List<byte>();
+
+                try
+                {
+                    while (_isConnected())
+                    {
+                        int read;
+
+                        try
+                        {
+                            read = _stream.Read(buffer, 0, buffer.Length);
+                        }
+                        catch (TimeoutException)
+                        {
+                            // The finite ReadTimeout is how the thread notices a disconnect.
+                            continue;
+                        }
+
+                        if (read == 0)
+                        {
+                            // A real EOF (a closed network peer) ends the stream. The CH340
+                            // zero-byte read is not EOF and has to be tried again.
+                            if (!_retryZeroReads)
+                            {
+                                break;
+                            }
+
+                            Thread.Sleep(1);
+                            continue;
+                        }
+
+                        for (int i = 0; i < read; i++)
+                        {
+                            byte value = buffer[i];
+
+                            if (value != (byte)'\n')
+                            {
+                                partial.Add(value);
+                                continue;
+                            }
+
+                            if (partial.Count > 0 && partial[partial.Count - 1] == (byte)'\r')
+                            {
+                                partial.RemoveAt(partial.Count - 1);
+                            }
+
+                            _lines.Writer.TryWrite(Encoding.UTF8.GetString(partial.ToArray()));
+                            partial.Clear();
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Port closed or removed; completing the channel ends the pending read.
+                }
+                finally
+                {
+                    _lines.Writer.TryComplete();
+                }
+            }
         }
     }
 }

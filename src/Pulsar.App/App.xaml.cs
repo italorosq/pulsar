@@ -4,15 +4,38 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Pulsar.App.Services;
 using Pulsar.App.ViewModels;
 
 namespace Pulsar.App;
 
 public partial class App : Application
 {
+    private Mutex? _instanceMutex;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Uma segunda instância disputaria COM7 com a primeira. O modo de captura
+        // (--screenshot) é usado em auditorias e pode rodar ao lado de uma sessão normal.
+        if (!e.Args.Contains("--screenshot"))
+        {
+            _instanceMutex = new Mutex(true, @"Local\Pulsar.App.SingleInstance", out bool createdNew);
+
+            if (!createdNew)
+            {
+                _instanceMutex.Dispose();
+                _instanceMutex = null;
+                MessageBox.Show(
+                    "O Pulsar já está aberto. Feche a outra janela antes de abrir de novo.",
+                    "Pulsar",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+        }
 
         // O viewport 3D abre preto em alguns drivers (o caminho por hardware do HelixToolkit falha
         // sem erro). A prévia de uma placa é geometria leve: renderizar por software é mais lento,
@@ -95,6 +118,22 @@ public partial class App : Application
         if (programPause) viewModel.Machine.ShowProgramPauseForCapture(0);
 
         if (screenshot is not null) Capture(window, screenshot, view);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // O worker serial é uma thread foreground: sem soltar a porta aqui, fechar a janela
+        // deixa o processo vivo segurando COM7, e a próxima conexão recebe "porta em uso".
+        AppServices.Machine.Dispose();
+
+        if (_instanceMutex is not null)
+        {
+            try { _instanceMutex.ReleaseMutex(); } catch (ApplicationException) { /* not owner */ }
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+        }
+
+        base.OnExit(e);
     }
 
     private static void ApplySize(Window window, string size)

@@ -11,10 +11,13 @@ public sealed record MachineLimits(
     double ZMm,
     double WorkOriginXMm,
     double WorkOriginYMm,
-    double MaxDepthMm)
+    double MaxDepthMm,
+    double ProbeMaxDepthMm = 10)
 {
     /// <summary>Tolerance for float comparisons on coordinates, in mm.</summary>
     public const double ToleranceMm = 0.001;
+
+    public const double MinimumProbeDepthMm = 3.0;
 
     public double MinX => -WorkOriginXMm;
     public double MaxX => WidthMm - WorkOriginXMm;
@@ -30,4 +33,9 @@ public sealed record MachineLimits(
     public bool ContainsXY(double x, double y) =>
         x >= MinX - ToleranceMm && x <= MaxX + ToleranceMm
         && y >= MinY - ToleranceMm && y <= MaxY + ToleranceMm;
+
+    public bool AcceptsProbeDepth(double depth) =>
+        depth > MinimumProbeDepthMm
+        && depth <= ProbeMaxDepthMm
+        && depth <= ZMm;
 }
