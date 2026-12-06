@@ -5,11 +5,41 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
-**Reconstrução visual e bancada funcional** — tema novo (neutros do Hermes + acento retrowave),
-shell e telas refeitos, probe com os P0 corrigidos, superfície 3D do mapa e re-mill por área.
-O app agora tem inicialização por `scripts/start-app.ps1` e o fluxo de probe explicita e bloqueia
-as pré-condições de homing, zero XYZ e máquina parada. Próxima etapa: seleção visual da área de
-re-mill, console MDI e spindle.
+**Auditoria multi-agente + otimização + modernização visual** (plano travado em 2026-12-06;
+direção visual: aprofundar o retrowave existente).
+
+- **Fase 0 concluída:** baseline verde pós-formatação do PC (build sem erros; sln 593 + 213
+  aprovados com 1 ignorado documentado; legacy 9 verdes) e capturas "antes" em
+  `artifacts/shots/before/` (20 capturas, ganchos `--screenshot/--pgrid/--toolstop/--progpause`).
+  Os `.pgrid` de validação foram regenerados em `artifacts/maps/` (XML do `ProbeGrid.Save`,
+  13×10 sobre 80×60 mm; os `.nc` de gancho sobreviveram).
+- **Fase 1 concluída:** sete relatórios em `artifacts/audit/` — Core (`05`), VMs (`06`),
+  segurança (`07`), click-path (`08`), desempenho (`09`), arquitetura (`10`), design visual
+  (`11`) — e o registro consolidado `12-register.md` (triagem P0–P3 + ordem de execução).
+  **Quatro P0 de segurança de máquina:** S1 (`G53` passa), S2/C6 (`G10`/`G43.1`/`G38.x`
+  passam verbatim), T6 (gate "parou cortando ⇒ homing" nunca armado), C1 (re-mill valida a
+  área, não o movimento emitido).
+- **Fase 2 em andamento — P0s FECHADOS (3 commits):** `90ac9d3` bloqueia G53/G10/G43.1/G38.x
+  no sanitizador e no preflight (S1+S2, 12 testes novos); `a61ba38` arma o gate "parou
+  cortando ⇒ homing" no `MachineService.Stop` (real e simulador) e nasce o
+  `tests/Pulsar.App.Tests` com o FakeGrbl do upstream ligado por fonte via
+  `MachineService.Connect(MachineSettings)` (T6, 3 testes); `a84fb5d` faz o `RemillPlan`
+  reportar os bounds do movimento emitido e o `RunRemill` validá-los no preflight (C1,
+  2 testes).
+- **Próximo da Fase 2:** P1 crash/gates baratos (V1 re-mill sem mapa completo crasha,
+  T3/V12 troca de arquivo mid-job, T2 Connect não limpa `_simulation`, T5 spindle sem ramo
+  de simulação, V14 sim derruba link real, S12 LoadPath com exceção, V13 sem
+  `DispatcherUnhandledException`, S8 limites impossíveis, C7 KiCadCli pipe, C8 Gerber
+  overflow) → P1 visual-safety → P1 pausa/troca/spindle/probe → P2 quick wins de perf
+  (O4–O12) → estruturais SP1/SP2/SP3 com medição.
+- **Decisões travadas desta fase:** fixes visuais ligados à segurança (contraste da emergência,
+  tokens `Color.State*` + mapa único estado→cor, um primário por momento, `BtnStop` unificado)
+  entram como P1 na fase de correções; render volta por auto-teste de render + toggle
+  Auto/GPU/Software (S3); perf estrutural: S1 trilhas incrementais no viewport, S2 carga
+  assíncrona com parse único.
+- **Próximas etapas:** registro 12 → correções P0→P1→P2 (quick wins de perf) → S1/S2/S3 com
+  medição antes/depois → fase visual (tokens primeiro, depois telas por fricção) → verificação
+  final (verification-loop) + capturas "depois" em `artifacts/shots/after/`.
 
 ## Decisões travadas
 
@@ -249,8 +279,11 @@ re-mill, console MDI e spindle.
 
 ## Testes
 
-- `Pulsar.Core.Tests`: 212 verdes + 1 ignorado. Testes do núcleo de comunicação: 593 verdes.
-  `legacy/Pulsar.Cam.Tests`: 9 verdes.
+- `Pulsar.Core.Tests`: 227 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 3 verdes — nasceu
+  com o gate T6; FakeGrbl do upstream ligado por fonte, conecta por
+  `MachineService.Connect(MachineSettings)` no loopback TCP (esperar `Status == Idle` após
+  conectar, senão o banner assíncrono abandona o `$H`). Testes do núcleo de comunicação:
+  593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
 ## Próximos passos
 
