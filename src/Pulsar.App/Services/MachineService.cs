@@ -134,6 +134,18 @@ public sealed class MachineService : IDisposable
     public async Task<string?> SpindleAsync(bool on, int rpm, CancellationToken ct = default)
     {
         var machine = _machine;
+
+        // T5: sem este ramo, Executar/Trocar/Re-fresar com "ligar ao executar" falhavam no
+        // simulador com "Máquina desconectada." — mentira: o sim está ligado.
+        if (_simulation)
+        {
+            if (on && rpm <= 0) return "Informe o RPM antes de ligar o spindle.";
+
+            SpindleIsOn = on;
+            Changed?.Invoke();
+            return null;
+        }
+
         if (machine is null || !machine.Connected) return "Máquina desconectada.";
         if (on && rpm <= 0) return "Informe o RPM antes de ligar o spindle.";
 
@@ -294,6 +306,13 @@ public sealed class MachineService : IDisposable
             }
 
             _userDisconnect = false;
+
+            // T2: conectar à máquina real encerra o simulador — antes o _simulation sobrevivia
+            // e a DRO/homing/zero continuavam seguindo um sim invisível enquanto a conexão
+            // real atendia por baixo.
+            _simRun?.Cancel();
+            _simRun = null;
+            _simulation = false;
 
             var machine = new Machine(settings);
             machine.StatusChanged += OnStatusChanged;
