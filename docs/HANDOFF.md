@@ -19,26 +19,25 @@ direção visual: aprofundar o retrowave existente).
   **Quatro P0 de segurança de máquina:** S1 (`G53` passa), S2/C6 (`G10`/`G43.1`/`G38.x`
   passam verbatim), T6 (gate "parou cortando ⇒ homing" nunca armado), C1 (re-mill valida a
   área, não o movimento emitido).
-- **Fase 2 em andamento — P0s fechados + lote P1 parcial (5 commits de código):**
-  - `90ac9d3` (P0 S1+S2): bloqueia `G53`/`G10`/`G43.1`/`G38.x` no sanitizador e no preflight
-    (12 testes novos no Core).
-  - `a61ba38` (P0 T6): `MachineService.Stop` arma o gate "parou cortando ⇒ homing" (real e
-    simulador); nasce o `tests/Pulsar.App.Tests` — FakeGrbl do upstream ligado por fonte,
-    `Connect(MachineSettings)` para o loopback TCP; esperar `Status == Idle` após conectar,
-    senão o banner assíncrono abandona o `$H`.
-  - `a84fb5d` (P0 C1): `RemillPlan` reporta os bounds do movimento emitido (segmentos que
-    cruzam a área saem inteiros) e o `RunRemill` os passa ao preflight.
-  - `7b3bd46` (P1 T2+T5): `Connect` encerra o simulador antes de abrir a porta real;
-    `SpindleAsync` ganha ramo de simulação (Executar/Trocar/Re-fresar no sim).
-  - `a59e120` (P1 V13): `DispatcherUnhandledException` mantém o app vivo quando um comando
-    lança — DRO e parada de emergência ficam disponíveis com a máquina em operação.
-- **Próximo da Fase 2 (ordem do registro 12):** P1 crash/gates baratos restantes (V1 re-mill
-  sem mapa completo crasha — o V13 o tornou não-fatal, falta o gate; T3/V12 troca de arquivo
-  mid-job; V14 sim derruba link real sem confirmação; S12 LoadPath com exceção; S8 limites
-  impossíveis; C7 KiCadCli pipe; C8 Gerber overflow) → P1 visual-safety → P1
-  pausa/troca/spindle/probe → P2 quick wins de perf (O4–O12) → estruturais SP1/SP2/SP3 com
-  medição antes/depois → fase visual (tokens primeiro, depois telas por fricção) →
-  verificação final (verification-loop) + capturas "depois" em `artifacts/shots/after/`.
+- **Fase 2 — P0s fechados, lote P1 crash/gates 100%, visual-safety no núcleo (8 commits de
+  código):** `90ac9d3` (P0 S1+S2: `G53`/`G10`/`G43.1`/`G38.x` bloqueados no stream),
+  `a61ba38` (P0 T6: gate "parou cortando ⇒ homing" armado; nasce o
+  `tests/Pulsar.App.Tests`), `a84fb5d` (P0 C1: re-mill valida o movimento emitido),
+  `7b3bd46` (P1 T2+T5: simulador não vaza, spindle no sim), `a59e120` (P1 V13: app
+  sobrevive a exceção de comando), `6dc0427` (P1 V1+T3/V12+S12 **+ achado novo**: com o
+  mapa aplicado o re-mill compensava o relevo DUAS vezes — `_file` já nivelado +
+  SurfaceOffset; gates de troca de arquivo sob stream; Mill esquece o arquivo quando a
+  carga falha), `22aad45` (P1 V14+S8+C7+C8: sim confirma antes de derrubar o link, limites
+  validados no Save, KiCadCli drena os pipes em paralelo com timeout, Gerber sobrevive a
+  índice absurdo e primitiva degenerada — o overflow foi verificado com o teste vermelho),
+  `f5adb88` (P1 visual-safety: mapa único `Color.State*` para chip/PulseLine/cards, emergência
+  em `OnAccent` (AA), um primário por momento, `BtnStop` perigo na sonda, `Size.Dro`).
+- **Próximo da Fase 2:** resto do visual-safety (piso 10,5 px nos micros, `TextLow`→`TextDim`
+  em <12 px, varredura de `FontSize` literais, alvos ≥ `Min.Target` em chips/viewport/jog,
+  foco visível em Chip/CheckBox/Slider) → P1 pausa/troca/spindle/probe (T1, V4, V5, V6/T9,
+  T10, V3/T4/S7, S11, V9, T15/V11, V2, V10 — regressão FakeGrbl por item) → P2 quick wins
+  de perf (O4–O12) → estruturais SP1/SP2/SP3 com medição antes/depois → fase visual por
+  telas → verificação final + capturas "depois" completas.
 
 ## Decisões travadas
 
@@ -292,11 +291,11 @@ direção visual: aprofundar o retrowave existente).
 
 ## Testes
 
-- `Pulsar.Core.Tests`: 227 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 6 verdes — gates
-  de Stop (T6) e simulador (T2/T5); FakeGrbl do upstream ligado por fonte, conecta por
-  `MachineService.Connect(MachineSettings)` no loopback TCP (esperar `Status == Idle` após
-  conectar, senão o banner assíncrono abandona o `$H`). Testes do núcleo de comunicação:
-  593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
+- `Pulsar.Core.Tests`: 229 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 9 verdes — gates
+  de Stop (T6), simulador (T2/T5) e ciclo de vida do arquivo (T3/S12); FakeGrbl do upstream
+  ligado por fonte, conecta por `MachineService.Connect(MachineSettings)` no loopback TCP
+  (esperar `Status == Idle` após conectar, senão o banner assíncrono abandona o `$H`).
+  Testes do núcleo de comunicação: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
 ## Próximos passos
 
