@@ -201,9 +201,20 @@ public sealed class MachineService : IDisposable
         return machine.FileStart();
     }
 
+    /// <summary>
+    /// V4 (artifacts/audit/06-vm-review.md): erguido em volta do SetFile de RunLines/RunFromAsync.
+    /// O core ergue FilePositionChanged com Mode == Manual no carregamento — indistinguível de
+    /// uma pausa real de stream; sem este flag, retomar da linha seguinte a um M6/M0 erguia um
+    /// banner fantasma (com M5) no instante em que o spindle acabara de ser ligado.
+    /// </summary>
+    private bool _loadingFile;
+
     private void OnFilePositionChanged()
     {
         Changed?.Invoke();
+
+        // O evento sintético do carregamento não é pausa de stream.
+        if (_loadingFile) return;
 
         var machine = _machine;
         if (machine is null || machine.File.Count == 0) return;
@@ -978,7 +989,17 @@ public sealed class MachineService : IDisposable
         // é engolida: o job fica em Manual sem banner e sem botão de retomada.
         ResetToolPause();
 
-        if (!_machine.SetFile(lines.ToList())) return false;
+        // V4: o evento sintético do SetFile não pode ser classificado como pausa.
+        _loadingFile = true;
+        try
+        {
+            if (!_machine.SetFile(lines.ToList())) return false;
+        }
+        finally
+        {
+            _loadingFile = false;
+        }
+
         return _machine.FileStart();
     }
 
@@ -1035,9 +1056,20 @@ public sealed class MachineService : IDisposable
 
             ResetToolPause();
 
-            if (!machine.SetFile(lines.ToList(), plan.StartLine))
+            // V4: sem o flag, o FilePositionChanged sintético do SetFile classificava a linha
+            // ANTERIOR à retomada (um M6/M0, no caso canônico) como pausa real — banner
+            // fantasma e M5 no instante em que o spindle acabara de ligar.
+            _loadingFile = true;
+            try
             {
-                return "Não foi possível carregar o arquivo a partir dessa linha.";
+                if (!machine.SetFile(lines.ToList(), plan.StartLine))
+                {
+                    return "Não foi possível carregar o arquivo a partir dessa linha.";
+                }
+            }
+            finally
+            {
+                _loadingFile = false;
             }
 
             if (!machine.FileStart())

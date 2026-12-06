@@ -355,6 +355,18 @@ public partial class MachineViewModel : ObservableObject
     private void Disconnect()
     {
         _service.Disconnect();
+
+        // T10 (auditoria 08): banners órfãos de um job morto — "Trocar e continuar" só
+        // poderia falhar; e o ConfirmToolChange declarava "Job concluído" de um arquivo
+        // vazio (File.Count 0 >= FilePosition 0).
+        ToolChangePending = false;
+        ToolChangeMessage = "";
+        ProgramPausePending = false;
+        ProgramPauseMessage = "";
+        OnPropertyChanged(nameof(CanConfirmToolChange));
+
+        SpindleIsOn = false;
+        SpindleStatus = "Desconhecido.";
         _status("Desconectado.");
     }
 
@@ -557,9 +569,11 @@ public partial class MachineViewModel : ObservableObject
     [RelayCommand]
     private async Task Run()
     {
-        if (ToolChangePending)
+        // V5/T9 (auditoria 06): um banner de pausa em pé não pode ser deixado para trás —
+        // o Executar reiniciaria o arquivo do topo com o pendente órfão.
+        if (ToolChangePending || ProgramPausePending)
         {
-            _status("Termine ou aborte a troca de ferramenta antes de executar.");
+            _status("Termine ou aborte a pausa antes de executar.");
             return;
         }
 
@@ -608,6 +622,11 @@ public partial class MachineViewModel : ObservableObject
 
         // Sem isto o bloco de fim de job não dispara no segundo job: sem "Job concluído" e sem M5.
         _jobCompleted = false;
+
+        // T1 (auditoria 08): a re-fresagem troca os stops do serviço pelos do plano dela; sem
+        // ressincronizar aqui, um M6 do arquivo principal caía no fallback de "duplicado" e
+        // era engolido — auto-resume sem banner, sem M5 e sem zero novo.
+        _service.SetToolStops(ToolChanges);
 
         if (SpindleAuto && !SpindleIsOn)
         {
@@ -753,7 +772,9 @@ public partial class MachineViewModel : ObservableObject
         }
 
         // O arquivo terminou num M6: não há linha para retomar, o job acabou de fato.
-        if (_service.Machine is { } m && m.FilePosition >= m.File.Count)
+        // T10: sem arquivo carregado (desconectou e reconectou), Count 0 e Position 0
+        // casavam como "concluído" — só vale com um arquivo de verdade em curso.
+        if (_service.Machine is { } m && m.File.Count > 0 && m.FilePosition >= m.File.Count)
         {
             ToolChangePending = false;
             ToolChangeMessage = "";
@@ -862,7 +883,8 @@ public partial class MachineViewModel : ObservableObject
         }
 
         // O arquivo terminou (M2/M30 na última linha): não há o que retomar.
-        if (_service.Machine is { } m && m.FilePosition >= m.File.Count)
+        // T10: sem arquivo carregado, Count 0 e Position 0 casavam como "terminado".
+        if (_service.Machine is { } m && m.File.Count > 0 && m.FilePosition >= m.File.Count)
         {
             ProgramPausePending = false;
             ProgramPauseMessage = "";
@@ -893,6 +915,11 @@ public partial class MachineViewModel : ObservableObject
             _service.ForceSpindleOff();
             SpindleIsOn = false;
             SpindleStatus = "Desligado: o stream não retomou.";
+
+            // V5: o banner não sobrevive a uma retomada que não aconteceu.
+            ProgramPausePending = false;
+            ProgramPauseMessage = "";
+
             _status("Não foi possível continuar o arquivo.");
             return;
         }
@@ -1006,6 +1033,9 @@ public partial class MachineViewModel : ObservableObject
                 SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
             }
 
+            // T1: ressincroniza os stops — a re-fresagem pode ter deixado os do plano dela.
+            _service.SetToolStops(ToolChanges);
+
             if (_service.RunLines(_lines))
             {
                 _status("Executando o G-code.");
@@ -1110,6 +1140,15 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
+        // V6/T9 (auditoria 06/08): banners pendentes significam ferramenta errada no
+        // mandril ou decisão ainda em aberto — re-fresar aqui passa pelo preflight com os
+        // zeros intactos e mergulha com a fresa antiga.
+        if (ToolChangePending || ProgramPausePending)
+        {
+            _status("Termine a troca ou a pausa antes de re-fresar.");
+            return;
+        }
+
         var plan = BuildRemillPlan() ?? RemillPlan.Failed("Nenhum G-code carregado.");
         _remillPlan = plan;
 
@@ -1196,6 +1235,12 @@ public partial class MachineViewModel : ObservableObject
         // retomaria o arquivo sem homing e sem zero — o pior caminho possível.
         ToolChangePending = false;
         ToolChangeMessage = "";
+
+        // V5 (auditoria 06): o mesmo vale para a pausa de programa — "Abortar" passava por
+        // aqui e o banner ciano sobrevivia ao soft reset, com "Continuar" retomando o stream
+        // sem homing, sem zero e sem preflight depois do $X.
+        ProgramPausePending = false;
+        ProgramPauseMessage = "";
         OnPropertyChanged(nameof(CanConfirmToolChange));
 
         SpindleIsOn = false;

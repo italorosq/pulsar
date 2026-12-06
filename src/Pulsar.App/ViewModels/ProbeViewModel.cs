@@ -292,12 +292,18 @@ public partial class ProbeViewModel : ObservableObject
             && _service.Limits.ContainsXY(start.X, start.Y);
         bool returnToStart = false;
 
-        Grid = grid;
-        Columns = grid.SizeX;
-        Rows = grid.SizeY;
+        // V2 (auditoria 06): Running/Progress/_cts ANTES de Grid/Columns/Rows. Os setters de
+        // Columns/Rows chamam UpdatePreviewGrid, cujo guarda lê Running; na ordem antiga, numa
+        // placa não-quadrada o Rows mudava (ceil menor que o preset) ANTES do guarda fechar e
+        // a Grid medida era trocada por uma gêmea vazia — Aplicar/Salvar mortos, mapa salvo
+        // vazio, SurfaceOffset do re-mill quebrado.
         Running = true;
         Progress = 0;
         _cts = new CancellationTokenSource();
+
+        Grid = grid;
+        Columns = grid.SizeX;
+        Rows = grid.SizeY;
 
         int total = grid.TotalPoints;
         int done = 0;

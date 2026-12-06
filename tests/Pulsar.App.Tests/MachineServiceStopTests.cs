@@ -5,6 +5,7 @@ using coppercli.Core.Util;
 using coppercli.Tests;
 using coppercli.Tests.Fakes;
 using Pulsar.App.Services;
+using Pulsar.Core.Jobs;
 using Xunit;
 
 namespace Pulsar.App.Tests;
@@ -143,5 +144,43 @@ public class MachineServiceStopTests : IDisposable
             () => _grbl.Received.Any(line => line == "M5"),
             "the M5 to reach the fake after the restart");
         Assert.False(_service.SpindleIsOn);
+    }
+
+    [Fact]
+    public async Task RunFrom_TheLineAfterAnM6_DoesNotRaiseAPhantomPause()
+    {
+        Assert.True(_service.Connect(Loopback()));
+        TestSupport.WaitUntil(
+            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
+            "the simulated machine to report Idle");
+        Assert.True((await _service.HomeAsync()).Success);
+
+        // M6 na linha 5 (índice 4); a retomada começa exatamente na linha seguinte — o caso
+        // canônico depois de uma troca abortada.
+        var lines = new List<string>
+        {
+            "G21", "G90", "G0 Z5", "G0 X0 Y0",
+            "M6 T1",
+            "G1 X5 Y0 Z-0.1 F100",
+        };
+
+        var plan = RunFromLinePlanner.Plan(lines, startLine: 5, safeZ: 5);
+        Assert.True(plan.CanRun, plan.Problem);
+
+        bool phantomPause = false;
+        _service.ToolChangePaused += _ => phantomPause = true;
+        _service.ProgramPauseDetected += (_, _) => phantomPause = true;
+
+        string? error = await _service.RunFromAsync(lines, plan, rpm: 12000, spindleAuto: true);
+
+        // V4 (artifacts/audit/06-vm-review.md): sem o flag de carregamento, o
+        // FilePositionChanged sintético do SetFile classificava o M6 da linha anterior como
+        // pausa real — banner fantasma e M5 no instante em que o spindle acabara de ligar.
+        Assert.Null(error);
+        Assert.False(phantomPause, "o carregamento sintético não pode virar banner de pausa");
+        Assert.True(_service.SpindleIsOn);
+        Assert.DoesNotContain(_grbl.Received, line => line == "M5");
+
+        _service.Stop();
     }
 }
