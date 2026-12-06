@@ -121,4 +121,27 @@ public class MachineServiceStopTests : IDisposable
         Assert.True((await _service.HomeAsync()).Success);
         Assert.False(_service.Facts(heightMapApplied: false, heightMapComplete: false).StoppedWhileCutting);
     }
+
+    [Fact]
+    public async Task Stop_TurnsTheSpindleOffBestEffort()
+    {
+        Assert.True(_service.Connect(Loopback()));
+        TestSupport.WaitUntil(
+            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
+            "the simulated machine to report Idle");
+        Assert.True((await _service.HomeAsync()).Success);
+
+        Assert.Null(await _service.SpindleAsync(true, 12000));
+        Assert.Contains("M3 S12000", _grbl.Received);
+
+        _service.Stop();
+
+        // T15/V11: o soft reset mata o spindle na GRBL de verdade, mas o M5 best-effort
+        // garante o eixo parado mesmo se o byte do reset se perder na USB. A linha fica
+        // retida até a GRBL voltar do restart, então é preciso esperar ela chegar.
+        TestSupport.WaitUntil(
+            () => _grbl.Received.Any(line => line == "M5"),
+            "the M5 to reach the fake after the restart");
+        Assert.False(_service.SpindleIsOn);
+    }
 }

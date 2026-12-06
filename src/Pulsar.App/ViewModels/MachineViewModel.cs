@@ -629,6 +629,11 @@ public partial class MachineViewModel : ObservableObject
         }
         else
         {
+            // V9 (auditoria 06): o spindle ligou no bloco de cima; sem job em curso ele
+            // não pode continuar girando.
+            _service.ForceSpindleOff();
+            SpindleIsOn = false;
+            SpindleStatus = "Desligado: o stream não iniciou.";
             _status("Não foi possível iniciar: verifique a conexão e o arquivo.");
         }
     }
@@ -775,6 +780,10 @@ public partial class MachineViewModel : ObservableObject
 
         if (!_service.ResumeFile())
         {
+            // V9: o spindle foi religado no bloco de cima; parado sem stream, ele desliga.
+            _service.ForceSpindleOff();
+            SpindleIsOn = false;
+            SpindleStatus = "Desligado: o stream não retomou.";
             _status("Não foi possível retomar o arquivo.");
             return;
         }
@@ -825,6 +834,17 @@ public partial class MachineViewModel : ObservableObject
         }
 
         _spindleWasRunningAtPause = _service.SpindleRunning || SpindleIsOn;
+
+        // S11 (artifacts/audit/07-safety-security.md): a pausa de M0/M1 não pode deixar o eixo
+        // girando sob um banner aberto — mesmo tratamento do M6. O ContinueProgram religa
+        // (SpindleAuto, ou o M3 que o próprio arquivo ligou, lembrado em _spindleWasRunningAtPause).
+        if (_spindleWasRunningAtPause)
+        {
+            _service.ForceSpindleOff();
+            SpindleIsOn = false;
+            SpindleStatus = "Desligado na pausa do programa.";
+        }
+
         ProgramPausePending = true;
         ProgramPauseMessage = $"{reason} na linha {line + 1}.";
         _status("Job pausado pelo programa.");
@@ -869,6 +889,10 @@ public partial class MachineViewModel : ObservableObject
 
         if (!_service.ResumeFile())
         {
+            // V9: o spindle foi religado no bloco de cima; parado sem stream, ele desliga.
+            _service.ForceSpindleOff();
+            SpindleIsOn = false;
+            SpindleStatus = "Desligado: o stream não retomou.";
             _status("Não foi possível continuar o arquivo.");
             return;
         }
@@ -965,16 +989,36 @@ public partial class MachineViewModel : ObservableObject
 
         if (plan.IsPlainRun)
         {
+            // V3/T4/S7 (auditoria 06/07/08): a linha 1 ia direto ao RunLines sem ligar o
+            // spindle e ainda anunciava "Spindle ligado pelo prólogo" — mentira. Mesmo
+            // tratamento do Run completo, ou nada.
+            if (SpindleAuto && !SpindleIsOn)
+            {
+                string? spindleError = await _service.SpindleAsync(true, SpindleRpm);
+
+                if (spindleError is not null)
+                {
+                    _status("Retomada não iniciada: " + spindleError);
+                    return;
+                }
+
+                SpindleIsOn = true;
+                SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+            }
+
             if (_service.RunLines(_lines))
             {
                 _status("Executando o G-code.");
             }
             else
             {
+                // V9: sem isto o spindle ficava girando com nenhum job em curso.
+                _service.ForceSpindleOff();
+                SpindleIsOn = false;
+                SpindleStatus = "Desligado: o stream não iniciou.";
                 _status("Não foi possível iniciar: verifique a conexão e o arquivo.");
             }
 
-            if (SpindleAuto && !SpindleIsOn) SpindleStatus = "Spindle ligado pelo prólogo.";
             return;
         }
 

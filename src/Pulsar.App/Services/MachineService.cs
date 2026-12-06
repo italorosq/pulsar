@@ -1110,6 +1110,7 @@ public sealed class MachineService : IDisposable
 
             _simRun?.Cancel();
             _simRun = null;
+            SpindleIsOn = false;
             ClearZero();
             Changed?.Invoke();
             return;
@@ -1128,6 +1129,12 @@ public sealed class MachineService : IDisposable
 
         machine?.FeedHold();
         machine?.SoftReset();
+
+        // T15/V11 (auditoria 08/06): a GRBL desliga o spindle no soft reset, mas se o byte do
+        // reset se perder na USB o motor segue girando com a fresa parada. M5 best-effort: a
+        // linha fica retida até a GRBL voltar e chega de qualquer forma.
+        ForceSpindleOff();
+
         SpindleIsOn = false;
         ResetToolPause();
         ClearZero();
