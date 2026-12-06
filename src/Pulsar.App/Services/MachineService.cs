@@ -781,8 +781,20 @@ public sealed class MachineService : IDisposable
             {
                 machine.SendLine("G90");
                 machine.SendLine($"G0 Z{F(retractZ)}");
-                await MachineWait.WaitForArrivalAsync(
-                    machine, new MoveTarget(Z: retractZ), 60000, CancellationToken.None).ConfigureAwait(false);
+
+                // V10 (auditoria 06): a retração foi COMANDADA; a confirmação de chegada não
+                // pode pendurar 60 s após a emergência — o soft reset descartou o alvo e o
+                // relatório de posição nunca vai casar. O ct do loop destrava na hora, e a
+                // exceção cancelada não pode mascarar a original do try.
+                try
+                {
+                    await MachineWait.WaitForArrivalAsync(
+                        machine, new MoveTarget(Z: retractZ), 60000, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Emergência: a linha de retração já tinha sido enviada.
+                }
             }
 
             if (machine.Mode == Machine.OperatingMode.Probe) machine.ProbeStop();
@@ -874,19 +886,30 @@ public sealed class MachineService : IDisposable
         finally
         {
             StopRequested -= OnStop;
-            stop.Dispose();
             machine.ProbeFinished -= OnProbe;
 
             if (machine.Connected)
             {
                 machine.SendLine("G90");
                 machine.SendLine($"G0 Z{F(safeZ)}");
-                await MachineWait.WaitForArrivalAsync(
-                    machine, new MoveTarget(Z: safeZ), 60000, CancellationToken.None).ConfigureAwait(false);
+
+                // V10: idem ao ProbeAtAsync — o token do StopRequested destrava na emergência
+                // em vez de pendurar 60 s num alvo que o soft reset descartou.
+                try
+                {
+                    await MachineWait.WaitForArrivalAsync(
+                        machine, new MoveTarget(Z: safeZ), 60000, stop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Emergência: a linha de retração já tinha sido enviada.
+                }
             }
 
             if (machine.Mode == Machine.OperatingMode.Probe) machine.ProbeStop();
             machine.EnsureManualMode();
+
+            stop.Dispose();
         }
     }
 
