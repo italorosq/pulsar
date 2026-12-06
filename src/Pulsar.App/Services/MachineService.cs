@@ -27,6 +27,9 @@ public sealed class MachineService : IDisposable
     private Machine? _machine;
     private bool _simulation;
     private bool _simHomed;
+
+    /// <summary>Um stop com job em curso no simulador; o homing do sim limpa, como o CAS do vendido.</summary>
+    private bool _simStoppedWhileCutting;
     private double _simX, _simY, _simZ;
     private int _simFilePosition, _simFileCount;
     private CancellationTokenSource? _simRun;
@@ -101,6 +104,7 @@ public sealed class MachineService : IDisposable
         Disconnect();
         _simulation = true;
         _simHomed = false;
+        _simStoppedWhileCutting = false;
         _simX = _simY = _simZ = 0;
         _simFilePosition = _simFileCount = 0;
         Message?.Invoke("Simulador CNC conectado. Nenhum movimento real será enviado.");
@@ -263,7 +267,20 @@ public sealed class MachineService : IDisposable
         else ProgramPauseDetected?.Invoke(reason!, line);
     }
 
-    public bool Connect(string port, int baud)
+    public bool Connect(string port, int baud) =>
+        Connect(new MachineSettings
+        {
+            ConnectionType = ConnectionType.Serial,
+            SerialPortName = port,
+            SerialPortBaud = baud,
+            SerialPortDTR = false,
+        });
+
+    /// <summary>
+    /// Conecta com settings explícitos; a sobrecarga serial delega aqui. Os testes usam este
+    /// caminho com o <c>FakeGrbl</c> do upstream (loopback TCP, ConnectionType.Ethernet).
+    /// </summary>
+    public bool Connect(MachineSettings settings)
     {
         lock (_linkGate)
         {
@@ -277,14 +294,6 @@ public sealed class MachineService : IDisposable
             }
 
             _userDisconnect = false;
-
-            var settings = new MachineSettings
-            {
-                ConnectionType = ConnectionType.Serial,
-                SerialPortName = port,
-                SerialPortBaud = baud,
-                SerialPortDTR = false,
-            };
 
             var machine = new Machine(settings);
             machine.StatusChanged += OnStatusChanged;
@@ -304,7 +313,10 @@ public sealed class MachineService : IDisposable
             if (!machine.Connected)
             {
                 if (ReferenceEquals(_machine, machine)) _machine = null;
-                Message?.Invoke($"A porta {port} não abriu. Verifique o cabo e se outro programa a está usando.");
+                string target = settings.ConnectionType == ConnectionType.Serial
+                    ? $"a porta {settings.SerialPortName}"
+                    : "a conexão";
+                Message?.Invoke($"Não abriu {target}. Verifique o cabo e se outro programa a está usando.");
                 return false;
             }
 
@@ -463,7 +475,7 @@ public sealed class MachineService : IDisposable
         if (_simulation)
         {
             return new MachineFacts(true, _simRun is null, _simHomed, _zeroX, _zeroY, _zeroZ,
-                heightMapApplied, heightMapComplete, false);
+                heightMapApplied, heightMapComplete, _simStoppedWhileCutting);
         }
 
         var machine = _machine;
@@ -511,6 +523,7 @@ public sealed class MachineService : IDisposable
             await Task.Delay(350, ct);
             _simX = _simY = _simZ = 0;
             _simHomed = true;
+            _simStoppedWhileCutting = false;
             Changed?.Invoke();
             return HomingOutcome.Homed;
         }
@@ -1056,14 +1069,33 @@ public sealed class MachineService : IDisposable
         StopRequested?.Invoke();
         if (_simulation)
         {
+            // T6 (artifacts/audit/08-click-path.md): um job abortado em curso pede homing antes
+            // do próximo, como no caminho real — o simulador espelha o CAS do núcleo.
+            if (_simRun is not null && _simHomed)
+            {
+                _simStoppedWhileCutting = true;
+            }
+
             _simRun?.Cancel();
             _simRun = null;
             ClearZero();
             Changed?.Invoke();
             return;
         }
-        _machine?.FeedHold();
-        _machine?.SoftReset();
+
+        var machine = _machine;
+
+        // T6: leia o modo ANTES do soft reset, que devolve a máquina ao Manual e limpa o arquivo.
+        // Uma parada com o stream em curso pode ter seguido um travamento que o GRBL não detecta
+        // (passos perdidos); o preflight então exige homing antes de outro job. Nas pausas de M6
+        // o modo já é Manual, então parar durante a troca de ferramenta não arma o gate.
+        if (machine is not null && machine.Mode == Machine.OperatingMode.SendFile)
+        {
+            machine.NoteStoppedWhileCutting();
+        }
+
+        machine?.FeedHold();
+        machine?.SoftReset();
         SpindleIsOn = false;
         ResetToolPause();
         ClearZero();
