@@ -112,19 +112,21 @@
                             <Ellipse Width="7" Height="7" VerticalAlignment="Center">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{StaticResource Brush.TextLow}" />
+                                        <!-- Um mapa so de estado -> cor (auditoria 11, P1-1): o chip, a
+                                             PulseLine e os cards de evento leem dos mesmos tokens. -->
+                                        <Setter Property="Fill" Value="{StaticResource Brush.State.Disconnected}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding MachineState}" Value="Idle">
-                                                <Setter Property="Fill" Value="{StaticResource Brush.Ok}" />
+                                                <Setter Property="Fill" Value="{StaticResource Brush.State.Idle}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding MachineState}" Value="Running">
-                                                <Setter Property="Fill" Value="{StaticResource Brush.Accent}" />
+                                                <Setter Property="Fill" Value="{StaticResource Brush.State.Running}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding MachineState}" Value="Hold">
-                                                <Setter Property="Fill" Value="{StaticResource Brush.Warn}" />
+                                                <Setter Property="Fill" Value="{StaticResource Brush.State.Hold}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding MachineState}" Value="Alarm">
-                                                <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                                                <Setter Property="Fill" Value="{StaticResource Brush.State.Alarm}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -169,9 +171,10 @@
                             ToolTip="Parada de emergência (Esc)" AutomationProperties.Name="Parada de emergência">
                         <StackPanel Orientation="Horizontal">
                             <controls:PulsarIcon Icon="parar" Size="14"
-                                                 PrimaryBrush="#FFFFFF" AccentBrush="#FFFFFF" />
+                                                 PrimaryBrush="{StaticResource Brush.OnAccent}"
+                                                 AccentBrush="{StaticResource Brush.OnAccent}" />
                             <TextBlock Text="Parar" Margin="7,0,0,0" FontWeight="SemiBold" FontSize="12.5"
-                                       Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                       Foreground="{StaticResource Brush.OnAccent}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -402,19 +405,19 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
                         <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding Machine.DroX, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
-                                   FontSize="19" VerticalAlignment="Center" />
+                                   FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
                         <TextBlock Text="Y" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding Machine.DroY, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
-                                   FontSize="19" VerticalAlignment="Center" />
+                                   FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
                         <TextBlock Text="Z" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding Machine.DroZ, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
-                                   FontSize="19" VerticalAlignment="Center" />
+                                   FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
                         <TextBlock Text="mm" Style="{StaticResource Unit}" />
                     </StackPanel>
 

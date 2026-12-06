@@ -15,8 +15,9 @@ public enum PulseState
 
 /// <summary>
 /// The signature of the app: a 1 px line under the header that reads the machine state.
-/// Straight line when disconnected, gold when idle, a wave while running (frequency follows the
-/// feed), orange on hold and red on alarm. The job progress fills the same line from the left.
+/// Straight line when disconnected, green when idle, a cyan wave while running (frequency
+/// follows the feed), amber on hold and red on alarm. The job progress fills the same line
+/// from the left. The state colors come from the single Color.State* map (Tokens.xaml).
 /// </summary>
 public sealed class PulseLine : FrameworkElement
 {
@@ -133,12 +134,15 @@ public sealed class PulseLine : FrameworkElement
 
     private Brush BrushFor(PulseState state)
     {
+        // Um mapa so de estado -> cor (auditoria 11, P1-1): antes, Idle e Running pintavam
+        // ambos com o magenta de interface; agora cada estado tem o seu token.
         string key = state switch
         {
-            PulseState.Idle or PulseState.Running => "Brush.Accent",
-            PulseState.Hold => "Brush.Warn",
-            PulseState.Alarm => "Brush.Danger",
-            _ => "Brush.LineHi",
+            PulseState.Idle => "Brush.State.Idle",
+            PulseState.Running => "Brush.State.Running",
+            PulseState.Hold => "Brush.State.Hold",
+            PulseState.Alarm => "Brush.State.Alarm",
+            _ => "Brush.State.Disconnected",
         };
 
         return (Brush)(FindResource(key) ?? Brushes.Gray);

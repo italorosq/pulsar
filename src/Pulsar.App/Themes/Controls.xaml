@@ -225,7 +225,8 @@
 
     <Style x:Key="BtnEmergency" TargetType="Button" BasedOn="{StaticResource BtnBase}">
         <Setter Property="Background" Value="{StaticResource Brush.Danger}" />
-        <Setter Property="Foreground" Value="#FFFFFF" />
+        <!-- OnAccent sobre o vermelho passa AA (o branco caia para 3,4:1 — auditoria 11, P1-2). -->
+        <Setter Property="Foreground" Value="{StaticResource Brush.OnAccent}" />
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="13" />
@@ -243,10 +244,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#FF6B62" />
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.DangerHi}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#D93B33" />
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.DangerLo}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />

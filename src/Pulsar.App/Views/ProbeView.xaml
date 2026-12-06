@@ -90,7 +90,9 @@
                 <Button Grid.Column="0" Content="Sondar a grade" Style="{StaticResource BtnPrimary}" Height="32"
                         Command="{Binding ProbeCommand}" IsEnabled="{Binding IsProbeReady}"
                         Margin="0,0,8,0" />
-                <Button Grid.Column="1" Content="Parar" Style="{StaticResource BtnSecondary}" Height="32"
+                <!-- Parar uma sonda em movimento e acao de seguranca (auditoria 11, P1-6):
+                     o mesmo estilo de perigo do Mill, nao um secundario neutro. -->
+                <Button Grid.Column="1" Content="Parar" Style="{StaticResource BtnDanger}" Height="32"
                         MinWidth="88" Command="{Binding StopCommand}" />
             </Grid>
 
@@ -160,7 +162,9 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" Content="Aplicar" Style="{StaticResource BtnPrimary}" Height="32"
+                <!-- Aplicar e transformacao de software, nao move a maquina: o primario da etapa
+                     e o Sondar (um primario por momento — auditoria 11, P1-3). -->
+                <Button Grid.Column="0" Content="Aplicar" Style="{StaticResource BtnSecondary}" Height="32"
                         Margin="0,0,4,0" Command="{Binding ApplyMapCommand}"
                         IsEnabled="{Binding CanApplyMap}"
                         ToolTip="Aplica o mapa de altura ao G-code carregado." />

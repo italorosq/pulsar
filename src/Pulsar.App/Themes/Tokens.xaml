@@ -22,10 +22,21 @@
     <Color x:Key="Color.Ok">#3FB950</Color>
     <Color x:Key="Color.Warn">#D29922</Color>
     <Color x:Key="Color.Danger">#F85149</Color>
+    <Color x:Key="Color.DangerHi">#FF6B62</Color>
+    <Color x:Key="Color.DangerLo">#DA3633</Color>
 
     <Color x:Key="Color.Isolation">#2DE2E6</Color>
     <Color x:Key="Color.Drill">#FF74BC</Color>
     <Color x:Key="Color.Contour">#9B8CFF</Color>
+
+    <!-- Estado da maquina: UM mapa so, consumido pelo chip do cabecalho, pela PulseLine e
+         pelos cards de evento (auditoria 11, P1-1). O magenta e reservado a interface/acao;
+         ciano e cor de PROCESSO; ocioso e verde porque nada esta cortando. -->
+    <Color x:Key="Color.State.Idle">#3FB950</Color>
+    <Color x:Key="Color.State.Running">#2DE2E6</Color>
+    <Color x:Key="Color.State.Hold">#D29922</Color>
+    <Color x:Key="Color.State.Alarm">#F85149</Color>
+    <Color x:Key="Color.State.Disconnected">#4A5566</Color>
 
     <SolidColorBrush x:Key="Brush.Bg0" Color="{StaticResource Color.Bg0}" />
     <SolidColorBrush x:Key="Brush.Bg1" Color="{StaticResource Color.Bg1}" />
@@ -46,6 +57,15 @@
     <SolidColorBrush x:Key="Brush.Isolation" Color="{StaticResource Color.Isolation}" />
     <SolidColorBrush x:Key="Brush.Drill" Color="{StaticResource Color.Drill}" />
     <SolidColorBrush x:Key="Brush.Contour" Color="{StaticResource Color.Contour}" />
+
+    <SolidColorBrush x:Key="Brush.DangerHi" Color="{StaticResource Color.DangerHi}" />
+    <SolidColorBrush x:Key="Brush.DangerLo" Color="{StaticResource Color.DangerLo}" />
+
+    <SolidColorBrush x:Key="Brush.State.Idle" Color="{StaticResource Color.State.Idle}" />
+    <SolidColorBrush x:Key="Brush.State.Running" Color="{StaticResource Color.State.Running}" />
+    <SolidColorBrush x:Key="Brush.State.Hold" Color="{StaticResource Color.State.Hold}" />
+    <SolidColorBrush x:Key="Brush.State.Alarm" Color="{StaticResource Color.State.Alarm}" />
+    <SolidColorBrush x:Key="Brush.State.Disconnected" Color="{StaticResource Color.State.Disconnected}" />
 
     <!-- A faixa retrowave: magenta, violeta e ciano na mesma linha. -->
     <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,0">
@@ -71,6 +91,8 @@
     <sys:Double x:Key="Size.Section">14</sys:Double>
     <sys:Double x:Key="Size.Title">18</sys:Double>
     <sys:Double x:Key="Size.Value">22</sys:Double>
+    <!-- A DRO e o que o operador le de longe, com a maquina ligada: merece mais peso. -->
+    <sys:Double x:Key="Size.Dro">24</sys:Double>
     <sys:Double x:Key="Size.ValueBig">28</sys:Double>
     <sys:Double x:Key="Size.Unit">11</sys:Double>
     <sys:Double x:Key="Size.Nav">12.5</sys:Double>

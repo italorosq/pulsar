@@ -96,8 +96,40 @@
         <!-- ============================ Execucao ============================ -->
         <TextBlock Text="EXECUÇÃO" Style="{StaticResource Micro}" Margin="0,16,0,8" />
 
-        <Button Content="Executar" Style="{StaticResource BtnPrimary}" Height="32"
-                Command="{Binding RunCommand}" HorizontalAlignment="Stretch" />
+        <!-- Um primario por momento (auditoria 11, P1-3): com banner de troca ou de pausa no ar,
+             o botao do banner e o unico primario e o Executar vira secondary. Dois botoes
+             sobrepostos, porque um trigger nao pode trocar o Style dentro do proprio Style. -->
+        <Grid>
+            <Button Content="Executar" Height="32" Command="{Binding RunCommand}" HorizontalAlignment="Stretch">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource BtnPrimary}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ToolChangePending}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ProgramPausePending}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button Content="Executar" Height="32" Command="{Binding RunCommand}" HorizontalAlignment="Stretch">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource BtnSecondary}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ToolChangePending}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ProgramPausePending}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </Grid>
 
         <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
@@ -304,7 +336,7 @@
             </Grid.ColumnDefinitions>
             <Button Grid.Column="0" Content="Pré-visualizar" Style="{StaticResource BtnSecondary}"
                     Height="32" Margin="0,0,4,0" Command="{Binding PreviewRemillCommand}" />
-            <Button Grid.Column="1" Content="Re-fresar área" Style="{StaticResource BtnPrimary}"
+            <Button Grid.Column="1" Content="Re-fresar área" Style="{StaticResource BtnSecondary}"
                     Height="32" Margin="4,0,0,0" Command="{Binding RunRemillCommand}" />
         </Grid>
 
