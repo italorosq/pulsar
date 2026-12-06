@@ -15,7 +15,7 @@
                 <StackPanel Grid.Column="0" Margin="0,0,4,0">
                     <TextBlock Text="Face" Style="{StaticResource Label}" />
                     <ComboBox ItemsSource="{Binding Sides}" SelectedItem="{Binding Side}"
-                              Height="30" />
+                              Height="32" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="4,0,0,0">
                     <TextBlock Text="Largura da placa (mm)" Style="{StaticResource Label}" />
@@ -29,7 +29,7 @@
                     <TextBlock Text="Na face inferior, vire a placa pelos batentes e confirme antes de medir."
                                Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,8" />
                     <Button Content="Confirmar placa virada" Command="{Binding ConfirmFlipCommand}"
-                            Style="{StaticResource BtnSecondary}" Height="30" />
+                            Style="{StaticResource BtnSecondary}" Height="32" />
                     <TextBlock Text="{Binding BoardFlipped, StringFormat=Placa virada: {0}}"
                                Style="{StaticResource Label}" Margin="0,6,0,0" />
                 </StackPanel>

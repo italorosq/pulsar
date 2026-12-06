@@ -50,7 +50,7 @@
             </Grid>
 
             <Button Content="Ajustar área ao G-code" Style="{StaticResource BtnSecondary}"
-                    Command="{Binding FitToFileCommand}" Height="30" Margin="0,8,0,0"
+                    Command="{Binding FitToFileCommand}" Height="32" Margin="0,8,0,0"
                     ToolTip="Remove a margem e enquadra a grade nos limites de corte do .nc." />
         </StackPanel>
 

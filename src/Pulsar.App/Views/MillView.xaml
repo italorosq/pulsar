@@ -53,10 +53,10 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0" Content="Trocar e continuar" Style="{StaticResource BtnPrimary}"
-                            Command="{Binding ConfirmToolChangeCommand}" Height="30"
+                            Command="{Binding ConfirmToolChangeCommand}" Height="32"
                             IsEnabled="{Binding CanConfirmToolChange}" />
                     <Button Grid.Column="1" Content="Abortar" Style="{StaticResource BtnGhost}"
-                            Command="{Binding AbortToolChangeCommand}" Height="30" Margin="8,0,0,0" />
+                            Command="{Binding AbortToolChangeCommand}" Height="32" Margin="8,0,0,0" />
                 </Grid>
             </StackPanel>
         </Border>
@@ -86,9 +86,9 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0" Content="Continuar" Style="{StaticResource BtnPrimary}"
-                            Command="{Binding ContinueProgramCommand}" Height="30" />
+                            Command="{Binding ContinueProgramCommand}" Height="32" />
                     <Button Grid.Column="1" Content="Abortar" Style="{StaticResource BtnGhost}"
-                            Command="{Binding AbortProgramPauseCommand}" Height="30" Margin="8,0,0,0" />
+                            Command="{Binding AbortProgramPauseCommand}" Height="32" Margin="8,0,0,0" />
                 </Grid>
             </StackPanel>
         </Border>
@@ -157,7 +157,7 @@
                          Width="72" Language="en-US" />
             </StackPanel>
             <Button Grid.Column="1" Content="Executar daqui" Style="{StaticResource BtnSecondary}"
-                    Command="{Binding RunFromLineCommand}" Height="30" VerticalAlignment="Bottom" />
+                    Command="{Binding RunFromLineCommand}" Height="32" VerticalAlignment="Bottom" />
             <TextBlock Grid.Column="2" Text="Sobe em Z seguro e vai ao ponto da linha anterior antes de cortar."
                        Style="{StaticResource Label}" TextWrapping="Wrap" VerticalAlignment="Bottom"
                        Margin="8,0,0,4" />
@@ -198,10 +198,10 @@
                 <TextBox Text="{Binding SpindleRpm, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
             </StackPanel>
             <Button Grid.Column="1" Content="Ligar" Style="{StaticResource BtnSecondary}"
-                    Command="{Binding SpindleOnCommand}" Height="30" MinWidth="64"
+                    Command="{Binding SpindleOnCommand}" Height="32" MinWidth="64"
                     VerticalAlignment="Bottom" Margin="0,0,6,0" />
             <Button Grid.Column="2" Content="Desligar" Style="{StaticResource BtnGhost}"
-                    Command="{Binding SpindleOffCommand}" Height="30" MinWidth="70"
+                    Command="{Binding SpindleOffCommand}" Height="32" MinWidth="70"
                     VerticalAlignment="Bottom" />
         </Grid>
 
@@ -327,7 +327,7 @@
         </Grid>
 
         <Button Content="Usar os limites do arquivo" Style="{StaticResource BtnSecondary}"
-                Height="30" Margin="0,10,0,0" Command="{Binding RemillUseFileBoundsCommand}" />
+                Height="32" Margin="0,10,0,0" Command="{Binding RemillUseFileBoundsCommand}" />
 
         <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>

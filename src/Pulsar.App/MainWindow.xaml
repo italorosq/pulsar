@@ -48,7 +48,7 @@
                         <DataTemplate>
                             <Button x:Name="StepButton"
                                     Background="Transparent" BorderThickness="0" Padding="10,0"
-                                    Height="30" Margin="1,0"
+                                    Height="32" Margin="1,0"
                                     ToolTip="{Binding Reason}"
                                     AutomationProperties.Name="{Binding Label}"
                                     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -72,12 +72,12 @@
                                             BorderBrush="{StaticResource Brush.LineHi}" BorderThickness="1"
                                             VerticalAlignment="Center">
                                         <TextBlock x:Name="Number" Text="{Binding Number}"
-                                                   FontFamily="{StaticResource Font.Mono}" FontSize="9.5"
+                                                   FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource Size.Micro}"
                                                    Foreground="{StaticResource Brush.TextDim}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock x:Name="Label" Text="{Binding Label}" Margin="7,0,0,0"
-                                               VerticalAlignment="Center" FontSize="12.5"
+                                               VerticalAlignment="Center" FontSize="{StaticResource Size.Nav}"
                                                Foreground="{StaticResource Brush.TextDim}" />
                                 </StackPanel>
                             </Button>
@@ -173,7 +173,7 @@
                             <controls:PulsarIcon Icon="parar" Size="14"
                                                  PrimaryBrush="{StaticResource Brush.OnAccent}"
                                                  AccentBrush="{StaticResource Brush.OnAccent}" />
-                            <TextBlock Text="Parar" Margin="7,0,0,0" FontWeight="SemiBold" FontSize="12.5"
+                            <TextBlock Text="Parar" Margin="7,0,0,0" FontWeight="SemiBold" FontSize="{StaticResource Size.Nav}"
                                        Foreground="{StaticResource Brush.OnAccent}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -201,7 +201,7 @@
                     <Border DockPanel.Dock="Top" Padding="20,18,20,14"
                             BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1">
                         <StackPanel>
-                            <TextBlock Text="{Binding CurrentStepTitle}" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding CurrentStepTitle}" FontSize="{StaticResource Size.Title}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding CurrentStepHint}" Foreground="{StaticResource Brush.TextDim}"
                                        FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
@@ -240,13 +240,13 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <TextBlock Text="Nenhum job na fila" FontSize="12.5" Foreground="{StaticResource Brush.TextDim}"
+                            <TextBlock Text="Nenhum job na fila" FontSize="{StaticResource Size.Nav}" Foreground="{StaticResource Brush.TextDim}"
                                        HorizontalAlignment="Center" />
                             <TextBlock Text="Abra um G-code em Arquivos para começar." FontSize="11.5"
                                        Foreground="{StaticResource Brush.TextDim}" TextAlignment="Center"
                                        TextWrapping="Wrap" Margin="0,6,0,0" HorizontalAlignment="Center" />
                             <Button Content="Abrir G-code" Style="{StaticResource BtnSecondary}"
-                                    Margin="0,14,0,0" HorizontalAlignment="Center" Height="30"
+                                    Margin="0,14,0,0" HorizontalAlignment="Center" Height="32"
                                     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="files" />
                         </StackPanel>
@@ -266,7 +266,7 @@
                                                            Margin="0,2,0,2" />
                                                 <StackPanel Grid.Column="1" Margin="11,0,0,0">
                                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
-                                                               FontSize="12.5" FontWeight="Medium" />
+                                                               FontSize="{StaticResource Size.Nav}" FontWeight="Medium" />
                                                     <TextBlock Style="{StaticResource Label}" Margin="0,3,0,0"
                                                                TextTrimming="CharacterEllipsis">
                                                         <Run Text="{Binding Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Meta, Mode=OneWay}" />
@@ -277,12 +277,12 @@
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
                                                         <StackPanel Grid.Column="0">
-                                                            <TextBlock Text="LIMITES" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,2" />
+                                                            <TextBlock Text="LIMITES" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}" Margin="0,0,0,2" />
                                                             <TextBlock Text="{Binding Bounds}" Style="{StaticResource Mono}" FontSize="10.5"
                                                                        TextWrapping="Wrap" Foreground="{StaticResource Brush.TextDim}" />
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1">
-                                                            <TextBlock Text="PROFUNDIDADE" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,2" />
+                                                            <TextBlock Text="PROFUNDIDADE" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}" Margin="0,0,0,2" />
                                                             <TextBlock Text="{Binding Depth}" Style="{StaticResource Mono}" FontSize="10.5"
                                                                        TextWrapping="Wrap" Foreground="{StaticResource Brush.TextDim}" />
                                                         </StackPanel>
@@ -335,25 +335,25 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="JOG" Style="{StaticResource Micro}" Margin="0,0,12,0" VerticalAlignment="Center" />
                     <Button Content="X−" Command="{Binding Machine.JogXCommand}" CommandParameter="-"
-                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="30" />
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="32" />
                     <Button Content="X+" Command="{Binding Machine.JogXCommand}" CommandParameter="+"
-                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,12,0" Height="30" />
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,12,0" Height="32" />
                     <Button Content="Y−" Command="{Binding Machine.JogYCommand}" CommandParameter="-"
-                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="30" />
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="32" />
                     <Button Content="Y+" Command="{Binding Machine.JogYCommand}" CommandParameter="+"
-                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,12,0" Height="30" />
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,12,0" Height="32" />
                     <Button Content="Z−" Command="{Binding Machine.JogZCommand}" CommandParameter="-"
-                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="30" />
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Margin="0,0,4,0" Height="32" />
                     <Button Content="Z+" Command="{Binding Machine.JogZCommand}" CommandParameter="+"
-                            Style="{StaticResource BtnSecondary}" MinWidth="46" Height="30" />
+                            Style="{StaticResource BtnSecondary}" MinWidth="46" Height="32" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center"
                             VerticalAlignment="Center">
                     <Button Content="Homing" Command="{Binding Machine.HomeCommand}"
-                            Style="{StaticResource BtnGhost}" Height="30" Margin="0,0,4,0" />
+                            Style="{StaticResource BtnGhost}" Height="32" Margin="0,0,4,0" />
                     <Button Content="Destravar" Command="{Binding Machine.UnlockCommand}"
-                            Style="{StaticResource BtnGhost}" Height="30"
+                            Style="{StaticResource BtnGhost}" Height="32"
                             ToolTip="Enviar $X para sair do alarme" />
                 </StackPanel>
 
@@ -400,7 +400,7 @@
                             Style="{StaticResource BtnGhost}"
                             ToolTip="Alternar entre coordenadas de trabalho (G54) e máquina"
                             AutomationProperties.Name="Alternar coordenadas de máquina"
-                            MinWidth="52" Height="28" Margin="0,0,14,0" FontSize="11" />
+                            MinWidth="52" Height="32" Margin="0,0,14,0" FontSize="11" />
 
                     <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
                         <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />

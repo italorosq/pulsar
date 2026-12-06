@@ -26,14 +26,14 @@
                 </Style>
             </Border.Style>
             <StackPanel>
-                <TextBlock Text="MAPA DE ALTURA" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,5" />
+                <TextBlock Text="MAPA DE ALTURA" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}" Margin="0,0,0,5" />
                 <Border x:Name="Legend3DBar" Width="120" Height="8" CornerRadius="2" />
                 <Grid Width="120" Margin="0,4,0,0">
                     <TextBlock x:Name="Legend3DMin" Text="—" HorizontalAlignment="Left"
-                               FontFamily="{StaticResource Font.Mono}" FontSize="9.5"
+                               FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource Size.Micro}"
                                Foreground="{StaticResource Brush.TextDim}" />
                     <TextBlock x:Name="Legend3DMax" Text="—" HorizontalAlignment="Right"
-                               FontFamily="{StaticResource Font.Mono}" FontSize="9.5"
+                               FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource Size.Micro}"
                                Foreground="{StaticResource Brush.TextDim}" />
                 </Grid>
             </StackPanel>
@@ -65,21 +65,21 @@
                 BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="3">
             <StackPanel Orientation="Horizontal">
                 <StackPanel x:Name="CameraButtons" Orientation="Horizontal">
-                    <Button Content="Topo" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                    <Button Content="Topo" Style="{StaticResource BtnGhost}" Height="32" Padding="12,0"
                             Click="OnTop" AutomationProperties.Name="Vista de topo" />
-                    <Button Content="Iso" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                    <Button Content="Iso" Style="{StaticResource BtnGhost}" Height="32" Padding="12,0"
                             Click="OnIso" AutomationProperties.Name="Vista isométrica" />
-                    <Button Content="Frente" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                    <Button Content="Frente" Style="{StaticResource BtnGhost}" Height="32" Padding="12,0"
                             Click="OnFront" AutomationProperties.Name="Vista frontal" />
                     <Border Width="1" Background="{StaticResource Brush.Line}" Margin="3,6" />
-                    <Button Content="Encaixar" Style="{StaticResource BtnGhost}" Height="28" Padding="12,0"
+                    <Button Content="Encaixar" Style="{StaticResource BtnGhost}" Height="32" Padding="12,0"
                             Click="OnFit" AutomationProperties.Name="Encaixar na janela" />
                 </StackPanel>
                 <Border Width="1" Background="{StaticResource Brush.Line}" Margin="3,6" />
                 <Button x:Name="Chip3D" Content="3D" Tag="3d" Style="{StaticResource BtnGhost}"
-                        Height="28" Padding="11,0" Click="OnViewMode" AutomationProperties.Name="Modo 3D" />
+                        Height="32" Padding="11,0" Click="OnViewMode" AutomationProperties.Name="Modo 3D" />
                 <Button x:Name="ChipMap2D" Content="Mapa 2D" Tag="map2d" Style="{StaticResource BtnGhost}"
-                        Height="28" Padding="11,0" Click="OnViewMode" AutomationProperties.Name="Modo mapa 2D" />
+                        Height="32" Padding="11,0" Click="OnViewMode" AutomationProperties.Name="Modo mapa 2D" />
             </StackPanel>
         </Border>
 
@@ -99,8 +99,8 @@
                 </Style>
             </Border.Style>
             <StackPanel>
-                <TextBlock Text="ARQUIVO" Style="{StaticResource Micro}" FontSize="9.5" Margin="0,0,0,3" />
-                <TextBlock Text="{Binding File.FileName}" FontSize="12.5" FontWeight="SemiBold"
+                <TextBlock Text="ARQUIVO" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}" Margin="0,0,0,3" />
+                <TextBlock Text="{Binding File.FileName}" FontSize="{StaticResource Size.Nav}" FontWeight="SemiBold"
                            TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding File.BoundsInfo}" Style="{StaticResource Mono}" FontSize="10.5"
                            Foreground="{StaticResource Brush.TextDim}" Margin="0,4,0,0" />
@@ -135,7 +135,7 @@
                 BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="10,8">
             <StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock Text="CAMADAS" Style="{StaticResource Micro}" FontSize="9.5"
+                    <TextBlock Text="CAMADAS" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}"
                                VerticalAlignment="Center" Margin="0,0,10,0" />
                     <CheckBox Content="Placa" Tag="board" IsChecked="True" Click="OnLayerToggle" Margin="0,0,10,0" />
                     <CheckBox Content="Grade" Tag="grid" IsChecked="True" Click="OnLayerToggle" Margin="0,0,10,0" />
@@ -146,13 +146,13 @@
                     <CheckBox Content="G0" Tag="rapids" IsChecked="True" Click="OnLayerToggle" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock Text="EXAGERO Z" Style="{StaticResource Micro}" FontSize="9.5"
+                    <TextBlock Text="EXAGERO Z" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}"
                                VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Content="×1" Tag="1" Style="{StaticResource BtnSecondary}" Height="24" Padding="9,0"
+                    <Button Content="×1" Tag="1" Style="{StaticResource BtnSecondary}" Height="32" Padding="9,0"
                             Margin="0,0,3,0" Click="OnZExaggeration" AutomationProperties.Name="Exagero Z vezes 1" />
-                    <Button Content="×10" Tag="10" Style="{StaticResource BtnSecondary}" Height="24" Padding="9,0"
+                    <Button Content="×10" Tag="10" Style="{StaticResource BtnSecondary}" Height="32" Padding="9,0"
                             Margin="0,0,3,0" Click="OnZExaggeration" AutomationProperties.Name="Exagero Z vezes 10" />
-                    <Button Content="×100" Tag="100" Style="{StaticResource BtnSecondary}" Height="24" Padding="9,0"
+                    <Button Content="×100" Tag="100" Style="{StaticResource BtnSecondary}" Height="32" Padding="9,0"
                             Click="OnZExaggeration" AutomationProperties.Name="Exagero Z vezes 100" />
                 </StackPanel>
             </StackPanel>
@@ -187,7 +187,7 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                    <TextBlock Text="MAPA DE ALTURA" Style="{StaticResource Micro}" FontSize="9.5"
+                    <TextBlock Text="MAPA DE ALTURA" Style="{StaticResource Micro}" FontSize="{StaticResource Size.Micro}"
                                VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock x:Name="Map2DExtents" Style="{StaticResource Mono}" FontSize="10.5"
                                Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
@@ -200,11 +200,11 @@
                 </Border>
 
                 <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
-                    <TextBlock x:Name="Map2DMin" Text="—" Style="{StaticResource Mono}" FontSize="10"
+                    <TextBlock x:Name="Map2DMin" Text="—" Style="{StaticResource Mono}" FontSize="{StaticResource Size.Micro}"
                                Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                     <Border x:Name="Map2DBar" Width="160" Height="8" CornerRadius="2" Margin="9,0"
                             VerticalAlignment="Center" />
-                    <TextBlock x:Name="Map2DMax" Text="—" Style="{StaticResource Mono}" FontSize="10"
+                    <TextBlock x:Name="Map2DMax" Text="—" Style="{StaticResource Mono}" FontSize="{StaticResource Size.Micro}"
                                Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>

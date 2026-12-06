@@ -13,7 +13,9 @@
     <Color x:Key="Color.LineHi">#4A5566</Color>
     <Color x:Key="Color.Text">#E6EDF3</Color>
     <Color x:Key="Color.TextDim">#7D8590</Color>
-    <Color x:Key="Color.TextLow">#727E8F</Color>
+    <!-- Clareado de #727E8F: sobre o Bg2 o valor antigo ficava em 4,2:1 e falhava AA nos
+         rotulos pequenos (auditoria 11, P1-5). Todos os usos herdam a correcao daqui. -->
+    <Color x:Key="Color.TextLow">#8B95A0</Color>
     <Color x:Key="Color.Accent">#FF3D9A</Color>
     <Color x:Key="Color.AccentHi">#FF74BC</Color>
     <Color x:Key="Color.OnAccent">#12060D</Color>
