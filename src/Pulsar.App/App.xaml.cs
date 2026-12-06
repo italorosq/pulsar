@@ -1,8 +1,10 @@
 ﻿using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Pulsar.App.Services;
 using Pulsar.App.ViewModels;
@@ -54,10 +56,26 @@ public partial class App : Application
         }
 
         // O viewport 3D abre preto em alguns drivers (o caminho por hardware do HelixToolkit falha
-        // sem erro). A prévia de uma placa é geometria leve: renderizar por software é mais lento,
-        // porém sempre aparece. PULSAR_GPU=1 devolve a aceleração para quem não tem o problema.
-        string? render = Environment.GetEnvironmentVariable("PULSAR_GPU");
-        RenderOptions.ProcessRenderMode = render == "1" ? RenderMode.Default : RenderMode.SoftwareOnly;
+        // sem erro) — e RenderOptions.ProcessRenderMode é do PROCESSO inteiro, não só do
+        // viewport: com SoftwareOnly a UI toda (DRO, cards, PulseLine) rasteriza na CPU.
+        // SP3 (artifacts/audit/09-perf-review.md): Auto desenha um triângulo de teste e mede
+        // o pixel; PULSAR_GPU=1/0 força; a escolha persiste nas Configurações.
+        string env = Environment.GetEnvironmentVariable("PULSAR_GPU") ?? "";
+        string mode = env switch
+        {
+            "1" => "gpu",
+            "0" => "software",
+            _ => SettingsViewModel.NormalizeRenderMode(SettingsViewModel.LoadOrDefault().RenderMode),
+        };
+
+        bool gpu = mode switch
+        {
+            "gpu" => true,
+            "software" => false,
+            _ => HardwareViewportRenders(),
+        };
+
+        RenderOptions.ProcessRenderMode = gpu ? RenderMode.Default : RenderMode.SoftwareOnly;
 
         var viewModel = new MainViewModel();
         var window = new MainWindow(viewModel);
@@ -152,6 +170,61 @@ public partial class App : Application
         base.OnExit(e);
     }
 
+    /// <summary>
+    /// SP3 (artifacts/audit/09-perf-review.md): desenha um triângulo num Viewport3D fora de
+    /// qualquer janela e confere o pixel central. Drivers com o bug da tela preta deixam a
+    /// cena vazia (tudo preto) mesmo com geometria e luz — nesses o app cai para SoftwareOnly
+    /// na própria inicialização, em vez de condenar todo o processo por padrão.
+    /// </summary>
+    private static bool HardwareViewportRenders()
+    {
+        try
+        {
+            var viewport = new Viewport3D { Width = 32, Height = 32 };
+
+            var mesh = new MeshGeometry3D();
+            mesh.Positions.Add(new Point3D(-1, -1, 0));
+            mesh.Positions.Add(new Point3D(1, -1, 0));
+            mesh.Positions.Add(new Point3D(0, 1, 0));
+            mesh.TriangleIndices.Add(0);
+            mesh.TriangleIndices.Add(1);
+            mesh.TriangleIndices.Add(2);
+
+            var group = new Model3DGroup();
+            group.Children.Add(new DirectionalLight(Colors.White, new Vector3D(0, 0, -1)));
+            group.Children.Add(new GeometryModel3D(mesh, new DiffuseMaterial(Brushes.Lime)));
+
+            viewport.Children.Add(new ModelVisual3D { Content = group });
+            viewport.Camera = new PerspectiveCamera
+            {
+                Position = new Point3D(0, 0, 5),
+                LookDirection = new Vector3D(0, 0, -1),
+                UpDirection = new Vector3D(0, 1, 0),
+                FieldOfView = 60,
+            };
+
+            viewport.Measure(new Size(32, 32));
+            viewport.Arrange(new Rect(0, 0, 32, 32));
+            viewport.UpdateLayout();
+
+            var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(viewport);
+            bitmap.Freeze();
+
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(16, 16, 1, 1), pixel, 4, 0);
+
+            // Pbgra32 = BGRA; o interior do triângulo cobre o centro: sem verde dominante,
+            // o driver não pintou a cena.
+            return pixel[1] > 32 && pixel[1] > pixel[0] && pixel[1] > pixel[2];
+        }
+        catch
+        {
+            // Sem GPU acessível (driver em VM, sessão remota): o software sempre aparece.
+            return false;
+        }
+    }
+
     private static void ApplySize(Window window, string size)
     {
         var parts = size.Split('x');
@@ -165,6 +238,7 @@ public partial class App : Application
         window.Top = 0;
     }
 
+    /// <summary>Renders the window to a PNG; used by the layout audit at several sizes and DPIs.</summary>
     /// <summary>Renders the window to a PNG; used by the layout audit at several sizes and DPIs.</summary>
     private async void Capture(Window window, string path, string? view = null)
     {

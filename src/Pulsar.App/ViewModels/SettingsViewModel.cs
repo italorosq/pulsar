@@ -14,7 +14,8 @@ public sealed record MachineProfile(
     double WorkOriginXMm,
     double WorkOriginYMm,
     double MaxDepthMm,
-    double ProbeMaxDepthMm = 10);
+    double ProbeMaxDepthMm = 10,
+    string RenderMode = "auto");
 
 public static class MachineProfileExtensions
 {
@@ -41,6 +42,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double workOriginYMm = 5;
     [ObservableProperty] private double maxDepthMm = 3;
     [ObservableProperty] private double probeMaxDepthMm = 10;
+
+    /// <summary>SP3 (auditoria 09): auto (teste de render no início), gpu ou software.</summary>
+    [ObservableProperty] private string renderMode = "auto";
+
     [ObservableProperty] private string savedMessage = "";
 
     public event Action? Saved;
@@ -57,7 +62,11 @@ public partial class SettingsViewModel : ObservableObject
         WorkOriginYMm = profile.WorkOriginYMm;
         MaxDepthMm = profile.MaxDepthMm;
         ProbeMaxDepthMm = profile.ProbeMaxDepthMm > MachineLimits.MinimumProbeDepthMm ? profile.ProbeMaxDepthMm : 10;
+        RenderMode = NormalizeRenderMode(profile.RenderMode);
     }
+
+    /// <summary>SP3: JSON editado à mão pode trazer qualquer coisa — só os três nomes valem.</summary>
+    public static string NormalizeRenderMode(string? mode) => mode is "gpu" or "software" ? mode : "auto";
 
     public static MachineProfile LoadOrDefault()
     {
@@ -102,8 +111,15 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        if (RenderMode is not ("auto" or "gpu" or "software"))
+        {
+            SavedMessage = "A aceleração 3D precisa ser Auto, GPU ou Software.";
+            return;
+        }
+
         var profile = new MachineProfile(
-            MachineName, WidthMm, HeightMm, ZMm, WorkOriginXMm, WorkOriginYMm, MaxDepthMm, ProbeMaxDepthMm);
+            MachineName, WidthMm, HeightMm, ZMm, WorkOriginXMm, WorkOriginYMm, MaxDepthMm, ProbeMaxDepthMm,
+            RenderMode);
 
         // A origem tem que descrever uma área de trabalho útil; sem isto o preflight bloquearia
         // todo job com um perfil que a tela de Configurações aceitou sem reclamar.
