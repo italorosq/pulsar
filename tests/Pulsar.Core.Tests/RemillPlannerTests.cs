@@ -144,4 +144,50 @@ public class RemillPlannerTests
             CultureInfo.CurrentCulture = original;
         }
     }
+
+    /// <summary>
+    /// C1 (artifacts/audit/05-core-review.md): um segmento que cruza a área sai inteiro, com o G0
+    /// até um início fora dela. O plano precisa reportar os bounds do movimento REALMENTE
+    /// emitido — o preflight valida estes, nunca o retângulo selecionado.
+    /// </summary>
+    [Fact]
+    public void ASegmentThatCrossesTheAreaIsEmittedWhole_AndItsBoundsGoPastTheArea()
+    {
+        var file = GCodeFile.FromList(new[]
+        {
+            "G21", "G90",
+            "G0 Z5",
+            "G0 X-5 Y5",
+            "G1 Z-0.1 F100",
+            "G1 X15 Y5 F300",
+            "G0 Z5",
+            "M5",
+        });
+
+        var plan = RemillPlanner.Plan(
+            file, RemillArea.FromCorners(0, 0, 10, 10), new RemillOptions(SafeZ: 5));
+
+        Assert.True(plan.CanRun, plan.Problem);
+        Assert.Contains(plan.Lines, line => line.Contains("X15"));
+        Assert.Equal(-5, plan.MinX, 6);
+        Assert.Equal(15, plan.MaxX, 6);
+        Assert.Equal(5, plan.MinY, 6);
+        Assert.Equal(5, plan.MaxY, 6);
+    }
+
+    [Fact]
+    public void TheBoundsCoverOnlyTheEmittedMovement()
+    {
+        var plan = RemillPlanner.Plan(
+            TwoCuts(),
+            RemillArea.FromCorners(-1, -1, 12, 1),
+            new RemillOptions(SafeZ: 5));
+
+        Assert.True(plan.CanRun, plan.Problem);
+        // Só o primeiro corte (0..10 em Y0) é emitido; o segundo (20..30) não entra nos bounds.
+        Assert.Equal(0, plan.MinX, 6);
+        Assert.Equal(10, plan.MaxX, 6);
+        Assert.Equal(0, plan.MinY, 6);
+        Assert.Equal(0, plan.MaxY, 6);
+    }
 }

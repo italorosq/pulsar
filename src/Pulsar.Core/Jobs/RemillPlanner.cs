@@ -67,17 +67,24 @@ public sealed record RemillOptions(
     double SegmentLength = 0.5);
 
 /// <summary>Programa pronto para enviar, com o que foi selecionado.</summary>
+/// <param name="MinX">Bounds do movimento realmente emitido: um segmento que cruza a área sai
+/// inteiro (com o G0 até um início fora dela), então o preflight valida estes — nunca só o
+/// retângulo selecionado.</param>
 public sealed record RemillPlan(
     IReadOnlyList<string> Lines,
     int Moves,
     double LengthMm,
     double DeepestZ,
+    double MinX,
+    double MinY,
+    double MaxX,
+    double MaxY,
     string? Problem)
 {
     public bool CanRun => Problem is null && Moves > 0;
 
     public static RemillPlan Failed(string problem) =>
-        new(Array.Empty<string>(), 0, 0, 0, problem);
+        new(Array.Empty<string>(), 0, 0, 0, 0, 0, 0, 0, problem);
 }
 
 /// <summary>
@@ -112,6 +119,11 @@ public static class RemillPlanner
         // próximo, mesma profundidade) não podem retrair: senão o re-mill vira mil mergulhos.
         double? toolX = null, toolY = null;
 
+        // Bounds do movimento que o programa gerado realmente executa (C1): um segmento que
+        // cruza a área é emitido inteiro, então estes podem passar do retângulo selecionado —
+        // e é isto que o preflight precisa validar.
+        double? minX = null, minY = null, maxX = null, maxY = null;
+
         foreach (var command in file.Toolpath)
         {
             if (command is not Motion motion || !motion.CutsTheBoard || !motion.FullyKnown) continue;
@@ -128,6 +140,11 @@ public static class RemillPlanner
                 double bx = piece.End.X, by = piece.End.Y;
 
                 if (!area.Intersects(ax, ay, bx, by)) continue;
+
+                minX = Math.Min(minX ?? double.PositiveInfinity, Math.Min(ax, bx));
+                minY = Math.Min(minY ?? double.PositiveInfinity, Math.Min(ay, by));
+                maxX = Math.Max(maxX ?? double.NegativeInfinity, Math.Max(ax, bx));
+                maxY = Math.Max(maxY ?? double.NegativeInfinity, Math.Max(ay, by));
 
                 double startZ = piece.Start.Z - options.ExtraDepth + Offset(surfaceOffset, ax, ay);
                 double endZ = piece.End.Z - options.ExtraDepth + Offset(surfaceOffset, bx, by);
@@ -185,7 +202,10 @@ public static class RemillPlanner
         lines.Add($"G0 Z{N(options.SafeZ)}");
         lines.Add("M5");
 
-        return new RemillPlan(lines, moves, length, deepest, null);
+        return new RemillPlan(
+            lines, moves, length, deepest,
+            minX ?? 0, minY ?? 0, maxX ?? 0, maxY ?? 0,
+            null);
     }
 
     private static double Offset(Func<double, double, double>? surface, double x, double y) =>

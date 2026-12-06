@@ -1008,15 +1008,16 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        var area = RemillArea.FromCorners(RemillX1, RemillY1, RemillX2, RemillY2).Grow(RemillMargin);
-
+        // C1 (artifacts/audit/05-core-review.md): o preflight valida os bounds do movimento que
+        // o plano realmente emite — segmentos que cruzam a área saem inteiros, então podem passar
+        // do retângulo selecionado.
         var extents = new JobExtents(
             HasMotion: true,
-            MinX: area.MinX,
-            MinY: area.MinY,
+            MinX: plan.MinX,
+            MinY: plan.MinY,
             MinZ: plan.DeepestZ,
-            MaxX: area.MaxX,
-            MaxY: area.MaxY,
+            MaxX: plan.MaxX,
+            MaxY: plan.MaxY,
             MaxZ: Math.Max(RemillSafeZ, 1),
             ConfirmableWarnings: Array.Empty<string>(),
             Lines: plan.Lines);
