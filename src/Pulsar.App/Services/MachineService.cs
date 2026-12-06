@@ -48,6 +48,15 @@ public sealed class MachineService : IDisposable
     public Machine? Machine => _machine;
     public bool IsConnected => _simulation || _machine?.Connected == true;
     public bool IsSimulation => _simulation;
+
+    /// <summary>
+    /// T3/V12 (artifacts/audit/08-click-path.md): um job está sendo transmitido agora — o stream
+    /// do arquivo na máquina real ou a simulação em curso. Gates de troca de arquivo e de
+    /// aplicação de mapa consultam isto.
+    /// </summary>
+    public bool IsStreaming => _simulation
+        ? _simRun is not null
+        : _machine is { Mode: Machine.OperatingMode.SendFile };
     public bool IsHomed => _simulation ? _simHomed : _machine?.IsHomed == true;
     public string Status => _simulation ? (_simRun is null ? "Idle (simulador)" : "Run (simulador)") : _machine?.Status ?? "Desconectado";
     public double SimX => _simX;
@@ -960,6 +969,10 @@ public sealed class MachineService : IDisposable
         }
 
         if (_machine is null || !_machine.Connected) return false;
+
+        // T3: um segundo stream sobre o ativo corrompe FilePosition e as paradas de M6 —
+        // o FileStart anterior é o dono da lista até o job acabar.
+        if (_machine.Mode == Machine.OperatingMode.SendFile) return false;
 
         // Sem reset, a segunda execução do mesmo arquivo cai no índice do M6 já confirmado e a pausa
         // é engolida: o job fica em Manual sem banner e sem botão de retomada.

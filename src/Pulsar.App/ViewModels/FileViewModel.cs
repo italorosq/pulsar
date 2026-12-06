@@ -62,8 +62,23 @@ public partial class FileViewModel : ObservableObject
         if (dialog.ShowDialog() == true) LoadPath(dialog.FileName);
     }
 
+    /// <summary>
+    /// Quando devolve um motivo, a carga é recusada sem tocar no estado atual (T3/V12: nada de
+    /// trocar arquivo com um job em curso). A MainViewModel liga isto ao serviço de máquina.
+    /// </summary>
+    public Func<string?>? LoadGuard { get; set; }
+
+    /// <summary>Nome e motivo quando o arquivo não abre: quem escuta limpa o seu estado (S12).</summary>
+    public event Action<string, string>? LoadFailed;
+
     public void LoadPath(string path)
     {
+        if (LoadGuard?.Invoke() is string refused)
+        {
+            Info = refused;
+            return;
+        }
+
         try
         {
             // O parser vendorizado perde `X.5`, ignora `G4` sem P e aceita G18/G91 que a GRBL recusa.
@@ -146,8 +161,17 @@ public partial class FileViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Info = "Falha ao abrir: " + ex.Message;
+            // S12: antes, o File/Segments antigos sobreviviam com HasFile=false — a ficha
+            // dizia que não havia arquivo enquanto o Mill continuava com o anterior pronto
+            // para Executar. O estado fica coerente e o Mill é avisado para esquecer.
+            File = null;
+            Segments = Array.Empty<MotionSegment>();
             HasFile = false;
+            FileName = Path.GetFileName(path);
+            WarningCount = 0;
+            Warnings = string.Empty;
+            Info = "Falha ao abrir: " + ex.Message;
+            LoadFailed?.Invoke(Path.GetFileName(path), ex.Message);
         }
     }
 

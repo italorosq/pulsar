@@ -436,6 +436,16 @@ public partial class MachineViewModel : ObservableObject
     /// </param>
     public void SetFile(GCodeFile file, bool heightMapApplied = false)
     {
+        // T3/V12: trocar o arquivo (ou aplicar o mapa) sob o stream em curso corrompe o job
+        // ativo — FilePosition passa a casar com a lista nova e os stops de M6 apontam para
+        // linhas que não existem. O load recusa antes de chegar aqui (FileViewModel.LoadGuard);
+        // este gate é a defesa de profundidade para qualquer outro caminho.
+        if (_service.IsStreaming)
+        {
+            _status("Pare o job antes de trocar o arquivo ou aplicar o mapa.");
+            return;
+        }
+
         _file = file;
 
         // O parser vendorizado perde `X.5`, ignora `G4` sem P e devolve travel como G1; o sanitizador
@@ -463,6 +473,39 @@ public partial class MachineViewModel : ObservableObject
         ProgressActive = false;
         JobProgress = 0;
         _jobCompleted = false;
+        OnPropertyChanged(nameof(CanPreview));
+        OnPropertyChanged(nameof(VisualLine));
+        OnPropertyChanged(nameof(DisplayLine));
+        UpdateEstimate();
+        PreflightMessage = "";
+    }
+
+    /// <summary>
+    /// S12 (artifacts/audit/06-vm-review.md): quando a carga de um novo arquivo falha, o Mill
+    /// precisa esquecer o anterior — antes, Executar rodava o arquivo velho enquanto a aba
+    /// Arquivos dizia que não havia nenhum. Um job em curso é o dono do estado e não é perturbado.
+    /// </summary>
+    public void ClearFile()
+    {
+        if (_service.IsStreaming) return;
+
+        _file = null;
+        _lines = null;
+        _timeline = null;
+        _heightMapApplied = false;
+        HasHeightMap = false;
+        ToolChanges = ToolChangeMap.Scan(Array.Empty<string>());
+        _service.SetToolStops(ToolChanges);
+        SanitizerMessage = string.Empty;
+        JobInfo = "Nenhum G-code carregado.";
+        LineCurrent = 0;
+        LineTotal = 0;
+        PreviewLine = 0;
+        PreviewActive = false;
+        ProgressActive = false;
+        JobProgress = 0;
+        _jobCompleted = false;
+        _remillPlan = null;
         OnPropertyChanged(nameof(CanPreview));
         OnPropertyChanged(nameof(VisualLine));
         OnPropertyChanged(nameof(DisplayLine));
@@ -985,7 +1028,11 @@ public partial class MachineViewModel : ObservableObject
         var area = RemillArea.FromCorners(RemillX1, RemillY1, RemillX2, RemillY2).Grow(RemillMargin);
         var options = new RemillOptions(SafeZ: RemillSafeZ, ExtraDepth: RemillExtraDepth);
 
-        return RemillPlanner.Plan(_file, area, options, SurfaceOffset);
+        // Com o mapa aplicado o _file JÁ vem nivelado (Probe.Applied → SetFile(levelled)):
+        // somar o SurfaceOffset de novo compensaria o relevo DUAS vezes — corte fundo demais
+        // onde a placa afunda, raso demais onde ela sobe. Sem mapa aplicado o preflight
+        // bloqueia o job de qualquer forma; a prévia não compensa.
+        return RemillPlanner.Plan(_file, area, options, _heightMapApplied ? null : SurfaceOffset);
     }
 
     /// <summary>Runs only the cuts inside the chosen area, through the same preflight as a full job.</summary>

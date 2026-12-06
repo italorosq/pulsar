@@ -86,8 +86,12 @@ public partial class MainViewModel : ObservableObject
             if (Probe.MaxDepth > limit) Probe.MaxDepth = limit;
         };
 
-        // O re-mill usa o mesmo mapa que nivelou o G-code: cada ponto da área recebe seu delta de Z.
-        Machine.SurfaceOffset = (x, y) => Probe.Grid?.InterpolateZ(x, y) ?? 0;
+        // O re-mill usa o mesmo mapa que nivelou o G-code — mas só uma grade COMPLETA serve:
+        // uma parcial (re-probe em andamento, mapa incompleto) faz InterpolateZ lançar e o
+        // re-mill crashava o app (V1). Grade incompleta não compensa.
+        Machine.SurfaceOffset = (x, y) => Probe.Grid is { HasCompleteData: true } grid
+            ? grid.InterpolateZ(x, y)
+            : 0;
 
         Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
         Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 2 });
@@ -103,6 +107,19 @@ public partial class MainViewModel : ObservableObject
             BuildQueue(file);
             SetStatus($"G-code carregado: {file.FileName}");
             RefreshSteps();
+        };
+
+        // T3/V12: nada de trocar arquivo com um job em curso — o stream ativo é o dono do
+        // estado. S12: quando a carga falha, o Mill esquece o anterior.
+        File.LoadGuard = () => AppServices.Machine.IsStreaming
+            ? "Pare o job antes de trocar o arquivo."
+            : null;
+
+        File.LoadFailed += (name, reason) =>
+        {
+            if (AppServices.Machine.IsStreaming) return;
+            Machine.ClearFile();
+            SetStatus($"Falha ao abrir {name}: {reason}");
         };
 
         Probe.Applied += (_, levelled) =>
