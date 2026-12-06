@@ -248,4 +248,47 @@ public class SafetyPreflightTests
         Assert.False(new MachineLimits(450, 450, 80, 500, 5, 3).IsUsable);
         Assert.True(Limits.IsUsable);
     }
+
+    /// <summary>
+    /// S1/S2 (artifacts/audit/07-safety-security.md): códigos que mudam o quadro de referência
+    /// no meio do job bloqueiam aqui também — defense in depth sobre o sanitizador, que já
+    /// descarta essas linhas na carga.
+    /// </summary>
+    [Fact]
+    public void MachineCoordinates_G53_InJobText_Blocks()
+    {
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G53 G0 X400", "G1 X1 F100"));
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G53"));
+    }
+
+    [Fact]
+    public void OffsetWrite_G10_InJobText_Blocks()
+    {
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G10 L20 P1 X5", "G1 X1 F100"));
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G10"));
+    }
+
+    [Fact]
+    public void ToolLengthOffset_G43_1_InJobText_Blocks()
+    {
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G43.1 Z5", "G1 X1 F100"));
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G43.1"));
+    }
+
+    [Theory]
+    [InlineData("G38.2 Z-5 F50")]
+    [InlineData("G38.3 Z-5 F50")]
+    public void ProbeCycle_G38_InJobText_Blocks(string probeLine)
+    {
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob(probeLine, "G1 X1 F100"));
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G38"));
+    }
 }

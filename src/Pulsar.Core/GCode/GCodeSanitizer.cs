@@ -57,10 +57,14 @@ public static class GCodeSanitizer
     /// <summary>
     /// Codes the parser cannot model and the machine cannot run. Leading zeros are legal G-code
     /// (<c>G05</c> is <c>G5</c>). <c>G91.1</c> (incremental arc centres) is deliberately not here:
-    /// it is in every header the vendored writer emits.
+    /// it is in every header the vendored writer emits. The frame-of-reference codes
+    /// (<c>G53</c>, <c>G10</c>, <c>G43.1</c>, <c>G38.x</c>) are blocked as S1/S2 in
+    /// <c>artifacts/audit/07-safety-security.md</c>: a file may not rewrite the validated zero,
+    /// bypass it with machine coordinates, shift every cut through the tool length, or command
+    /// the probe mid-job.
     /// </summary>
     private static readonly Regex BlockedCode = new(
-        @"(?<![A-Za-z0-9.])G\s*0*(?:5(?:\.1)?|64|18|19|91)(?![\d.])|(?<![A-Za-z0-9.])M\s*0*(?:98|99)(?![\d.])",
+        @"(?<![A-Za-z0-9.])G\s*0*(?:5(?:\.1)?|64|18|19|91|53|10|43\.1|38(?:\.[1-5])?)(?![\d.])|(?<![A-Za-z0-9.])M\s*0*(?:98|99)(?![\d.])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>The zero padding of a code, so G05 is reported as G5.</summary>
@@ -244,6 +248,14 @@ public static class GCodeSanitizer
             "retorno de subprograma: o GRBL 1.1 não executa subprogramas (error:20).",
         "G91" =>
             "modo incremental: as coordenadas seguintes ficariam relativas; converta o arquivo para G90 antes de rodar.",
+        "G53" =>
+            "coordenadas de máquina: o movimento ignora o G54 e a checagem de área do preflight.",
+        "G10" =>
+            "escrita de offset (G54/TLO): o arquivo reescreveria o zero validado no meio do job.",
+        "G43.1" =>
+            "comprimento de ferramenta (TLO): desloca todos os cortes validados.",
+        "G38" or "G38.1" or "G38.2" or "G38.3" or "G38.4" or "G38.5" =>
+            "ciclo de probe: o arquivo não pode comandar a sonda no meio do job.",
         _ => "comando não suportado.",
     };
 

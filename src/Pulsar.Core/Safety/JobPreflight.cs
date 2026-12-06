@@ -160,7 +160,10 @@ public static class JobPreflight
 
     /// <summary>
     /// Reads the text that will be sent. Units and mode are modal, so they are read from the lines
-    /// themselves: PassThrough blocks are sent as the file wrote them.
+    /// themselves: PassThrough blocks are sent as the file wrote them. Frame-of-reference codes
+    /// (G53, G10, G43.1, G38.x) block outright (S1/S2 in
+    /// <c>artifacts/audit/07-safety-security.md</c>): the validated zero and bounds must survive
+    /// the whole stream.
     /// </summary>
     private static void CheckText(IReadOnlyList<string> lines, PreflightResult result)
     {
@@ -180,20 +183,52 @@ public static class JobPreflight
         {
             result.Confirmations.Add("O G-code muda o sistema de coordenadas (G92). Confirme que o zero do arquivo está certo.");
         }
+
+        if (scan.MachineCoords)
+        {
+            result.Blocks.Add(
+                "O arquivo usa coordenadas de máquina (G53): o movimento ignoraria o zero de trabalho validado.");
+        }
+
+        if (scan.OffsetWrite)
+        {
+            result.Blocks.Add(
+                "O arquivo escreve offsets (G10): reescreveria o zero de trabalho no meio do job.");
+        }
+
+        if (scan.ToolLength)
+        {
+            result.Blocks.Add(
+                "O arquivo muda o comprimento de ferramenta (G43.1): deslocaria todos os cortes validados.");
+        }
+
+        if (scan.ProbeCycle)
+        {
+            result.Blocks.Add(
+                "O arquivo comanda um ciclo de probe (G38): a sonda não pode ser comandada pelo arquivo.");
+        }
     }
 }
 
 /// <summary>Finds the G-codes that change units, mode or the coordinate system in a list of lines.</summary>
 internal static class GCodeWordScan
 {
-    public readonly record struct Result(bool Inches, bool Incremental, bool Offset);
+    public readonly record struct Result(
+        bool Inches,
+        bool Incremental,
+        bool Offset,
+        bool MachineCoords,
+        bool OffsetWrite,
+        bool ToolLength,
+        bool ProbeCycle);
 
     private static readonly Regex Word = new(@"([A-Za-z])\s*([+-]?(?:\d+\.?\d*|\.\d+))", RegexOptions.Compiled);
     private static readonly Regex ParenComment = new(@"\([^)]*\)", RegexOptions.Compiled);
 
     public static Result Scan(IEnumerable<string> lines)
     {
-        bool inches = false, incremental = false, offset = false;
+        bool inches = false, incremental = false, offset = false,
+            machineCoords = false, offsetWrite = false, toolLength = false, probeCycle = false;
 
         foreach (var raw in lines)
         {
@@ -210,9 +245,13 @@ internal static class GCodeWordScan
                 if (Math.Abs(value - 20) < 1e-9) inches = true;
                 else if (Math.Abs(value - 91) < 1e-9) incremental = true;
                 else if (Math.Abs(value - 92) < 1e-9) offset = true;
+                else if (Math.Abs(value - 53) < 1e-9) machineCoords = true;
+                else if (Math.Abs(value - 10) < 1e-9) offsetWrite = true;
+                else if (Math.Abs(value - 43.1) < 1e-9) toolLength = true;
+                else if (value > 37.9 && value < 38.6) probeCycle = true;
             }
         }
 
-        return new Result(inches, incremental, offset);
+        return new Result(inches, incremental, offset, machineCoords, offsetWrite, toolLength, probeCycle);
     }
 }

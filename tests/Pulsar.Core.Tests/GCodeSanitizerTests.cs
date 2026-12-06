@@ -264,4 +264,52 @@ public class GCodeSanitizerTests
         Assert.Contains("G0 Z5.5", result.Lines);
         Assert.All(result.Lines, line => Assert.DoesNotMatch(@"\d,\d", line));
     }
+
+    /// <summary>
+    /// S1/S2 (artifacts/audit/07-safety-security.md): G53, G10, G43.1 e G38.x mudam o quadro de
+    /// referência ou comandam a sonda no meio do job — nenhum pode chegar à máquina pelo stream do
+    /// arquivo. O zero do Pulsar usa G10 gerado pelo serviço, nunca essas linhas.
+    /// </summary>
+    [Fact]
+    public void MachineCoordinates_G53_IsBlockedWithItsNeighborsIntact()
+    {
+        var result = GCodeSanitizer.Apply(new[] { "G0 Z5", "G53 G0 X400", "G0 Z-1", "G1 X5 F100" });
+
+        Assert.Contains(result.Lines, l => l.StartsWith("G0 Z5"));
+        Assert.Contains(result.Lines, l => l.StartsWith("G0 Z-1"));
+        Assert.Contains(result.Lines, l => l.StartsWith("G1 X5"));
+        Assert.DoesNotContain(result.Lines, l => l.Contains("G53"));
+        Assert.Contains(result.Blocks, b => b.Contains("G53"));
+    }
+
+    [Fact]
+    public void OffsetWrite_G10_IsBlocked()
+    {
+        var result = GCodeSanitizer.Apply(new[] { "G10 L20 P1 X5 Y5", "G1 X10 F100" });
+
+        Assert.DoesNotContain(result.Lines, l => l.Contains("G10"));
+        Assert.Contains(result.Blocks, b => b.Contains("G10"));
+    }
+
+    [Fact]
+    public void ToolLengthOffset_G43_1_IsBlocked()
+    {
+        var result = GCodeSanitizer.Apply(new[] { "G43.1 Z5", "G1 X10 F100" });
+
+        Assert.DoesNotContain(result.Lines, l => l.Contains("G43.1"));
+        Assert.Contains(result.Blocks, b => b.Contains("G43.1"));
+    }
+
+    [Theory]
+    [InlineData("G38.2 Z-5 F50")]
+    [InlineData("G38.3 Z-5 F50")]
+    [InlineData("G38.4 Z5 F50")]
+    [InlineData("G38")]
+    public void ProbeCycle_G38_IsBlocked(string probeLine)
+    {
+        var result = GCodeSanitizer.Apply(new[] { probeLine, "G1 X10 F100" });
+
+        Assert.DoesNotContain(result.Lines, l => l.Contains("G38"));
+        Assert.Contains(result.Blocks, b => b.Contains("G38"));
+    }
 }
