@@ -17,6 +17,22 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // V13 (artifacts/audit/06-vm-review.md): uma exceção de comando (async void incluído)
+        // não pode derrubar o app com a máquina em operação — o operador precisa da DRO e da
+        // parada de emergência vivas para segurar o estado. O erro aparece; o app continua.
+        DispatcherUnhandledException += (_, args) =>
+        {
+            MessageBox.Show(
+                "Erro inesperado: " + args.Exception.Message + Environment.NewLine +
+                Environment.NewLine +
+                "O app continua aberto — confira o estado da máquina antes de prosseguir.",
+                "Pulsar",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+
+            args.Handled = true;
+        };
+
         // Uma segunda instância disputaria COM7 com a primeira. O modo de captura
         // (--screenshot) é usado em auditorias e pode rodar ao lado de uma sessão normal.
         if (!e.Args.Contains("--screenshot"))
