@@ -32,7 +32,6 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private int baud = 115200;
     [ObservableProperty] private bool connected;
     [ObservableProperty] private string status = "Desconectado";
-    [ObservableProperty] private string position = "X 0.000   Y 0.000   Z 0.000";
     [ObservableProperty] private double jogStep = 1;
     [ObservableProperty] private double jogFeed = 1000;
     [ObservableProperty] private double probeDepth = SettingsViewModel.LoadOrDefault().ProbeMaxDepthMm;
@@ -205,7 +204,6 @@ public partial class MachineViewModel : ObservableObject
                 PosX = MachinePosX = _service.SimX;
                 PosY = MachinePosY = _service.SimY;
                 PosZ = MachinePosZ = _service.SimZ;
-                Position = $"X {PosX,9:0.000}    Y {PosY,9:0.000}    Z {PosZ,9:0.000}";
                 LineCurrent = _service.SimFilePosition;
                 LineTotal = _service.SimFileCount;
                 ProgressActive = _service.SimFileCount > 0 && _service.SimFilePosition < _service.SimFileCount;
@@ -224,7 +222,6 @@ public partial class MachineViewModel : ObservableObject
             MachinePosX = m.X;
             MachinePosY = m.Y;
             MachinePosZ = m.Z;
-            Position = $"X {p.X,9:0.000}    Y {p.Y,9:0.000}    Z {p.Z,9:0.000}";
             FeedRate = machine.FeedRateRealtime;
             SpindleSpeed = machine.SpindleSpeedRealtime;
             LineTotal = _lines?.Count ?? machine.File.Count;

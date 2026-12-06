@@ -37,6 +37,11 @@ public sealed class PulseLine : FrameworkElement
     private readonly DispatcherTimer _timer;
     private double _phase;
 
+    // O8 (auditoria 09): a 30 fps a linha realocava 2 Pen e resolvia 3 recursos por frame.
+    private readonly Dictionary<PulseState, Brush> _stateBrushes = new();
+    private readonly Dictionary<PulseState, Pen> _statePens = new();
+    private Pen? _progressPen;
+
     public PulseLine()
     {
         Height = 8;
@@ -44,7 +49,7 @@ public sealed class PulseLine : FrameworkElement
 
         _timer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(33),
+            Interval = TimeSpan.FromMilliseconds(40),
         };
 
         _timer.Tick += (_, _) =>
@@ -84,9 +89,7 @@ public sealed class PulseLine : FrameworkElement
 
         if (width <= 0) return;
 
-        var stateBrush = BrushFor(State);
-        var statePen = new Pen(stateBrush, 1);
-        statePen.Freeze();
+        var statePen = StatePen(State);
 
         if (State == PulseState.Running)
         {
@@ -100,11 +103,14 @@ public sealed class PulseLine : FrameworkElement
         double progress = Math.Clamp(Progress, 0, 1);
         if (progress <= 0) return;
 
-        var progressBrush = (Brush)(FindResource("Brush.AccentGradient") ?? stateBrush);
-        var progressPen = new Pen(progressBrush, 2);
-        progressPen.Freeze();
+        if (_progressPen is null)
+        {
+            var progressBrush = TryFindResource("Brush.AccentGradient") as Brush ?? BrushFor(State);
+            _progressPen = new Pen(progressBrush, 2);
+            _progressPen.Freeze();
+        }
 
-        dc.DrawLine(progressPen,
+        dc.DrawLine(_progressPen,
             new Point(0, mid),
             new Point(Math.Max(0.5, width * progress), mid));
     }
@@ -134,8 +140,11 @@ public sealed class PulseLine : FrameworkElement
 
     private Brush BrushFor(PulseState state)
     {
-        // Um mapa so de estado -> cor (auditoria 11, P1-1): antes, Idle e Running pintavam
-        // ambos com o magenta de interface; agora cada estado tem o seu token.
+        // Um mapa só de estado -> cor (auditoria 11, P1-1): antes, Idle e Running pintavam
+        // ambos com o magenta de interface; agora cada estado tem o seu token. Em cache (O8):
+        // FindResource por frame eram 3 resoluções de dicionário a 30 fps.
+        if (_stateBrushes.TryGetValue(state, out var cached)) return cached;
+
         string key = state switch
         {
             PulseState.Idle => "Brush.State.Idle",
@@ -145,7 +154,19 @@ public sealed class PulseLine : FrameworkElement
             _ => "Brush.State.Disconnected",
         };
 
-        return (Brush)(FindResource(key) ?? Brushes.Gray);
+        var brush = TryFindResource(key) as Brush ?? Brushes.Gray;
+        _stateBrushes[state] = brush;
+        return brush;
+    }
+
+    private Pen StatePen(PulseState state)
+    {
+        if (_statePens.TryGetValue(state, out var cached)) return cached;
+
+        var pen = new Pen(BrushFor(state), 1);
+        pen.Freeze();
+        _statePens[state] = pen;
+        return pen;
     }
 
     private void UpdateTimer()

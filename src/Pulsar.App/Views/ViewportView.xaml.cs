@@ -110,17 +110,43 @@ public partial class ViewportView : UserControl
             TryFit();
             if (_mapMode) BuildMap2D();
         };
-        SizeChanged += (_, _) => TryFit();
+
+        // O10: Encaixar/Mapa 2D reagendados para 150 ms depois do último evento de tamanho,
+        // não por pixel de arrasto — ZoomExtents caminha a cena inteira e o Mapa 2D
+        // recria dezenas de controles por célula.
+        _resizeDebounce = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(150),
+        };
+        _resizeDebounce.Tick += (_, _) =>
+        {
+            _resizeDebounce.Stop();
+            TryFit();
+            if (_mapMode) BuildMap2D();
+        };
+
+        SizeChanged += (_, _) =>
+        {
+            _resizeDebounce.Stop();
+            _resizeDebounce.Start();
+        };
         Unloaded += (_, _) => Detach();
 
         // A matrix precisa da area para escolher o tamanho da celula.
         Map2DArea.SizeChanged += (_, _) =>
         {
-            if (_mapMode) BuildMap2D();
+            _resizeDebounce.Stop();
+            _resizeDebounce.Start();
         };
     }
 
     private ProbeGrid? DisplayGrid() => _viewModel?.Probe.Grid;
+
+    // O10 (auditoria 09): resize não reenquadra a cena por pixel de arrasto.
+    private readonly DispatcherTimer _resizeDebounce;
+
+    // Gradiente do mapa (ver HeightGradient): construído uma vez, não a cada superfície.
+    private LinearGradientBrush? _heightGradient;
 
     private void AddProbeGridVisual()
     {
@@ -490,9 +516,14 @@ public partial class ViewportView : UserControl
     }
 
     /// <summary>Geometry identity of the map: a new one means a new scene.</summary>
+    /// <remarks>
+    /// O6 (auditoria 09): o Progress NÃO entra na chave — cada ponto sondado mudava a
+    /// identidade e re construía a cena inteira (placa, grade, eixos, malha, trilhas) por
+    /// ponto. O caminho incremental já atualiza a superfície por medição.
+    /// </remarks>
     private string MapKey() => DisplayGrid() is ProbeGrid grid
         ? FormattableString.Invariant(
-            $"{grid.Min.X:F3}|{grid.Min.Y:F3}|{grid.Max.X:F3}|{grid.Max.Y:F3}|{grid.SizeX}x{grid.SizeY}|{grid.Progress}")
+            $"{grid.Min.X:F3}|{grid.Min.Y:F3}|{grid.Max.X:F3}|{grid.Max.Y:F3}|{grid.SizeX}x{grid.SizeY}")
         : string.Empty;
 
     /// <summary>MinHeight read once per update: DisplayPoint asks for it on every segment.</summary>
@@ -714,6 +745,10 @@ public partial class ViewportView : UserControl
     /// <summary>Ciano → violeta → magenta como gradiente vetorial, para material 3D.</summary>
     private LinearGradientBrush HeightGradient()
     {
+        // O-construído uma vez (auditoria 09): o gradiente só depende do tema, não da
+        // superfície — antes era reconstruído (e re-"freeze"-ado) a cada mapa.
+        if (_heightGradient is not null) return _heightGradient;
+
         EnsurePalette();
 
         var brush = new LinearGradientBrush
@@ -728,6 +763,7 @@ public partial class ViewportView : UserControl
         brush.GradientStops.Add(new GradientStop(Blend(_paletteHigh, ThemeColor("Color.Bg0", Color.FromRgb(0x0D, 0x11, 0x17)), 0.22), 1));
         brush.Freeze();
 
+        _heightGradient = brush;
         return brush;
     }
 
@@ -967,14 +1003,21 @@ public partial class ViewportView : UserControl
         var drillPoints = new List<Point3D>();
         var depthBands = Enumerable.Range(0, 5).Select(_ => new List<Point3D>()).ToArray();
 
-        var cutSegments = _segments.Where(segment => segment.IsCut && segment.Kind != MotionSegmentKind.Rapid).ToArray();
-        double minCutDepth = cutSegments.Length == 0
-            ? 0
-            : cutSegments.Min(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
-        double maxCutDepth = cutSegments.Length == 0
-            ? 0
-            : cutSegments.Max(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
-        double depthRange = Math.Max(1e-6, maxCutDepth - minCutDepth);
+        double minCutDepth = 0, maxCutDepth = 0, depthRange = 1e-6;
+
+        // O4 (auditoria 09): min/max/Where custam uma passada O(N) e alocação por tick —
+        // e só servem ao modo estático. No modo progresso ninguém lê os resultados.
+        if (!progressMode)
+        {
+            var cutSegments = _segments.Where(segment => segment.IsCut && segment.Kind != MotionSegmentKind.Rapid).ToArray();
+            minCutDepth = cutSegments.Length == 0
+                ? 0
+                : cutSegments.Min(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
+            maxCutDepth = cutSegments.Length == 0
+                ? 0
+                : cutSegments.Max(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
+            depthRange = Math.Max(1e-6, maxCutDepth - minCutDepth);
+        }
 
         foreach (var segment in _segments)
         {

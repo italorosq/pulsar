@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Controls;
@@ -57,6 +58,13 @@ public partial class MainViewModel : ObservableObject
     public MachineViewModel Machine { get; }
     public BoardViewModel Board { get; }
     public SettingsViewModel Settings { get; }
+
+    /// <summary>O5 (auditoria 09): coalesce a rajada de PropertyChanged/Changed num único
+    /// refresh do shell a cada 200 ms, em vez de ~100-200 chamadas/s.</summary>
+    private readonly DispatcherTimer _shellRefresh = new(DispatcherPriority.Background)
+    {
+        Interval = TimeSpan.FromMilliseconds(200),
+    };
 
     public ObservableCollection<StepItem> Steps { get; } = new();
     public ObservableCollection<QueueItem> Queue { get; } = new();
@@ -130,11 +138,18 @@ public partial class MainViewModel : ObservableObject
         };
 
         Probe.MapUpdated += RefreshSteps;
-        Machine.PropertyChanged += (_, _) =>
+
+        _shellRefresh.Tick += (_, _) =>
         {
-            RefreshSteps();
+            _shellRefresh.Stop();
             RefreshMachineState();
+            RefreshSteps();
         };
+
+        // O5 (auditoria 09): o DRO muda ~10 propriedades por status report e cada uma
+        // disparava estes dois refreshes — com o Changed do serviço fazendo o mesmo de
+        // novo, ~100-200 chamadas/s. Coalescido num timer de 200 ms.
+        Machine.PropertyChanged += (_, _) => ScheduleShellRefresh();
 
         AppServices.Machine.Changed += OnServiceChanged;
 
@@ -171,11 +186,14 @@ public partial class MainViewModel : ObservableObject
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null) return;
 
-        dispatcher.BeginInvoke(() =>
-        {
-            RefreshMachineState();
-            RefreshSteps();
-        });
+        dispatcher.BeginInvoke(ScheduleShellRefresh);
+    }
+
+    /// <summary>O5: reagrupa a rajada de PropertyChanged/Changed num único refresh a cada 200 ms.</summary>
+    private void ScheduleShellRefresh()
+    {
+        _shellRefresh.Stop();
+        _shellRefresh.Start();
     }
 
     private void RefreshMachineState()

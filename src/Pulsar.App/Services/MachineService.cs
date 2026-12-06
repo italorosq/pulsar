@@ -1116,7 +1116,7 @@ public sealed class MachineService : IDisposable
             for (_simFilePosition = startAt; _simFilePosition < lines.Count; _simFilePosition++)
             {
                 source.Token.ThrowIfCancellationRequested();
-                await Task.Delay(35, source.Token);
+                await Task.Delay(100, source.Token);
                 Changed?.Invoke();
             }
         }
