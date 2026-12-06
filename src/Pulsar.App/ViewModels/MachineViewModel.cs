@@ -326,6 +326,27 @@ public partial class MachineViewModel : ObservableObject
     [RelayCommand]
     private void Simulate()
     {
+        // V14 (artifacts/audit/06-vm-review.md): entrar no simulador encerra a conexão real —
+        // com job ou probe em curso isso abandona a máquina (o buffer da GRBL continua e o
+        // spindle não recebe o M5 daqui).
+        if (!_service.IsSimulation && _service.IsConnected)
+        {
+            string estado = _service.IsStreaming ? "com um job EM EXECUÇÃO" : "conectada";
+            var answer = MessageBox.Show(
+                "Entrar no simulador encerra a conexão real (" + estado + ").\n\n" +
+                "Se um job estiver rodando, pare-o antes. Continuar?",
+                "Pulsar: simulador",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                _status("Simulador cancelado; a conexão real continua.");
+                return;
+            }
+        }
+
         _service.ConnectSimulator();
         _status("Simulador CNC conectado. Pode testar homing, zero, probe e execução.");
     }

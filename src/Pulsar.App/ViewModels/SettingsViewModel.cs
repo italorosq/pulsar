@@ -82,14 +82,36 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void Save()
     {
+        // S8 (artifacts/audit/07-safety-security.md): o preflight confia no perfil salvo —
+        // impossibilidades precisam ser recusadas AQUI, com o motivo, e não na hora de executar.
+        if (WidthMm <= 0 || HeightMm <= 0 || ZMm <= 0)
+        {
+            SavedMessage = "O curso de X, Y e Z precisa ser positivo.";
+            return;
+        }
+
+        if (MaxDepthMm <= 0 || MaxDepthMm >= ZMm)
+        {
+            SavedMessage = $"A profundidade de corte precisa ser positiva e menor que o curso Z (ate {ZMm:0.###} mm).";
+            return;
+        }
+
         if (ProbeMaxDepthMm <= MachineLimits.MinimumProbeDepthMm || ProbeMaxDepthMm > 50 || ProbeMaxDepthMm > ZMm)
         {
-            SavedMessage = $"A busca do probe deve ser maior que {MachineLimits.MinimumProbeDepthMm:0.###} mm e no m�ximo {Math.Min(50, ZMm):0.###} mm.";
+            SavedMessage = "A busca do probe deve ser maior que " + $"{MachineLimits.MinimumProbeDepthMm:0.###} mm e ficar abaixo de {Math.Min(50, ZMm):0.###} mm.";
             return;
         }
 
         var profile = new MachineProfile(
             MachineName, WidthMm, HeightMm, ZMm, WorkOriginXMm, WorkOriginYMm, MaxDepthMm, ProbeMaxDepthMm);
+
+        // A origem tem que descrever uma área de trabalho útil; sem isto o preflight bloquearia
+        // todo job com um perfil que a tela de Configurações aceitou sem reclamar.
+        if (!profile.ToLimits().IsUsable)
+        {
+            SavedMessage = "A origem de trabalho não descreve uma área útil dentro do curso da máquina.";
+            return;
+        }
 
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(profile, new JsonSerializerOptions { WriteIndented = true }));

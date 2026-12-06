@@ -122,6 +122,57 @@ public class GerberParserTests
         Assert.Equal(0.8, geometry.Bounds.MaxX, 2);
     }
 
+    /// <summary>
+    /// C8 (artifacts/audit/05-core-review.md): um índice de variável absurdo estourava o
+    /// int.Parse e derrubava o import com exceção crua. Ilegível ou fora do escopo avalia 0.
+    /// </summary>
+    [Fact]
+    public void ApertureMacro_AbsurdVariableIndex_EvaluatesZeroInsteadOfThrowing()
+    {
+        const string gerber = """
+            %FSLAX46Y46*%
+            %MOMM*%
+            %AMBig*
+            1,1,$99999999999999+0.5,0,0*%
+            %ADD10Big*%
+            G01*
+            D10*
+            X0Y0D03*
+            M02*
+            """;
+
+        var document = GerberParser.Parse(gerber);
+
+        Assert.True(document.Objects.Count > 0,
+            "o flash ainda é um objeto — diag: " + string.Join(" | ", document.Diagnostics));
+    }
+
+    /// <summary>
+    /// C8: primitiva degenerada (polígono sem vértices, medida que não é número) não pode
+    /// derrubar o import inteiro — ela é ignorada com aviso e o arquivo segue em frente.
+    /// </summary>
+    [Fact]
+    public void ApertureMacro_DegeneratePrimitive_WarnsInsteadOfThrowing()
+    {
+        const string gerber = """
+            %FSLAX46Y46*%
+            %MOMM*%
+            %AMDegen*
+            5,1,0,0,0,1*
+            1,1,notanumber,0,0*%
+            %ADD10Degen*%
+            G01*
+            D10*
+            X0Y0D03*
+            M02*
+            """;
+
+        var document = GerberParser.Parse(gerber);
+
+        Assert.True(document.Objects.Count > 0, "o flash ainda é um objeto");
+        Assert.NotEmpty(document.Diagnostics);
+    }
+
     [Fact]
     public void Region_IsFilled()
     {

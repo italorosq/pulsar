@@ -54,12 +54,24 @@ public sealed class ApertureMacro
                 continue;
             }
 
-            var shape = BuildPrimitive(code, values, warn);
-            if (shape is null) continue;
+            try
+            {
+                var shape = BuildPrimitive(code, values, warn);
 
-            bool hasExposure = code != 0 && values.Length > 0;
-            bool dark = !hasExposure || values[0] >= 0.5;
-            result = dark ? result.Union(shape) : result.Subtract(shape);
+                if (shape is null) continue;
+
+                bool hasExposure = code != 0 && values.Length > 0;
+                bool dark = !hasExposure || values[0] >= 0.5;
+                result = dark ? result.Union(shape) : result.Subtract(shape);
+            }
+            catch (Exception ex) when (ex is ArgumentException or ArithmeticException
+                or InvalidOperationException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+            {
+                // C8 (artifacts/audit/05-core-review.md): geometria degenerada (polígono sem
+                // vértices, medidas absurdas) não pode derrubar o import inteiro; a primitiva
+                // é ignorada com um aviso e o resto do macro segue.
+                warn?.Invoke($"Aperture macro {Name}: primitive {code} produced invalid geometry — {ex.Message}");
+            }
         }
 
         return result;

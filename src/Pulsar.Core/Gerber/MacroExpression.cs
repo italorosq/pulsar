@@ -126,7 +126,18 @@ internal sealed class MacroExpression
             _position++;
             int start = _position;
             while (!AtEnd && char.IsDigit(_text[_position])) _position++;
-            int index = int.Parse(_text[start.._position], CultureInfo.InvariantCulture);
+
+            // C8 (artifacts/audit/05-core-review.md): um índice absurdo ($99999999999999)
+            // estourava o int.Parse e derrubava o import com exceção crua; ilegível ou fora
+            // do escopo avalia 0.
+            // C8 (artifacts/audit/05-core-review.md): um índice absurdo ($99999999999999)
+            // estourava o int.Parse e derrubava o import com exceção crua; ilegível ou fora
+            // do escopo avalia 0.
+            if (!int.TryParse(_text[start.._position], NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
+            {
+                return 0;
+            }
+
             return index >= 1 && index <= _variables.Count ? _variables[index - 1] : 0;
         }
 

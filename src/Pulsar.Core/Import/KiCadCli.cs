@@ -104,9 +104,23 @@ public static class KiCadCli
         using var process = Process.Start(startInfo)
                             ?? throw new InvalidOperationException($"Could not start {executable}.");
 
-        string output = process.StandardOutput.ReadToEnd();
-        string error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
+        // C7 (artifacts/audit/05-core-review.md): os dois pipes precisam ser drenados em
+        // paralelo — um ReadToEnd síncrono em stdout entope o stderr (e vice-versa) e pendura
+        // o import para sempre. O timeout devolve o controle ao operador.
+        Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> errorTask = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit(10 * 60 * 1000))
+        {
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { /* já tinha saído entre a checagem e o kill */ }
+
+            throw new InvalidOperationException(
+                $"kicad-cli did not finish within 10 minutes: {string.Join(' ', arguments.Take(3))}…");
+        }
+
+        string output = outputTask.Result;
+        string error = errorTask.Result;
 
         if (process.ExitCode != 0)
         {
