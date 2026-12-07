@@ -19,8 +19,7 @@ direção visual: aprofundar o retrowave existente).
   **Quatro P0 de segurança de máquina:** S1 (`G53` passa), S2/C6 (`G10`/`G43.1`/`G38.x`
   passam verbatim), T6 (gate "parou cortando ⇒ homing" nunca armado), C1 (re-mill valida a
   área, não o movimento emitido).
-- **Fase 2 — P0s, P1 crash/gates, visual-safety COMPLETO, família pausa/troca/spindle/probe
-  e quick wins de perf (15 commits de código):** `90ac9d3` S1+S2 (G53/G10/G43.1/G38.x
+- **Fase 2 — COMPLETA (17 commits de código):** `90ac9d3` S1+S2 (G53/G10/G43.1/G38.x
   bloqueados) · `a61ba38` T6 + nasce o `Pulsar.App.Tests` · `a84fb5d` C1 · `7b3bd46` T2+T5 ·
   `a59e120` V13 · `6dc0427` V1+T3/V12+S12 **+ achado: compensação dupla do re-mill** ·
   `22aad45` V14+S8+C7+C8 · `f5adb88` visual-safety (Color.State*, emergência OnAccent, um
@@ -34,14 +33,19 @@ direção visual: aprofundar o retrowave existente).
   auto-teste de triângulo no início (pixel central), toggle Auto/GPU/Software nas
   Configurações persistido no settings.json, `PULSAR_GPU=1/0` continua forçando. Nesta
   máquina o Auto escolheu GPU e a captura do mill saiu com mais conteúdo que o baseline
-  software (185 vs 171 KB).
-- **Próximo da Fase 2:** **SP1** trilhas de progresso incrementais por `SourceLine` (o tick
-  de 180 ms ainda revarre todos os N — busca binária + append de delta) · **SP2** carga
-  assíncrona com parse único (O3: 3-4 parses síncronos na UI thread; mitigação mínima:
-  `Task.Run` no `LoadPath`) → fase visual por telas (MillView por estado, barra de status
-  com severidade, jog unificado) → verificação final (verification-loop) + capturas "depois"
-  completas. Pendências no vendado (documentar no sync-upstream): S3 error:N silencioso,
-  S4 linha ≥126, O7 cache de MinHeight/MaxHeight.
+  software (185 vs 171 KB) · `1112631` **SP1**: trilhas de progresso incrementais — o
+  pendente é desenhado uma vez e o tick de 180 ms só move a cabeça (busca binária por
+  `SourceLine` + append do delta; scrub volta e reconstrói); `InvalidatePathLayers` unifica
+  as duas caches · `31615b4` **SP2**: carga assíncrona — `ParseFile` é puro e roda no pool,
+  `LoadPathAsync` aplica tudo na UI; `LoadPath` sincrono fica para captura/testes.
+- **Fase 2 fechada — verificação final executada:** build sem erros; 229+1 Core, 12 App,
+  593 upstream, 9 legacy; capturas "depois" completas (20, espelhando o "antes") em
+  `artifacts/shots/after/`. Pendências no vendado (documentar no sync-upstream): S3 error:N
+  silencioso, S4 linha ≥126, O7 cache de MinHeight/MaxHeight.
+- **Próximo — Fase 3 (visual por telas, refinamento; não é defeito):** MillView por estado
+  (pronto → executando → evento), barra de status com severidade (o canal `_status` precisa
+  de um enum), jog unificado (cluster do Origin × barra do shell). Depois: validação física
+  na TTC450 (probe/homing ainda não validados em hardware).
 
 ## Decisões travadas
 
@@ -295,12 +299,12 @@ direção visual: aprofundar o retrowave existente).
 
 ## Testes
 
-- `Pulsar.Core.Tests`: 229 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 11 verdes — gates
-  de Stop (T6 + M5 best-effort), simulador (T2/T5), ciclo de vida do arquivo (T3/S12) e a
-  pausa fantasma do SetFile (V4, provada vermelha sem o fix); FakeGrbl do upstream ligado
-  por fonte, conecta por `MachineService.Connect(MachineSettings)` no loopback TCP (esperar
-  `Status == Idle` após conectar, senão o banner assíncrono abandona o `$H`). Testes do
-  núcleo de comunicação: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
+- `Pulsar.Core.Tests`: 229 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 12 verdes — gates
+  de Stop (T6 + M5 best-effort), simulador (T2/T5), ciclo de vida do arquivo (T3/S12/V2),
+  pausa fantasma do SetFile (V4, provada vermelha sem o fix) e a carga assíncrona (SP2);
+  FakeGrbl do upstream ligado por fonte, conecta por `MachineService.Connect(MachineSettings)`
+  no loopback TCP (esperar `Status == Idle` após conectar, senão o banner assíncrono abandona
+  o `$H`). Testes do núcleo de comunicação: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
 ## Próximos passos
 
