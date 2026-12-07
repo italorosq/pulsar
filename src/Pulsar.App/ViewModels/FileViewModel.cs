@@ -51,7 +51,7 @@ public partial class FileViewModel : ObservableObject
     [ObservableProperty] private int warningCount;
 
     [RelayCommand]
-    private void Open()
+    private async Task Open()
     {
         var dialog = new OpenFileDialog
         {
@@ -59,7 +59,7 @@ public partial class FileViewModel : ObservableObject
             Filter = "G-code (*.nc;*.ngc;*.tap;*.gcode)|*.nc;*.ngc;*.tap;*.gcode|Todos os arquivos (*.*)|*.*",
         };
 
-        if (dialog.ShowDialog() == true) LoadPath(dialog.FileName);
+        if (dialog.ShowDialog() == true) await LoadPathAsync(dialog.FileName);
     }
 
     /// <summary>
@@ -79,6 +79,58 @@ public partial class FileViewModel : ObservableObject
             return;
         }
 
+        ApplyLoadOutcome(ParseFile(path));
+    }
+
+    /// <summary>
+    /// SP2 (artifacts/audit/09-perf-review.md): os 3-4 parses do pipeline (sanitize, FromList,
+    /// GetGCode e a cópia normalizada) rodavam na thread da UI e travavam a janela em arquivos
+    /// grandes. Aqui o trabalho pesado roda no pool; o ParseFile é puro e a aplicação na UI
+    /// (propriedades e eventos) fica na thread certa.
+    /// </summary>
+    public async Task LoadPathAsync(string path)
+    {
+        if (LoadGuard?.Invoke() is string refused)
+        {
+            Info = refused;
+            return;
+        }
+
+        Info = "Carregando " + Path.GetFileName(path) + "...";
+
+        var outcome = await Task.Run(() => ParseFile(path));
+        ApplyLoadOutcome(outcome);
+    }
+
+    private enum LoadStatus
+    {
+        Loaded,
+        Refused,
+        Failed,
+    }
+
+    /// <summary>Resultado puro de uma carga; nada aqui toca propriedades observáveis.</summary>
+    private sealed record LoadOutcome(
+        LoadStatus Status,
+        GCodeFile? File,
+        IReadOnlyList<MotionSegment> Segments,
+        string FileName,
+        string Info,
+        string Warnings,
+        int WarningCount,
+        string BoundsInfo,
+        string CutLengthInfo,
+        string RapidLengthInfo,
+        string DepthInfo,
+        string DepthsInfo,
+        string ToolsInfo,
+        string PhasesInfo,
+        string? FailureReason);
+
+    private static LoadOutcome ParseFile(string path)
+    {
+        string fileName = Path.GetFileName(path);
+
         try
         {
             // O parser vendorizado perde `X.5`, ignora `G4` sem P e aceita G18/G91 que a GRBL recusa.
@@ -89,33 +141,26 @@ public partial class FileViewModel : ObservableObject
 
             if (sanitized.Blocks.Count > 0)
             {
-                File = null;
-                Segments = Array.Empty<MotionSegment>();
-                HasFile = false;
-                FileName = Path.GetFileName(path);
-                WarningCount = sanitized.Blocks.Count;
-                Warnings = string.Join(" · ", sanitized.Blocks);
-                Info = "Arquivo recusado: " + sanitized.Blocks[0];
-                return;
+                return new LoadOutcome(
+                    LoadStatus.Refused, null, Array.Empty<MotionSegment>(), fileName,
+                    "Arquivo recusado: " + sanitized.Blocks[0],
+                    string.Join(" · ", sanitized.Blocks), sanitized.Blocks.Count,
+                    "—", "—", "—", "—", "—", "Ferramenta não declarada", "—",
+                    FailureReason: null);
             }
 
             var file = GCodeFile.FromList(ToolChangeMap.Normalize(sanitized.Lines));
-            file.FileName = Path.GetFileName(path);
+            file.FileName = fileName;
             file.FilePath = Path.GetFullPath(path);
 
-            File = file;
-            FileName = Path.GetFileName(path);
-
             var (min, max) = file.CuttingBounds;
-            Info = $"{max.X - min.X:0.##} × {max.Y - min.Y:0.##} mm · " +
+            string info = $"{max.X - min.X:0.##} × {max.Y - min.Y:0.##} mm · " +
                    $"{file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm} · " +
                    $"{file.Phases.Count} fase(s)" +
                    (sanitized.Fixes.Count > 0 ? $" · {sanitized.Fixes.Count} correção(ões)" : "");
 
-            Warnings = string.Join(" · ", file.Warnings);
-            WarningCount = file.Warnings.Count;
-            BoundsInfo = $"X {min.X:0.##}…{max.X:0.##} · Y {min.Y:0.##}…{max.Y:0.##} mm";
-            PhasesInfo = file.Phases.Count == 1
+            string boundsInfo = $"X {min.X:0.##}…{max.X:0.##} · Y {min.Y:0.##}…{max.Y:0.##} mm";
+            string phasesInfo = file.Phases.Count == 1
                 ? $"1 operação · {file.TotalTime:hh\\:mm} estimado"
                 : $"{file.Phases.Count} operações · {file.TotalTime:hh\\:mm} estimado";
 
@@ -136,42 +181,71 @@ public partial class FileViewModel : ObservableObject
                 .OrderBy(z => z)
                 .ToArray();
 
-            CutLengthInfo = $"{cutLength:0.#} mm";
-            RapidLengthInfo = $"{rapidLength:0.#} mm";
-            DepthInfo = $"Z −{deepest:0.###} mm";
-            DepthsInfo = depthLevels.Length == 0
-                ? "Sem passadas abaixo de Z0"
-                : "Passadas " + string.Join(" / ", depthLevels.Select(z => $"Z{z:0.##}")) + " mm";
-
             var toolNumbers = file.Toolpath.OfType<TCode>()
                 .Select(tool => tool.ToolNumber)
                 .Distinct()
                 .OrderBy(number => number)
                 .ToArray();
-            ToolsInfo = toolNumbers.Length == 0
-                ? "Ferramenta não declarada"
-                : string.Join(" · ", toolNumbers.Select(number => $"T{number}"));
 
-            // Use the same normalized stream that MachineViewModel sends to GRBL, so SourceLine
-            // aligns with FilePosition and the offline timeline.
+            // O mesmo stream normalizado que o MachineViewModel envia à GRBL: SourceLine casa
+            // com o FilePosition e com a linha do tempo offline.
             var normalized = GCodeFile.FromList(file.GetGCode());
-            Segments = BuildSegments(normalized);
-            HasFile = true;
-            FileChanged?.Invoke(this, file);
+            var segments = BuildSegments(normalized);
+
+            return new LoadOutcome(
+                LoadStatus.Loaded, file, segments, fileName,
+                info,
+                string.Join(" · ", file.Warnings), file.Warnings.Count,
+                boundsInfo,
+                $"{cutLength:0.#} mm",
+                $"{rapidLength:0.#} mm",
+                $"Z −{deepest:0.###} mm",
+                depthLevels.Length == 0
+                    ? "Sem passadas abaixo de Z0"
+                    : "Passadas " + string.Join(" / ", depthLevels.Select(z => $"Z{z:0.##}")) + " mm",
+                toolNumbers.Length == 0
+                    ? "Ferramenta não declarada"
+                    : string.Join(" · ", toolNumbers.Select(number => $"T{number}")),
+                phasesInfo,
+                FailureReason: null);
         }
         catch (Exception ex)
         {
-            // S12: antes, o File/Segments antigos sobreviviam com HasFile=false — a ficha
-            // dizia que não havia arquivo enquanto o Mill continuava com o anterior pronto
-            // para Executar. O estado fica coerente e o Mill é avisado para esquecer.
-            File = null;
-            Segments = Array.Empty<MotionSegment>();
-            HasFile = false;
-            FileName = Path.GetFileName(path);
-            WarningCount = 0;
-            Warnings = string.Empty;
-            Info = "Falha ao abrir: " + ex.Message;
-            LoadFailed?.Invoke(Path.GetFileName(path), ex.Message);
+            // S12: o estado fica coerente (nada do arquivo anterior sobrevive) e o Mill é
+            // avisado para esquecer o anterior via LoadFailed.
+            return new LoadOutcome(
+                LoadStatus.Failed, null, Array.Empty<MotionSegment>(), fileName,
+                "Falha ao abrir: " + ex.Message,
+                string.Empty, 0,
+                "—", "—", "—", "—", "—", "Ferramenta não declarada", "—",
+                FailureReason: ex.Message);
+        }
+    }
+
+    private void ApplyLoadOutcome(LoadOutcome outcome)
+    {
+        File = outcome.File;
+        Segments = outcome.Segments;
+        HasFile = outcome.Status == LoadStatus.Loaded;
+        FileName = outcome.FileName;
+        Info = outcome.Info;
+        Warnings = outcome.Warnings;
+        WarningCount = outcome.WarningCount;
+        BoundsInfo = outcome.BoundsInfo;
+        CutLengthInfo = outcome.CutLengthInfo;
+        RapidLengthInfo = outcome.RapidLengthInfo;
+        DepthInfo = outcome.DepthInfo;
+        DepthsInfo = outcome.DepthsInfo;
+        ToolsInfo = outcome.ToolsInfo;
+        PhasesInfo = outcome.PhasesInfo;
+
+        if (outcome.Status == LoadStatus.Loaded && outcome.File is not null)
+        {
+            FileChanged?.Invoke(this, outcome.File);
+        }
+        else if (outcome.Status == LoadStatus.Failed && outcome.FailureReason is not null)
+        {
+            LoadFailed?.Invoke(outcome.FileName, outcome.FailureReason);
         }
     }
 

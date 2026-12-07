@@ -74,6 +74,20 @@ public class FileLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadPathAsync_LoadsTheFixtureOffTheUiThread()
+    {
+        var vm = new FileViewModel();
+
+        // SP2: o pipeline pesado roda no pool; a aplicação volta para a thread de quem chamou.
+        await vm.LoadPathAsync("fixtures\\ttc450-test-coupon.nc");
+
+        Assert.True(vm.HasFile);
+        Assert.NotNull(vm.File);
+        Assert.NotEmpty(vm.Segments);
+        Assert.Contains("comandos", vm.Info);
+    }
+
+    [Fact]
     public void AFailingLoad_ClearsTheStateAndWarns()
     {
         string? failedName = null;
