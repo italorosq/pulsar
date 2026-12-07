@@ -80,6 +80,15 @@ public partial class ViewportView : UserControl
     private bool _mapMode;
     private bool _buildingMap2D;
     private bool _staticPathLayersReady;
+
+    // SP1 (auditoria 09): cabeça do progresso incremental. O "pendente" é desenhado uma vez
+    // (BuildProgressLayers); cada tick só move a cabeça (append do delta, busca binária).
+    private bool _progressLayersReady;
+    private int _progressCompletedCount;
+    private Point3DCollection? _progressPairs;
+    private int[] _progressLines = Array.Empty<int>();
+    private LinesVisual3D? _progressCompleted;
+    private LinesVisual3D? _progressActive;
     private string _mapKey = string.Empty;
 
     /// <summary>
@@ -282,7 +291,7 @@ public partial class ViewportView : UserControl
                 return;
             }
 
-            _staticPathLayersReady = false;
+            InvalidatePathLayers();
             UpdateMapSurface();
             UpdatePathLayers();
             UpdateToolMarker();
@@ -294,7 +303,7 @@ public partial class ViewportView : UserControl
     private void BuildScene()
     {
         ClearScene();
-        _staticPathLayersReady = false;
+        InvalidatePathLayers();
         CalculateBounds();
         RefreshMapMetrics();
 
@@ -390,6 +399,7 @@ public partial class ViewportView : UserControl
         _layers.Clear();
         _toolMarker = null;
         _staticPathLayersReady = false;
+        _progressLayersReady = false;
     }
 
     private void AddVisual(string layer, Visual3D visual)
@@ -402,6 +412,16 @@ public partial class ViewportView : UserControl
 
         visuals.Add(visual);
         if (_layerVisibility.GetValueOrDefault(layer, true)) Viewport.Children.Add(visual);
+    }
+
+    /// <summary>
+    /// SP1: um rebuild estático ou uma mudança de geometria invalida as duas caches de trilha
+    /// (a estática e a cabeça do progresso) — sem isto o progresso seguiria com o desenho velho.
+    /// </summary>
+    private void InvalidatePathLayers()
+    {
+        _staticPathLayersReady = false;
+        _progressLayersReady = false;
     }
 
     private void ClearLayer(string layer)
@@ -976,8 +996,30 @@ public partial class ViewportView : UserControl
     private void UpdatePathLayers()
     {
         bool progressMode = _viewModel?.Machine.VisualLine >= 0;
-        if (!progressMode && _staticPathLayersReady) return;
 
+        if (!progressMode)
+        {
+            if (_staticPathLayersReady) return;
+            BuildStaticPathLayers();
+            return;
+        }
+
+        // SP1 (auditoria 09): o tick de progresso era um rebuild TOTAL — limpava as camadas,
+        // re-iterava todos os N segmentos e recriava 6-7 LinesVisual3D a cada 180 ms (LOH +
+        // re-adição da cena). Agora o "pendente" é desenhado UMA vez e o tick só move a
+        // cabeça: busca binária sobre as linhas + append do delta.
+        int currentLine = _viewModel?.Machine.VisualLine ?? -1;
+
+        if (!_progressLayersReady)
+        {
+            BuildProgressLayers();
+        }
+
+        UpdateProgressHead(currentLine);
+    }
+
+    private void BuildStaticPathLayers()
+    {
         ClearLayer("cuts");
         ClearLayer("rapids");
 
@@ -986,38 +1028,22 @@ public partial class ViewportView : UserControl
         RefreshMapMetrics();
 
         var process = ProcessColor();
-        int currentLine = _viewModel?.Machine.VisualLine ?? -1;
-
-        Color doneColor = Color.FromArgb(132, 0xFF, 0x3D, 0x9A);
-        Color pendingColor = progressMode
-            ? ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F))
-            : process;
-        Color rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
+        var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
         rapidColor.A = 125;
 
-        var completed = new List<Point3D>();
-        var pending = new List<Point3D>();
-        var active = new List<Point3D>();
         var feedLinks = new List<Point3D>();
         var rapids = new List<Point3D>();
         var drillPoints = new List<Point3D>();
         var depthBands = Enumerable.Range(0, 5).Select(_ => new List<Point3D>()).ToArray();
 
-        double minCutDepth = 0, maxCutDepth = 0, depthRange = 1e-6;
-
-        // O4 (auditoria 09): min/max/Where custam uma passada O(N) e alocação por tick —
-        // e só servem ao modo estático. No modo progresso ninguém lê os resultados.
-        if (!progressMode)
-        {
-            var cutSegments = _segments.Where(segment => segment.IsCut && segment.Kind != MotionSegmentKind.Rapid).ToArray();
-            minCutDepth = cutSegments.Length == 0
-                ? 0
-                : cutSegments.Min(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
-            maxCutDepth = cutSegments.Length == 0
-                ? 0
-                : cutSegments.Max(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
-            depthRange = Math.Max(1e-6, maxCutDepth - minCutDepth);
-        }
+        var cutSegments = _segments.Where(segment => segment.IsCut && segment.Kind != MotionSegmentKind.Rapid).ToArray();
+        double minCutDepth = cutSegments.Length == 0
+            ? 0
+            : cutSegments.Min(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
+        double maxCutDepth = cutSegments.Length == 0
+            ? 0
+            : cutSegments.Max(segment => Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z)));
+        double depthRange = Math.Max(1e-6, maxCutDepth - minCutDepth);
 
         foreach (var segment in _segments)
         {
@@ -1040,35 +1066,16 @@ public partial class ViewportView : UserControl
                 continue;
             }
 
-            if (!progressMode)
-            {
-                double depth = Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z));
-                double ratio = (depth - minCutDepth) / depthRange;
-                int band = Math.Clamp((int)Math.Round(ratio * (depthBands.Length - 1)), 0, depthBands.Length - 1);
-                AddPair(depthBands[band], DisplayPoint(segment.Start), DisplayPoint(segment.End));
-            }
-            else
-            {
-                var destination = segment.SourceLine > currentLine
-                    ? pending
-                    : segment.SourceLine < currentLine ? completed : active;
-                AddPair(destination, DisplayPoint(segment.Start), DisplayPoint(segment.End));
-            }
+            double depth = Math.Max(Math.Abs(segment.Start.Z), Math.Abs(segment.End.Z));
+            double ratio = (depth - minCutDepth) / depthRange;
+            int band = Math.Clamp((int)Math.Round(ratio * (depthBands.Length - 1)), 0, depthBands.Length - 1);
+            AddPair(depthBands[band], DisplayPoint(segment.Start), DisplayPoint(segment.End));
         }
 
-        if (progressMode)
+        for (int band = 0; band < depthBands.Length; band++)
         {
-            AddVisual("cuts", CreateLines(completed, doneColor, 1.5));
-            AddVisual("cuts", CreateLines(pending, pendingColor, 1.6));
-            AddVisual("cuts", CreateLines(active, process, 2.7));
-        }
-        else
-        {
-            for (int band = 0; band < depthBands.Length; band++)
-            {
-                Color depthColor = ShadeProcessColor(process, 0.52 + 0.12 * band);
-                AddVisual("cuts", CreateLines(depthBands[band], depthColor, 2.25));
-            }
+            Color depthColor = ShadeProcessColor(process, 0.52 + 0.12 * band);
+            AddVisual("cuts", CreateLines(depthBands[band], depthColor, 2.25));
         }
 
         AddVisual("cuts", CreateLines(feedLinks, rapidColor, 1.15));
@@ -1077,7 +1084,7 @@ public partial class ViewportView : UserControl
         {
             var points = new PointsVisual3D
             {
-                Color = progressMode ? pendingColor : process,
+                Color = process,
                 Size = 5,
             };
             foreach (var point in drillPoints) points.Points.Add(point);
@@ -1085,7 +1092,154 @@ public partial class ViewportView : UserControl
         }
 
         AddVisual("rapids", CreateLines(rapids, rapidColor, 0.85));
-        if (!progressMode) _staticPathLayersReady = true;
+
+        _staticPathLayersReady = true;
+        _progressLayersReady = false;
+    }
+
+    /// <summary>
+    /// Desenha uma vez o que não muda durante o job: o caminho pendente inteiro (o concluído
+    /// é pintado por cima, mais largo), os avanços, os furos e os rapids. Também prepara o
+    /// array de pares em coordenadas de cena e a linha de origem de cada segmento para a
+    /// busca binária da cabeça.
+    /// </summary>
+    private void BuildProgressLayers()
+    {
+        ClearLayer("cuts");
+        ClearLayer("rapids");
+
+        _progressPairs = new Point3DCollection();
+        _progressLines = Array.Empty<int>();
+        _progressCompletedCount = 0;
+        _progressCompleted = null;
+        _progressActive = null;
+        _staticPathLayersReady = false;
+
+        if (_segments.Count == 0)
+        {
+            _progressLayersReady = true;
+            return;
+        }
+
+        RefreshMapMetrics();
+
+        var pendingColor = ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F));
+        var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
+        rapidColor.A = 125;
+        Color doneColor = Color.FromArgb(132, 0xFF, 0x3D, 0x9A);
+
+        var pending = new List<Point3D>();
+        var feedLinks = new List<Point3D>();
+        var rapids = new List<Point3D>();
+        var drillPoints = new List<Point3D>();
+        var lines = new List<int>();
+
+        foreach (var segment in _segments)
+        {
+            if (segment.Kind == MotionSegmentKind.Rapid)
+            {
+                AddDashed(rapids, segment.Start, segment.End);
+                continue;
+            }
+
+            if (!segment.IsCut)
+            {
+                AddPair(feedLinks, DisplayPoint(segment.Start), DisplayPoint(segment.End));
+                continue;
+            }
+
+            if (Math.Abs(segment.Start.X - segment.End.X) < 1e-7
+                && Math.Abs(segment.Start.Y - segment.End.Y) < 1e-7)
+            {
+                drillPoints.Add(DisplayPoint(new Point3D(segment.Start.X, segment.Start.Y, 0.04)));
+                continue;
+            }
+
+            var a = DisplayPoint(segment.Start);
+            var b = DisplayPoint(segment.End);
+            lines.Add(segment.SourceLine);
+            pending.Add(a);
+            pending.Add(b);
+            _progressPairs.Add(a);
+            _progressPairs.Add(b);
+        }
+
+        _progressLines = lines.ToArray();
+
+        AddVisual("cuts", CreateLines(pending, pendingColor, 1.6));
+
+        if (drillPoints.Count > 0)
+        {
+            var points = new PointsVisual3D
+            {
+                Color = pendingColor,
+                Size = 5,
+            };
+            foreach (var point in drillPoints) points.Points.Add(point);
+            AddVisual("cuts", points);
+        }
+
+        AddVisual("cuts", CreateLines(feedLinks, rapidColor, 1.15));
+        AddVisual("rapids", CreateLines(rapids, rapidColor, 0.85));
+
+        // Cabeça do progresso: o concluído cresce por append (mais largo que o pendente, para
+        // cobri-lo); o ativo desenha no máximo os segmentos da linha atual.
+        _progressCompleted = CreateLines(Array.Empty<Point3D>(), doneColor, 2.0);
+        AddVisual("cuts", _progressCompleted);
+        _progressActive = CreateLines(Array.Empty<Point3D>(), ProcessColor(), 2.7);
+        AddVisual("cuts", _progressActive);
+
+        _progressLayersReady = true;
+    }
+
+    private void UpdateProgressHead(int currentLine)
+    {
+        if (_progressPairs is null || _progressLines is null
+            || _progressCompleted is null || _progressActive is null)
+        {
+            return;
+        }
+
+        // Busca binária: _segments vem em ordem de SourceLine (BuildSegments percorre o arquivo).
+        int lo = 0, hi = _progressLines.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_progressLines[mid] < currentLine) lo = mid + 1; else hi = mid;
+        }
+
+        int completedCount = lo;
+        int activeEnd = lo;
+        while (activeEnd < _progressLines.Length && _progressLines[activeEnd] == currentLine)
+        {
+            activeEnd++;
+        }
+
+        if (completedCount >= _progressCompletedCount)
+        {
+            // O job só avança: acrescenta apenas os pares novos (O(delta)).
+            for (int i = _progressCompletedCount * 2; i < completedCount * 2; i++)
+            {
+                _progressCompleted.Points.Add(_progressPairs[i]);
+            }
+        }
+        else
+        {
+            // Volta (scrub da prévia) ou primeira pintura: reconstrói a cabeça concluída.
+            _progressCompleted.Points.Clear();
+            for (int i = 0; i < completedCount * 2; i++)
+            {
+                _progressCompleted.Points.Add(_progressPairs[i]);
+            }
+        }
+
+        _progressCompletedCount = completedCount;
+
+        _progressActive.Points.Clear();
+        for (int i = completedCount * 2; i < activeEnd * 2; i++)
+        {
+            _progressActive.Points.Add(_progressPairs[i]);
+        }
     }
 
     private Point3D DisplayPoint(Point3D point) => DisplayPoint(point, rapid: false);
@@ -1316,7 +1470,7 @@ public partial class ViewportView : UserControl
         if (layer != "map" && layer != "probe") return;
 
         // The surface sets the height the toolpath rides on, so the paths follow the toggle.
-        _staticPathLayersReady = false;
+        InvalidatePathLayers();
         if (layer == "probe")
         {
             ClearLayer("probe");
@@ -1333,7 +1487,7 @@ public partial class ViewportView : UserControl
             || !double.TryParse(value, out double exaggeration)) return;
 
         _zExaggeration = exaggeration;
-        _staticPathLayersReady = false;
+        InvalidatePathLayers();
         UpdateMapSurface();
         UpdatePathLayers();
         UpdateToolMarker();
