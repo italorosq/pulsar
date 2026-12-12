@@ -240,33 +240,23 @@
                     ToolTip="Limpar o alarme de trava do GRBL" />
         </Grid>
 
-        <!-- ============================ Probe Z ============================ -->
-        <TextBlock Text="PROBE Z" Style="{StaticResource Micro}" Margin="0,16,0,8" />
-
-        <Grid>
+        <!-- ============================ Zero com a bolacha ============================ -->
+        <TextBlock Text="ZERO DA FERRAMENTA (BOLACHA)" Style="{StaticResource Micro}" Margin="0,16,0,8" />
+        <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap"
+                   Text="Com a fresa presa: leve-a até o ponto de referência do mapa, ponha a bolacha embaixo, prenda a garra na fresa e desça até 2–5 mm. O Z0 fica no cobre da referência; espessura, avanços e busca estão em Configurações." />
+        <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                <TextBlock Text="Busca do probe (mm)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding ProbeDepth, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Margin="4,0,0,0">
-                <TextBlock Text="Avanço (mm/min)" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding ProbeFeed, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
-            </StackPanel>
+            <Button Grid.Column="0" Content="Ir para a referência" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding GoToReferenceCommand}" Height="32" />
+            <Button Grid.Column="2" Content="Ir para troca" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding GoToToolChangeCommand}" Height="32"
+                    ToolTip="Sobe até o topo do Z e vai para a posição de troca configurada." />
         </Grid>
-
-        <StackPanel Margin="0,8,0,0">
-            <TextBlock Text="Espessura da placa de toque (mm)" Style="{StaticResource Label}" />
-            <TextBox Text="{Binding ProbeThickness, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
-            <TextBlock Text="0 quando a ponta toca direto no cobre. Com placa de 1 mm, o zero fica 1 mm abaixo do contato."
-                       Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
-        </StackPanel>
-
-        <Button Content="Sondar Z e zerar no contato" Style="{StaticResource BtnPrimary}"
-                Command="{Binding ProbeZCommand}" Margin="0,8,0,0" Height="32"
-                HorizontalAlignment="Stretch" />
+        <Button Content="Zerar com a bolacha" Style="{StaticResource BtnPrimary}"
+                Command="{Binding PlateZeroCommand}" Margin="0,8,0,0" Height="32" HorizontalAlignment="Stretch" />
     </StackPanel>
 </UserControl>

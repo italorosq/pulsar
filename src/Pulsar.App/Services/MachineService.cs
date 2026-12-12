@@ -179,6 +179,30 @@ public sealed class MachineService : IDisposable
         _pendingAutoResume = false;
     }
 
+    /// <summary>
+    /// Depois de uma troca de ferramenta a máquina pode estar em qualquer lugar (posição de troca,
+    /// bolacha): sobe em Z seguro e volta ao XY em que o arquivo parou antes de retomar, para a linha
+    /// seguinte nunca cortar em diagonal a partir dali.
+    /// </summary>
+    public async Task<string?> RepositionForResumeAsync(double safeZ, CancellationToken ct = default)
+    {
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+        if (machine.FilePosition >= machine.File.Count) return null;
+
+        var plan = RunFromLinePlanner.Plan(machine.File, machine.FilePosition, safeZ);
+        if (!plan.CanRun) return plan.Problem;
+
+        foreach (string line in plan.Prologue)
+        {
+            var reply = await machine.SendAsync(line, 60_000, ct).ConfigureAwait(false);
+            if (!reply.Ran) return $"A GRBL recusou {line}: {reply.Rejection?.ToString() ?? reply.Answer.ToString()}.";
+        }
+
+        var sync = await machine.SendAsync("G4 P0", 120_000, ct).ConfigureAwait(false);
+        return sync.Ran ? null : "A máquina não confirmou o reposicionamento.";
+    }
+
     /// <summary>Retoma o arquivo do ponto onde parou (o M6 deixou Mode em Manual).</summary>
     public bool ResumeFile()
     {
@@ -629,6 +653,26 @@ public sealed class MachineService : IDisposable
         _zeroZ |= zero.ZSet;
         Changed?.Invoke();
         return new(true, null);
+    }
+
+    /// <summary>
+    /// A routine (touch plate) wrote the Z work offset itself: read it back from GRBL, persist it and
+    /// count Z as zeroed.
+    /// </summary>
+    public async Task<string?> AcceptRoutineZeroZAsync(CancellationToken ct = default)
+    {
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+
+        if (!await machine.RefreshWorkOffsetsAsync(Constants.WorkOffsetQueryTimeoutMs, ct).ConfigureAwait(false))
+        {
+            return "A GRBL não confirmou o novo zero de Z.";
+        }
+
+        SaveZeroFromMachine(false, false, true);
+        _zeroZ = true;
+        Changed?.Invoke();
+        return null;
     }
 
     public void ForgetSavedZero()

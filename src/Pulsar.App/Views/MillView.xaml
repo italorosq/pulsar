@@ -43,8 +43,19 @@
                            Foreground="{StaticResource Brush.Warn}" />
                 <TextBlock Text="{Binding ToolChangeMessage}" FontSize="12" FontWeight="SemiBold"
                            Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                <TextBlock Text="Zere o Z da ferramenta nova em Origem → Sondar Z. O job só retoma depois disso."
+                <TextBlock Text="Spindle desligado → Ir para troca → troque a fresa → Zerar com a bolacha (no ponto de referência) → retire a bolacha → Trocar e continuar."
                            Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Content="Ir para troca" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding GoToToolChangeCommand}" Height="32" />
+                    <Button Grid.Column="2" Content="Zerar com a bolacha" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding PlateZeroCommand}" Height="32" />
+                </Grid>
                 <CheckBox Content="Exigir zero de Z antes de retomar"
                           IsChecked="{Binding RequireZeroAfterToolChange}" Margin="0,8,0,0" />
                 <Grid Margin="0,8,0,0">

@@ -64,6 +64,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double probeClearanceMm = 2;
     [ObservableProperty] private double plateThicknessMm;
 
+    /// <summary>Spindle position for tool changes, machine coordinates; null = not set.</summary>
+    [ObservableProperty] private double? toolChangeX;
+    [ObservableProperty] private double? toolChangeY;
+    [ObservableProperty] private double? toolChangeZ;
+
     // Curso em coordenadas de máquina (MPos), para os movimentos G53 das rotinas.
     [ObservableProperty] private double envelopeXMin = -450;
     [ObservableProperty] private double envelopeXMax;
@@ -117,6 +122,27 @@ public partial class SettingsViewModel : ObservableObject
         ProbeSearchMm = probe.MaxSearchMm;
         ProbeClearanceMm = probe.ClearanceMm;
         PlateThicknessMm = probe.PlateThicknessMm;
+        ToolChangeX = probe.ToolChangePosition?.X;
+        ToolChangeY = probe.ToolChangePosition?.Y;
+        ToolChangeZ = probe.ToolChangePosition?.Z;
+    }
+
+    /// <summary>The spindle's current machine position becomes the tool-change position (save after).</summary>
+    [RelayCommand]
+    private void RecordToolChangePosition()
+    {
+        var machine = Pulsar.App.Services.AppServices.Machine;
+        if (!machine.IsConnected || !machine.IsHomed)
+        {
+            SavedMessage = "Conecte e faça homing antes de gravar a posição de troca.";
+            return;
+        }
+
+        var p = machine.MachinePosition;
+        ToolChangeX = Math.Round(p.X, 3);
+        ToolChangeY = Math.Round(p.Y, 3);
+        ToolChangeZ = Math.Round(p.Z, 3);
+        SavedMessage = "Posição de troca lida da máquina. Clique em Salvar.";
     }
 
     /// <summary>The probe settings as edited (fields the screen does not show keep their saved value).</summary>
@@ -130,6 +156,9 @@ public partial class SettingsViewModel : ObservableObject
         MaxSearchMm = ProbeSearchMm,
         ClearanceMm = ProbeClearanceMm,
         PlateThicknessMm = PlateThicknessMm,
+        ToolChangePosition = ToolChangeX is double x && ToolChangeY is double y && ToolChangeZ is double z
+            ? new MachinePoint(x, y, z)
+            : null,
     };
 
     /// <summary>

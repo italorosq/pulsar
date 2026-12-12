@@ -142,6 +142,32 @@
         <TextBlock Text="Offset = posição da ponta do apalpador menos o eixo do spindle. A altura segura é medida a partir da superfície; a busca nunca passa da distância máxima."
                    Style="{StaticResource Label}" TextWrapping="Wrap" />
 
+        <TextBlock Text="POSIÇÃO DE TROCA (MPos)" Style="{StaticResource Micro}" Margin="0,24,0,8" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="X" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding ToolChangeX, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" Language="en-US" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Y" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding ToolChangeY, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" Language="en-US" />
+            </StackPanel>
+            <StackPanel Grid.Column="4">
+                <TextBlock Text="Z" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding ToolChangeZ, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" Language="en-US" />
+            </StackPanel>
+        </Grid>
+        <Button Content="Gravar posição atual" Style="{StaticResource BtnGhost}" Command="{Binding RecordToolChangePositionCommand}"
+                HorizontalAlignment="Left" Height="32" Margin="0,6,0,0"
+                ToolTip="Leve o spindle a um lugar confortável para trocar a fresa, grave e salve." />
+
         <TextBlock Text="CURSO EM COORDENADAS DE MÁQUINA (MPos)" Style="{StaticResource Micro}" Margin="0,24,0,8" />
         <Grid>
             <Grid.ColumnDefinitions>

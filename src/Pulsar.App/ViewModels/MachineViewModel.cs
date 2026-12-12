@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Services;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
+using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
 using coppercli.Core.Controllers;
 using coppercli.Core.GCode;
@@ -242,7 +243,8 @@ public partial class MachineViewModel : ObservableObject
                 ProgressActive = false;
                 JobProgress = 1;
                 // O spindle é ligado à mão: o fim do job não o desliga, então o lembrete é obrigatório.
-                _status("Job concluído. Desligue o spindle antes de mexer na placa.");
+                ToolZeroRequiredForNextJob = true;
+                _status("Job concluído. Desligue o spindle. Próximo arquivo: Ir para troca → trocar a fresa → Zerar com a bolacha.");
             }
 
             UpdateEstimate();
@@ -606,6 +608,18 @@ public partial class MachineViewModel : ObservableObject
         // era engolido — auto-resume sem banner, sem M5 e sem zero novo.
         _service.SetToolStops(ToolChanges);
 
+        if (ToolZeroRequiredForNextJob)
+        {
+            if (!Confirm("O job anterior terminou. Este arquivo usa A MESMA fresa, já zerada?" + Environment.NewLine
+                         + Environment.NewLine + "Não: vá para a posição de troca, troque a fresa e zere com a bolacha."))
+            {
+                _status("Troque a ferramenta: Ir para troca → trocar → Zerar com a bolacha.");
+                return;
+            }
+
+            ToolZeroRequiredForNextJob = false;
+        }
+
         if (!ConfirmSpindleRunning())
         {
             _status("Execução cancelada: ligue o spindle antes de fresar.");
@@ -655,6 +669,129 @@ public partial class MachineViewModel : ObservableObject
         + "• Bolacha retirada de cima da placa" + Environment.NewLine
         + "• Spindle LIGADO e na rotação certa" + Environment.NewLine + Environment.NewLine
         + "O spindle está girando?");
+
+    // ============================ Zero com a bolacha ============================
+
+    /// <summary>Machine XY of the height map's reference point (where the plate goes), when known.</summary>
+    public Func<(double X, double Y)?>? ReferenceMachineXY { get; set; }
+
+    /// <summary>
+    /// A job finished: the next file of the sequence (isolation → drilling → contour) usually needs
+    /// another tool, so Run asks for a new plate zero or an explicit "same tool".
+    /// </summary>
+    [ObservableProperty] private bool toolZeroRequiredForNextJob;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PlateZeroCommand), nameof(GoToToolChangeCommand), nameof(GoToReferenceCommand))]
+    private bool routineBusy;
+
+    private bool CanRunRoutine() => !RoutineBusy;
+
+    private CancellationTokenSource? _routineCts;
+
+    private async Task<bool> RunToolRoutine(Func<ToolZeroRoutine, CancellationToken, Task<string?>> work)
+    {
+        var routine = _service.CreateProbeRoutine();
+        if (routine is null)
+        {
+            _status("Conecte a máquina (ou o simulador) e faça homing.");
+            return false;
+        }
+
+        RoutineBusy = true;
+        _routineCts = new CancellationTokenSource();
+        void OnStop() => _routineCts?.Cancel();
+        _service.StopRequested += OnStop;
+        try
+        {
+            var tool = new ToolZeroRoutine(routine);
+            var result = await ProbeGuard.RunAsync(routine.Machine, ct => work(tool, ct), _routineCts.Token);
+            string? error = result.Error ?? result.Value;
+            if (error is not null)
+            {
+                _status(error);
+                return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            _service.StopRequested -= OnStop;
+            _routineCts.Dispose();
+            _routineCts = null;
+            RoutineBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRunRoutine))]
+    private async Task GoToToolChange()
+    {
+        if (await RunToolRoutine((tool, ct) => tool.MoveToToolChangeAsync(ct)))
+        {
+            _status("Na posição de troca. Spindle DESLIGADO: troque a fresa e depois zere com a bolacha.");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRunRoutine))]
+    private async Task GoToReference()
+    {
+        if (ReferenceMachineXY?.Invoke() is not (double rx, double ry))
+        {
+            _status("Sem ponto de referência: meça o mapa (Probe) ou escolha a referência antes.");
+            return;
+        }
+
+        double z = _service.MachinePosition.Z;
+        if (await RunToolRoutine((tool, ct) => tool.MoveToAsync(rx, ry, z, ct, "Ponto de referência")))
+        {
+            _status("Fresa sobre o ponto de referência. Coloque a bolacha embaixo e desça com o jog até 2–5 mm dela.");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRunRoutine))]
+    private async Task PlateZero()
+    {
+        if (!Confirm(
+                "Zero da fresa com a bolacha:" + Environment.NewLine + Environment.NewLine
+                + "• Bolacha sobre o cobre, no ponto de referência" + Environment.NewLine
+                + "• Garra presa na fresa (garra conectada)" + Environment.NewLine
+                + "• Ponta da fresa 2 a 5 mm acima da bolacha" + Environment.NewLine
+                + "• Spindle DESLIGADO" + Environment.NewLine + Environment.NewLine
+                + "Sondar agora?"))
+        {
+            return;
+        }
+
+        if (_service.Simulator is { } sim)
+        {
+            sim.ToolInstalled = true;
+            sim.PlateClipped = true;
+        }
+
+        string message = "";
+        bool ok = await RunToolRoutine(async (tool, ct) =>
+        {
+            var zero = await tool.ZeroOnPlateAsync(ct);
+            message = zero.Message;
+            return zero.Ok ? null : zero.Message;
+        });
+
+        if (_service.Simulator is { } after) after.PlateClipped = false;
+        if (!ok) return;
+
+        string? accept = await _service.AcceptRoutineZeroZAsync();
+        if (accept is not null)
+        {
+            _status(accept);
+            return;
+        }
+
+        MarkZeroed();
+        ToolZeroRequiredForNextJob = false;
+        _status(message);
+        Confirm(message + Environment.NewLine + Environment.NewLine + "Bolacha e garra retiradas?");
+    }
 
     [ObservableProperty] private bool toolChangePending;
     [ObservableProperty] private string toolChangeMessage = "";
@@ -728,6 +865,13 @@ public partial class MachineViewModel : ObservableObject
         if (!ConfirmSpindleRunning())
         {
             _status("Troca não retomada: ligue o spindle antes de continuar.");
+            return;
+        }
+
+        string? reposition = await _service.RepositionForResumeAsync(Math.Max(1, RemillSafeZ));
+        if (reposition is not null)
+        {
+            _status("Não foi possível voltar ao ponto do job: " + reposition);
             return;
         }
 

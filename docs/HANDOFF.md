@@ -28,7 +28,21 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   salvar/carregar .pmap/.pgrid, exportar .txt. Viewport: "Mostrar G-code corrigido" (antes/depois).
   Zerar só o Z não descarta mais um mapa relativo; zerar X/Y ou homing pedem reaplicar.
   Testes: Core 290+1, App 12, Sim 21 (mapa recupera a superfície do simulador com erro < 0,01 mm).
-- **Próximo: etapa 3** (zero com bolacha: ToolZeroPlan, assistente, troca no M6 e entre arquivos).
+- **Etapa 3 concluída (zero com bolacha):** `Probing/ToolZeroRoutine` (G38.3 rápido/lento na
+  bolacha, `G10 L20 P1 Z<espessura + subida>` escrito já na altura de partida, ida à referência e à
+  posição de troca subindo ao topo do Z primeiro). App: Origem → "Ir para a referência / Ir para
+  troca / Zerar com a bolacha" com checklist (garra conectada, spindle desligado) e lembrete de
+  retirar a bolacha; banner do M6 com os mesmos botões; antes de "Trocar e continuar" a máquina
+  sobe e volta ao XY do job (`RepositionForResumeAsync` com o `RunFromLinePlanner`); depois de um
+  job concluído o próximo pede zero novo ou confirmação de "mesma fresa". Posição de troca em
+  Configurações (gravar a posição atual). Teste ponta a ponta no simulador: mapa → bolacha na
+  referência → `Z0 + dz(P)` cai no cobre em qualquer P (erro < 0,012 mm).
+- **Próximo: etapa 4** (localização da placa: BoardLocator, retângulo na prévia, posicionar o
+  G-code com margem).
+- **Testar na TTC450 (etapa 3):** medir a bolacha com paquímetro e salvar; zerar com a bolacha
+  duas vezes seguidas no mesmo ponto (diferença < 0,01 mm); gravar a posição de troca e testar
+  "Ir para troca" com a máquina vazia; um arquivo com M6: trocar, zerar, continuar e conferir que
+  a fresa sobe e volta ao ponto antes de cortar.
 - **Testar na TTC450 (etapa 2):** mapear uma placa empenada (5×5) e conferir o desnível; deriva da
   referência < 0,02 mm; aplicar e fresar um isolamento raso — a profundidade deve ficar uniforme.
   Por enquanto zere o Z da fresa no ponto de referência com a sonda Z antiga (a bolacha guiada vem

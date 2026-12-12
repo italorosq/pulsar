@@ -101,6 +101,9 @@ public partial class MainViewModel : ObservableObject
             ? grid.InterpolateZ(x, y)
             : 0;
 
+        // A bolacha vai no ponto de referência do mapa (coordenadas de máquina da ponta da fresa).
+        Machine.ReferenceMachineXY = () => Probe.Map is { } map ? (map.ReferenceX, map.ReferenceY) : null;
+
         Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
         Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 2 });
         Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 3 });
