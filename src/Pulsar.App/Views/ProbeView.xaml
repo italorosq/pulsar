@@ -11,6 +11,31 @@
 
         <!-- ============================ Grade ============================ -->
         <StackPanel Grid.Row="0">
+            <!-- ============================ Placa ============================ -->
+            <TextBlock Text="PLACA" Style="{StaticResource Micro}" />
+            <TextBlock Text="{Binding BoardSummary}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="70" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Content="Localizar" Style="{StaticResource BtnSecondary}" Height="32"
+                        Command="{Binding LocateBoardCommand}" VerticalAlignment="Bottom"
+                        ToolTip="Sem fresa: o apalpador anda para fora até perder o cobre em −X, +X, −Y e +Y." />
+                <Button Grid.Column="2" Content="Posicionar" Style="{StaticResource BtnSecondary}" Height="32"
+                        Command="{Binding PlaceOnBoardCommand}" IsEnabled="{Binding HasBoard}" VerticalAlignment="Bottom"
+                        ToolTip="Gira o G-code com a placa e põe o zero X/Y no canto dela, com a margem." />
+                <StackPanel Grid.Column="4">
+                    <TextBlock Text="Margem" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding PlacementMargin, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
+                </StackPanel>
+            </Grid>
+            <CheckBox Content="Mapear a placa inteira" IsChecked="{Binding MapOverBoard}"
+                      IsEnabled="{Binding HasBoard}" Margin="0,8,0,14" />
+
             <TextBlock Text="GRADE DE SONDAGEM" Style="{StaticResource Micro}" />
             <TextBlock Text="{Binding FileLabel}" FontSize="12" Foreground="{StaticResource Brush.Text}"
                        TextTrimming="CharacterEllipsis" />

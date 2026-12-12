@@ -22,6 +22,10 @@ public static class ProbeGuard
         {
             return new GuardedResult<T>(await routine(ct).ConfigureAwait(false), null, false);
         }
+        catch (RoutineRefusedException ex)
+        {
+            return new GuardedResult<T>(default, ex.Message, false);
+        }
         catch (MachineFaultException ex)
         {
             SafeAbort(machine);

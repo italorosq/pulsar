@@ -151,6 +151,7 @@ public partial class MainViewModel : ObservableObject
         };
 
         Probe.MapUpdated += RefreshSteps;
+        Probe.PlacedFileReady += path => _ = File.LoadPathAsync(path);
 
         _shellRefresh.Tick += (_, _) =>
         {

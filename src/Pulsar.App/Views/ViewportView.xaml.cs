@@ -313,6 +313,7 @@ public partial class ViewportView : UserControl
         AddAxisVisuals();
         AddProbeGridVisual();
         AddMapVisual();
+        AddLocatedBoardVisual();
 
         _toolMarker = ToolMarker();
         AddVisual("tool", _toolMarker);
@@ -328,7 +329,7 @@ public partial class ViewportView : UserControl
 
     private void CalculateBounds()
     {
-        if (_segments.Count == 0 && CompleteGrid() is null)
+        if (_segments.Count == 0 && CompleteGrid() is null && _viewModel?.Probe.LocatedBoardWork is null)
         {
             _sceneMinX = -5;
             _sceneMinY = -5;
@@ -376,6 +377,21 @@ public partial class ViewportView : UserControl
             minY = Math.Min(minY, map.Min.Y);
             maxX = Math.Max(maxX, map.Max.X);
             maxY = Math.Max(maxY, map.Max.Y);
+        }
+
+        // A located board grows the scene too: it is the stock the program has to fit on.
+        if (_viewModel?.Probe.LocatedBoardWork is { } located)
+        {
+            if (_segments.Count == 0 && CompleteGrid() is null)
+            {
+                minX = located.Min(c => c.X); minY = located.Min(c => c.Y);
+                maxX = located.Max(c => c.X); maxY = located.Max(c => c.Y);
+            }
+            else
+            {
+                minX = Math.Min(minX, located.Min(c => c.X)); minY = Math.Min(minY, located.Min(c => c.Y));
+                maxX = Math.Max(maxX, located.Max(c => c.X)); maxY = Math.Max(maxY, located.Max(c => c.Y));
+            }
         }
 
         double rawWidth = Math.Max(1, maxX - minX);
@@ -477,6 +493,29 @@ public partial class ViewportView : UserControl
         return lines;
     }
 
+    /// <summary>The board found by the side probe (accent outline) and the plate's reference point.</summary>
+    private void AddLocatedBoardVisual()
+    {
+        var accent = ThemeColor("Color.Accent", Color.FromRgb(0xC8, 0x78, 0x3E));
+
+        if (_viewModel?.Probe.LocatedBoardWork is { Count: 4 } corners)
+        {
+            var outline = NewLines(accent, 2.0);
+            AddLoop(outline, corners.Select(c => new Point3D(c.X - _sceneMinX, c.Y - _sceneMinY, 0.03)).ToList());
+            AddVisual("board", outline);
+        }
+
+        if (_viewModel?.Probe.ReferenceWork is { } r)
+        {
+            double size = Math.Max(1.5, Math.Max(_width, _height) * 0.015);
+            var cross = NewLines(accent, 2.2);
+            double x = r.X - _sceneMinX, y = r.Y - _sceneMinY;
+            AddPair(cross.Points, new Point3D(x - size, y, 0.04), new Point3D(x + size, y, 0.04));
+            AddPair(cross.Points, new Point3D(x, y - size, 0.04), new Point3D(x, y + size, 0.04));
+            AddVisual("probe", cross);
+        }
+    }
+
     private LinesVisual3D Outline()
     {
         var lines = NewLines(ThemeColor("Color.LineHi", Color.FromRgb(0x4A, 0x55, 0x66)), 1.3);
@@ -541,10 +580,12 @@ public partial class ViewportView : UserControl
     /// identidade e re construía a cena inteira (placa, grade, eixos, malha, trilhas) por
     /// ponto. O caminho incremental já atualiza a superfície por medição.
     /// </remarks>
-    private string MapKey() => DisplayGrid() is ProbeGrid grid
+    private string MapKey() => (DisplayGrid() is ProbeGrid grid
         ? FormattableString.Invariant(
             $"{grid.Min.X:F3}|{grid.Min.Y:F3}|{grid.Max.X:F3}|{grid.Max.Y:F3}|{grid.SizeX}x{grid.SizeY}")
-        : string.Empty;
+        : string.Empty) + "|" + (_viewModel?.Probe.LocatedBoardWork is { } board
+            ? string.Join(";", board.Select(c => FormattableString.Invariant($"{c.X:F2},{c.Y:F2}")))
+            : "") + "|" + (_viewModel?.Probe.ReferenceWork is { } r ? FormattableString.Invariant($"{r.X:F2},{r.Y:F2}") : "");
 
     /// <summary>MinHeight read once per update: DisplayPoint asks for it on every segment.</summary>
     private void RefreshMapMetrics() => _mapMinHeight = CompleteGrid()?.MinHeight ?? 0;

@@ -8,6 +8,7 @@ using Pulsar.App.Services;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Leveling;
 using Pulsar.Core.Probing;
+using File = System.IO.File;
 using coppercli.Core.GCode;
 
 namespace Pulsar.App.ViewModels;
@@ -33,6 +34,33 @@ public partial class ProbeViewModel : ObservableObject
     public ProbeGrid? Grid { get; private set; }
 
     public event EventHandler<GCodeFile>? Applied;
+
+    /// <summary>A placed program was written to this path; the shell loads it as the current file.</summary>
+    public event Action<string>? PlacedFileReady;
+
+    /// <summary>The board found by the side probe, in machine coordinates.</summary>
+    public BoardRect? LocatedBoard { get; private set; }
+
+    [ObservableProperty] private string boardSummary = "Nenhuma placa localizada — posicione o apalpador sobre o cobre e clique em Localizar.";
+    [ObservableProperty] private bool hasBoard;
+
+    /// <summary>Margin between the drawing and the board edges when placing (mm).</summary>
+    [ObservableProperty] private double placementMargin = 3;
+
+    /// <summary>Map the located board (inset by the margin) instead of the G-code area.</summary>
+    [ObservableProperty] private bool mapOverBoard;
+
+    /// <summary>Board corners in WORK coordinates, for the viewport.</summary>
+    public IReadOnlyList<(double X, double Y)>? LocatedBoardWork =>
+        LocatedBoard is { } b && _service.Machine is { } m
+            ? b.Corners().Select(c => (c.X - m.WorkOffset.X, c.Y - m.WorkOffset.Y)).ToList()
+            : null;
+
+    /// <summary>The reference point in WORK coordinates, for the viewport.</summary>
+    public (double X, double Y)? ReferenceWork =>
+        Map is { } map && _service.Machine is { } m
+            ? (map.ReferenceX - m.WorkOffset.X, map.ReferenceY - m.WorkOffset.Y)
+            : ReferenceX is double rx && ReferenceY is double ry ? (rx, ry) : null;
     public event Action? MapUpdated;
 
     [ObservableProperty] private int columns = 5;
@@ -82,6 +110,7 @@ public partial class ProbeViewModel : ObservableObject
     partial void OnColumnsChanged(int value) => UpdateGridSummary();
     partial void OnRowsChanged(int value) => UpdateGridSummary();
     partial void OnMarginChanged(double value) => UpdateGridSummary();
+    partial void OnMapOverBoardChanged(bool value) => UpdateGridSummary();
     partial void OnReferenceXChanged(double? value) => OnPropertyChanged(nameof(ReferenceText));
     partial void OnReferenceYChanged(double? value) => OnPropertyChanged(nameof(ReferenceText));
 
@@ -133,6 +162,20 @@ public partial class ProbeViewModel : ObservableObject
 
     private (double MinX, double MinY, double MaxX, double MaxY)? WorkArea()
     {
+        if (MapOverBoard && LocatedBoard is { } board && _service.Machine is { } machine)
+        {
+            // The largest axis-aligned rectangle well inside the (slightly rotated) board.
+            double inset = Math.Max(1, PlacementMargin);
+            var inner = new[] { board.FromBoard(inset, inset), board.FromBoard(board.Width - inset, inset),
+                                board.FromBoard(board.Width - inset, board.Height - inset), board.FromBoard(inset, board.Height - inset) };
+            double minX = Math.Max(inner[0].X, inner[3].X), maxX = Math.Min(inner[1].X, inner[2].X);
+            double minY = Math.Max(inner[0].Y, inner[1].Y), maxY = Math.Min(inner[2].Y, inner[3].Y);
+            var g54 = machine.WorkOffset;
+            return maxX - minX > 1 && maxY - minY > 1
+                ? (minX - g54.X, minY - g54.Y, maxX - g54.X, maxY - g54.Y)
+                : null;
+        }
+
         if (_file is null) return null;
         var (min, max) = _file.CuttingBounds;
         if (max.X - min.X < 0.001 && max.Y - min.Y < 0.001) return null;
@@ -190,8 +233,117 @@ public partial class ProbeViewModel : ObservableObject
     private bool CanProbe()
     {
         var facts = _service.Facts(false, false);
-        return !Running && _file is not null && facts.Connected && facts.Idle
-            && facts.Homed && facts.ZeroX && facts.ZeroY;
+        return !Running && (_file is not null || (MapOverBoard && LocatedBoard is not null))
+            && facts.Connected && facts.Idle && facts.Homed && facts.ZeroX && facts.ZeroY;
+    }
+
+    // ============================ Localização da placa ============================
+
+    [RelayCommand]
+    private async Task LocateBoard()
+    {
+        var routine = _service.CreateProbeRoutine();
+        if (routine is null || Running)
+        {
+            Status = "Conecte a máquina (ou o simulador) e faça homing.";
+            return;
+        }
+
+        if (!ConfirmNoTool("Localizar a placa com o apalpador")) return;
+
+        if (_service.Simulator is { } sim)
+        {
+            sim.SideProbeMounted = true;
+            sim.ToolInstalled = false;
+            sim.PlateClipped = false;
+        }
+
+        var here = _service.MachinePosition;
+        double startX = here.X + routine.Settings.OffsetX, startY = here.Y + routine.Settings.OffsetY;
+        var locator = new BoardLocator(BoardLocator.FromRoutine(routine), routine.Settings);
+        locator.Progress += message => Application.Current?.Dispatcher.BeginInvoke(() => Status = message);
+
+        Running = true;
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var result = await ProbeGuard.RunAsync(routine.Machine, ct => locator.LocateAsync(startX, startY, ct), _cts.Token);
+            if (!result.Ok)
+            {
+                Status = result.Error!;
+                return;
+            }
+
+            var (board, message) = result.Value;
+            Status = message;
+            if (board is null)
+            {
+                BoardSummary = message;
+                return;
+            }
+
+            LocatedBoard = board;
+            HasBoard = true;
+            BoardSummary = board.ToString();
+            OnPropertyChanged(nameof(LocatedBoardWork));
+            UpdateGridSummary();
+            MapUpdated?.Invoke();
+        }
+        finally
+        {
+            _cts.Dispose();
+            _cts = null;
+            Running = false;
+        }
+    }
+
+    /// <summary>
+    /// Rotates and moves the program onto the located board: the work zero XY goes to the board
+    /// corner plus the margin (G10 L2 P1) and the rotated program is loaded as the current file.
+    /// </summary>
+    [RelayCommand]
+    private async Task PlaceOnBoard()
+    {
+        if (_file is null || LocatedBoard is null)
+        {
+            Status = "Abra um G-code e localize a placa antes de posicionar.";
+            return;
+        }
+
+        var (min, max) = _file.CuttingBounds;
+        Placement placement;
+        try
+        {
+            placement = PlacementTransform.Place(_file.GetGCode(), LocatedBoard, Math.Max(0, PlacementMargin),
+                min.X, min.Y, max.X, max.Y);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Status = "Não foi possível posicionar: " + ex.Message;
+            return;
+        }
+
+        if (!placement.Ok)
+        {
+            Status = placement.Problem!;
+            return;
+        }
+
+        string? zero = await _service.SetWorkXYMachineAsync(placement.G54X, placement.G54Y);
+        if (zero is not null)
+        {
+            Status = zero;
+            return;
+        }
+
+        string name = Path.GetFileNameWithoutExtension(_file.FileName);
+        string path = Path.Combine(Path.GetTempPath(), "Pulsar", $"{name}-na-placa.nc");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, placement.Lines);
+
+        Status = string.Format(PtBr, "G-code rotacionado {0:+0.00;-0.00}° e posicionado com margem de {1:0.#} mm; zero X/Y no canto da placa.",
+            placement.AngleDeg, PlacementMargin);
+        PlacedFileReady?.Invoke(path);
     }
 
     /// <summary>The spindle (tool) position becomes the reference: jog there over spare copper.</summary>
@@ -307,13 +459,13 @@ public partial class ProbeViewModel : ObservableObject
         }
     }
 
-    private bool ConfirmNoTool() => MessageBox.Show(
-        "Mapa com o apalpador lateral:" + Environment.NewLine + Environment.NewLine
+    private bool ConfirmNoTool(string title = "Mapa com o apalpador lateral") => MessageBox.Show(
+        title + ":" + Environment.NewLine + Environment.NewLine
         + "• SEM fresa na pinça" + Environment.NewLine
         + "• Spindle DESLIGADO" + Environment.NewLine
         + "• Apalpador 2 a 4 mm acima do cobre" + Environment.NewLine
         + "• Bolacha fora da placa" + Environment.NewLine + Environment.NewLine
-        + "Começar o mapa?",
+        + "Começar?",
         "Pulsar: mapa de altura", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
         == MessageBoxResult.Yes;
 

@@ -675,6 +675,34 @@ public sealed class MachineService : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// Writes the G54 X/Y offset directly in machine coordinates (G10 L2 P1), as the board placement
+    /// computes it, and counts X/Y as zeroed. Z is not touched.
+    /// </summary>
+    public async Task<string?> SetWorkXYMachineAsync(double x, double y, CancellationToken ct = default)
+    {
+        var machine = _machine;
+        if (machine is null || !machine.Connected) return "Máquina desconectada.";
+        if (!machine.IsHomed) return "Faça homing antes de definir o zero.";
+        if (!MachineWait.IsIdle(machine)) return "A máquina precisa estar parada para definir o zero.";
+        if (!Envelope.ContainsXY(x, y)) return "O canto da placa está fora do curso da máquina.";
+
+        var reply = await machine.SendAsync($"G10 L2 P1 X{F(x)} Y{F(y)}", Constants.CommandAnswerTimeoutMs, ct)
+            .ConfigureAwait(false);
+        if (!reply.Ran) return "A GRBL recusou o novo zero X/Y.";
+
+        if (!await machine.RefreshWorkOffsetsAsync(Constants.WorkOffsetQueryTimeoutMs, ct).ConfigureAwait(false))
+        {
+            return "A GRBL não confirmou o novo zero X/Y.";
+        }
+
+        SaveZeroFromMachine(true, true, false);
+        _zeroX = true;
+        _zeroY = true;
+        Changed?.Invoke();
+        return null;
+    }
+
     public void ForgetSavedZero()
     {
         _savedZero = null;

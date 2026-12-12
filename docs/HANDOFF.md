@@ -37,8 +37,20 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   job concluído o próximo pede zero novo ou confirmação de "mesma fresa". Posição de troca em
   Configurações (gravar a posição atual). Teste ponta a ponta no simulador: mapa → bolacha na
   referência → `Z0 + dz(P)` cai no cobre em qualquer P (erro < 0,012 mm).
-- **Próximo: etapa 4** (localização da placa: BoardLocator, retângulo na prévia, posicionar o
-  G-code com margem).
+- **Etapa 4 concluída (localização da placa):** `Probing/BoardLocator` (anda para fora em passos
+  grossos, refina por bissecção até o passo fino; borda = sem contato ou queda > EdgeDrop; 1ª passada
+  pelo ponto inicial, 2ª com dois pontos por borda a ±30 % → ângulo pela média circular; `Fit` dá
+  canto, largura, altura e ângulo em MPos) e `GCode/PlacementTransform` (arcos → retas, rotação e
+  translação; zero X/Y no canto + margem por `G10 L2 P1`). Tela Probe: seção PLACA (Localizar,
+  Posicionar, margem, "Mapear a placa inteira"); o G-code posicionado é gravado em
+  `%TEMP%\Pulsar\*-na-placa.nc` e recarregado. Viewport desenha o contorno da placa e a cruz da
+  referência. `RoutineRefusedException` encerra sem reset quando nada se moveu.
+  Testes: Core 302+1 (placa a 0°/3°/−5° com cantos < 0,25 mm), Sim 26 (placa a 2,5° pelo protocolo).
+- **Próximo: etapa 5** (camadas + perfis de CAM; ADR 0003; trazer `legacy/Pulsar.Cam` para `src`).
+- **Testar na TTC450 (etapa 4):** placa retangular solta na mesa, apalpador 2–4 mm acima perto do
+  centro → Localizar; medir a placa com paquímetro e comparar largura/altura (±0,3 mm; a ponta do
+  apalpador tem raio, que encurta a medida); girar a placa uns 3° e conferir o ângulo; Posicionar e
+  conferir na prévia e no jog que o canto do desenho fica a 3 mm das bordas.
 - **Testar na TTC450 (etapa 3):** medir a bolacha com paquímetro e salvar; zerar com a bolacha
   duas vezes seguidas no mesmo ponto (diferença < 0,01 mm); gravar a posição de troca e testar
   "Ir para troca" com a máquina vazia; um arquivo com M6: trocar, zerar, continuar e conferir que

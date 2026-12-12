@@ -47,3 +47,12 @@ public sealed class MachineFaultException : Exception
     {
     }
 }
+
+/// <summary>A routine refused to go on (a target outside the machine, a stuck probe input). Nothing is
+/// moving, so the guard reports it without stopping the machine.</summary>
+public sealed class RoutineRefusedException : Exception
+{
+    public RoutineRefusedException(string message) : base(message)
+    {
+    }
+}
