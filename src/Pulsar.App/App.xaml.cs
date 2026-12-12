@@ -87,6 +87,7 @@ public partial class App : Application
         string? screenshot = null;
         string? size = null;
         string? pgrid = null;
+        string? camImport = null;
         string? view = null;
         int? toolStop = null;
         bool programPause = false;
@@ -97,6 +98,10 @@ public partial class App : Application
             {
                 file = e.Args[++i];
                 page = "probe";
+            }
+            else if (e.Args[i] == "--cam" && i + 1 < e.Args.Length)
+            {
+                camImport = e.Args[++i];
             }
             else if (e.Args[i] == "--pgrid" && i + 1 < e.Args.Length)
             {
@@ -138,6 +143,7 @@ public partial class App : Application
         if (size is not null) ApplySize(window, size);
         if (file is not null) viewModel.File.LoadPath(file);
         if (pgrid is not null) viewModel.Probe.LoadMapPath(pgrid);
+        if (camImport is not null) viewModel.Cam.Import(new[] { camImport });
         viewModel.NavigateCommand.Execute(page);
 
         // Gancho de captura: mostra o banner de troca de ferramenta sem máquina conectada.

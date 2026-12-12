@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Testes do CAM legado. Não fazem parte de Pulsar.sln. Rodar: dotnet test legacy\Pulsar.Cam.Tests -->
+  <!-- Testes do CAM próprio (isolamento, furação, contorno, perfis, ferramentas). -->
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -20,12 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Pulsar.Cam\Pulsar.Cam.csproj" />
+    <ProjectReference Include="..\..\src\Pulsar.Cam\Pulsar.Cam.csproj" />
     <ProjectReference Include="..\..\src\Pulsar.Core\Pulsar.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\tests\fixtures\**\*.*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\**\*.*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

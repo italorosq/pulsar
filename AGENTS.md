@@ -10,8 +10,13 @@ contour G-code, previews it in 3D, probes the board, and runs the job.
 - **Machine control:** `coppercli.Core` is vendored at `src/coppercli.Core`, pinned to commit `609e8ee`, targeting `net8.0`.
   It is referenced by the app and **never edited in place** — upstream fixes come through `scripts/sync-upstream.ps1`.
 - **New repository, not a fork.** There is no git remote yet; work locally.
-- **v1 scope: single-sided boards.** Double-sided, solder mask, silkscreen and copper clearing are out of scope.
-- **CAM geometry:** Clipper2. Gerber/Excellon parsers are our own and target KiCad 10 output.
+- **Scope: single- and double-sided boards** (mirrored bottom + alignment holes). Solder mask, silkscreen and
+  copper clearing are out of scope.
+- **CAM:** our own, in `src/Pulsar.Cam` (Clipper2), behind task profiles (ADR 0003). Gerber/Excellon parsers are
+  our own; layer names from KiCad, EasyEDA and Altium are recognised.
+- **Spindle is manual** (800 W, ER11): M3/M4/M5/S never reach the machine; the app only reminds and confirms.
+- **Probing:** side probe (offset from the spindle, no tool) for board location and height map; touch plate for
+  each tool's Z. Both on the same probe input. Positions are stored in machine coordinates (MPos).
 - **UI language:** pt-BR by default.
 - **No Python, FlatCAM or Shapely at runtime.** The app is a self-contained .NET binary.
 
@@ -42,10 +47,12 @@ src/coppercli.Core/   vendored GRBL/probing/G-code core (MIT, upstream thomergil
 src/Pulsar.Core/      geometry, gerber, excellon, import, pulsar project (.pulsar), safety preflight
 src/Pulsar.App/       WPF app: views, viewmodels, services, 3D scene
 src/Pulsar.Cli/       headless import (pulsar import)
-legacy/Pulsar.Cam/    CAM antigo (isolamento, furacao, contorno), isolado; fora de Pulsar.sln
-legacy/Pulsar.Cam.Tests/  testes do CAM antigo (dotnet test legacy\Pulsar.Cam.Tests)
+src/Pulsar.Cam/       CAM próprio: isolamento, furação, contorno, ferramentas e perfis
+src/Pulsar.Sim/       GRBL 1.1 simulado (TCP local) com placa e apalpador, para testes e "Simular CNC"
 tests/coppercli.Tests/    upstream suite for the vendored core (baseline)
 tests/Pulsar.Core.Tests/  geometry, gerber, excellon, import and project tests
 tests/Pulsar.App.Tests/   view-model and scene tests
+tests/Pulsar.Cam.Tests/   CAM, tool library and profiles
+tests/Pulsar.Sim.Tests/   probe, map, plate and board-location routines against the simulator
 docs/                 ADRs, handoff, upstream notes, TTC450 profile and guides
 ```

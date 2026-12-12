@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         {
             page = name switch
             {
+                "cam" => new CamView { DataContext = _viewModel.Cam },
                 "files" => new FileView { DataContext = _viewModel.File },
                 "origin" => new OriginView { DataContext = _viewModel.Machine },
                 "board" => new BoardView { DataContext = _viewModel.Board },

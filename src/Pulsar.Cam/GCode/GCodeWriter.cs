@@ -8,7 +8,17 @@ public sealed record GCodeOptions
 {
     public double SafeZMm { get; init; } = 5.0;
     public bool UseToolChanges { get; init; } = true;
+    /// <summary>
+    /// Emit M3/M5. Off for the TTC450: its spindle is switched by hand, so the program only carries a
+    /// comment with the suggested speed.
+    /// </summary>
     public bool UseSpindle { get; init; } = true;
+
+    /// <summary>
+    /// The first tool is already in the collet and zeroed when the file starts (the sequence asks for
+    /// it between files), so only the later operations get an M6.
+    /// </summary>
+    public bool SkipFirstToolChange { get; init; }
     public string ProgramName { get; init; } = "Pulsar";
 
     /// <summary>Fixed for reproducible output; defaults to now.</summary>
@@ -35,19 +45,26 @@ public static class GCodeWriter
         text.AppendLine($"G0 Z{N(options.SafeZMm)}");
         text.AppendLine();
 
+        bool firstOperation = true;
         foreach (var operation in operations)
         {
             text.AppendLine($"; {operation.Name} - {operation.Tool}");
 
-            if (options.UseToolChanges && operation.Tool.Number > 0)
+            if (options.UseToolChanges && operation.Tool.Number > 0 && !(firstOperation && options.SkipFirstToolChange))
             {
                 text.AppendLine($"T{operation.Tool.Number} M6");
             }
+
+            firstOperation = false;
 
             if (options.UseSpindle)
             {
                 text.AppendLine($"M3 S{operation.Tool.Rpm}");
                 text.AppendLine("G4 P2");
+            }
+            else
+            {
+                text.AppendLine($"; spindle manual: ligue a ~{operation.Tool.Rpm} rpm");
             }
 
             foreach (var path in operation.Paths)

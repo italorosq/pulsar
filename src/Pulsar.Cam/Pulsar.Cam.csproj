@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    CAM próprio do Pulsar (ADR 0003): isolamento, furação e contorno sobre Clipper2, escondidos
+    atrás dos perfis de tarefa. Sem FlatCAM, sem Python.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Pulsar.Cam</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pulsar.Core\Pulsar.Core.csproj" />
+  </ItemGroup>
+
+</Project>

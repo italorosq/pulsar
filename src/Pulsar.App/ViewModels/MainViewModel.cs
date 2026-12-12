@@ -45,7 +45,8 @@ public partial class MainViewModel : ObservableObject
     private static readonly Dictionary<string, (string Title, string Hint)> StepText = new()
     {
         ["connect"] = ("Conectar", "Porta, velocidade e perfil da máquina."),
-        ["files"] = ("Arquivos", "Importe os .nc do FlatCAM: isolamento, furação e contorno."),
+        ["cam"] = ("Camadas e CAM", "Importe os Gerbers, confirme as camadas e gere o G-code por perfil."),
+        ["files"] = ("Arquivos", "Abra o G-code da etapa (gerado aqui ou externo)."),
         ["origin"] = ("Origem", "Zere X, Y e Z na posição da placa."),
         ["board"] = ("Duas faces", "Prepare, vire e alinhe a face da placa."),
         ["probe"] = ("Probe", "Sonde a superfície e aplique o mapa de altura."),
@@ -58,6 +59,7 @@ public partial class MainViewModel : ObservableObject
     public MachineViewModel Machine { get; }
     public BoardViewModel Board { get; }
     public SettingsViewModel Settings { get; }
+    public CamViewModel Cam { get; }
 
     /// <summary>O5 (auditoria 09): coalesce a rajada de PropertyChanged/Changed num único
     /// refresh do shell a cada 200 ms, em vez de ~100-200 chamadas/s.</summary>
@@ -86,6 +88,12 @@ public partial class MainViewModel : ObservableObject
         Machine = new MachineViewModel(SetStatus);
         Board = new BoardViewModel();
         Settings = new SettingsViewModel();
+        Cam = new CamViewModel();
+        Cam.OpenRequested += path =>
+        {
+            _ = File.LoadPathAsync(path);
+            CurrentStep = "files";
+        };
 
         Settings.Saved += () =>
         {
@@ -105,11 +113,12 @@ public partial class MainViewModel : ObservableObject
         Machine.ReferenceMachineXY = () => Probe.Map is { } map ? (map.ReferenceX, map.ReferenceY) : null;
 
         Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
-        Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 2 });
-        Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 3 });
-        Steps.Add(new StepItem { Key = "board", Label = "Duas faces", Number = 4 });
-        Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 5 });
-        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 6 });
+        Steps.Add(new StepItem { Key = "cam", Label = "CAM", Number = 2 });
+        Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 3 });
+        Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 4 });
+        Steps.Add(new StepItem { Key = "board", Label = "Duas faces", Number = 5 });
+        Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 6 });
+        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 7 });
 
         File.FileChanged += (_, file) =>
         {

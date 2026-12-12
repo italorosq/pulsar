@@ -46,7 +46,22 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   `%TEMP%\Pulsar\*-na-placa.nc` e recarregado. Viewport desenha o contorno da placa e a cruz da
   referência. `RoutineRefusedException` encerra sem reset quando nada se moveu.
   Testes: Core 302+1 (placa a 0°/3°/−5° com cantos < 0,25 mm), Sim 26 (placa a 2,5° pelo protocolo).
-- **Próximo: etapa 5** (camadas + perfis de CAM; ADR 0003; trazer `legacy/Pulsar.Cam` para `src`).
+- **Etapa 5 concluída (camadas + CAM):** ADR 0003; `legacy/` saiu — `src/Pulsar.Cam` (biblioteca) e
+  `tests/Pulsar.Cam.Tests` estão na solução, o comando `pulsar cam` foi para a CLI. `LayerClassifier`
+  reconhece KiCad, EasyEDA e Altium (inclusive NC drill `.TXT` por conteúdo), sugere a função
+  (`LayerRole`) e `BoardImport.FromZip/FromPaths` importa .zip (sem zip-slip). CAM: `ToolCatalog`
+  (`%APPDATA%\Pulsar\tools.json`), `CamProfile` ("Isolamento fino 30°", "Furação", "Recorte 1 mm"...),
+  `IsolationCheck` (largura da V = ponta + 2·prof·tan(ângulo/2) contra o menor espaçamento entre
+  trilhas por crescimento de ilhas), `DrillGrouping` (broca mais próxima, um M6 por grupo),
+  `DoubleSided` (espelho + furos de alinhamento), `CamPlan` (um .nc por etapa em
+  `Documentos\Pulsar\<placa>\`, sem M3/M5, comentário com a rotação). Tela nova "CAM" (etapa 2 do
+  stepper) com importar arquivos/pasta/.zip (arrastar e soltar), função por camada, prévia 2D colorida,
+  perfis, aviso de largura e "Abrir" de cada arquivo gerado. Gancho `--cam <pasta>` para captura.
+  Testes: Core 338+1, Cam 29.
+- **Próximo: etapa 6** (refresar mais fundo: DeepenTransform, histórico, região opcional).
+- **Testar na TTC450 (etapa 5):** importar o .zip de uma placa real do KiCad/EasyEDA, gerar a sequência
+  e fresar o isolamento numa sobra; conferir a largura real do corte com lupa contra a calculada; ver
+  se as trocas de broca seguem os grupos mostrados.
 - **Testar na TTC450 (etapa 4):** placa retangular solta na mesa, apalpador 2–4 mm acima perto do
   centro → Localizar; medir a placa com paquímetro e comparar largura/altura (±0,3 mm; a ponta do
   apalpador tem raio, que encurta a medida); girar a placa uns 3° e conferir o ângulo; Posicionar e

@@ -21,6 +21,9 @@ public sealed record Tool
     public double PlungeMmMin { get; init; } = 30;
     public int Rpm { get; init; } = 10000;
 
+    /// <summary>Usual cut depth for this tool, positive mm (isolation depth for a V-bit).</summary>
+    public double DefaultDepthMm { get; init; } = 0.05;
+
     /// <summary>Tool number used in the G-code (T1, T2...). Assigned when the job is built.</summary>
     public int Number { get; init; }
 

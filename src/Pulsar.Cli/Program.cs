@@ -8,6 +8,11 @@ if (args.Length > 0 && args[0].Equals("import", StringComparison.OrdinalIgnoreCa
     return ImportCommand.Run(args);
 }
 
+if (args.Length > 0 && args[0].Equals("cam", StringComparison.OrdinalIgnoreCase))
+{
+    return CamCommand.Run(args);
+}
+
 if (args.Contains("--version") || args.Contains("-v"))
 {
     Console.WriteLine($"pulsar {version}");
@@ -21,7 +26,8 @@ Console.WriteLine();
 Console.WriteLine("Comandos:");
 Console.WriteLine("  import <pasta|arquivo.kicad_pcb> [--out projeto.pulsar]");
 Console.WriteLine("                           Importa Gerber/Excellon ou exporta do KiCad");
-Console.WriteLine("  validate <arquivo.nc>    Valida bounds, Z, spindle e pré-condições (Fase 2)");
+Console.WriteLine("  cam <pasta|arquivo.kicad_pcb> [opções]");
+Console.WriteLine("                           Gera isolamento, furação e contorno (CAM próprio)");
 Console.WriteLine();
 Console.WriteLine("Opções:");
 Console.WriteLine("  -h, --help               Mostra esta ajuda");

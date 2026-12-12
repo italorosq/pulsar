@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Pulsar.Core.Excellon;
 using Pulsar.Core.Geometry;
 using Pulsar.Core.Gerber;
@@ -10,6 +11,9 @@ public sealed class LayerFile
     public required string FileName { get; init; }
     public required LayerKind Kind { get; init; }
     public required BoardLayer Layer { get; set; }
+
+    /// <summary>What to do with this file; starts at the suggestion and the operator may change it.</summary>
+    public LayerRole Role { get; set; }
     public GerberDocument? Gerber { get; init; }
     public DrillProgram? Drill { get; init; }
 
@@ -29,6 +33,9 @@ public sealed class BoardImport
     public GerberDocument? TopCopper => Layer(BoardLayer.CopperTop)?.Gerber;
     public GerberDocument? EdgeCuts => Layer(BoardLayer.EdgeCuts)?.Gerber;
     public DrillProgram? PlatedDrill => Layer(BoardLayer.DrillPlated)?.Drill;
+
+    /// <summary>The layers with a given role, in file order.</summary>
+    public IEnumerable<LayerFile> WithRole(LayerRole role) => Layers.Where(l => l.Role == role);
     public DrillProgram? NonPlatedDrill => Layer(BoardLayer.DrillNonPlated)?.Drill;
 
     public static BoardImport FromFiles(IEnumerable<string> paths)
@@ -41,7 +48,8 @@ public sealed class BoardImport
             string extension = Path.GetExtension(fileName).ToLowerInvariant();
             if (extension is ".gbrjob" or ".json" or ".pdf" or ".png") continue;
 
-            if (LayerClassifier.IsDrillExtension(fileName))
+            bool excellonText = extension == ".txt" && SniffExcellon(path);
+            if (LayerClassifier.IsDrillExtension(fileName) || excellonText)
             {
                 var drill = ExcellonParser.ParseFile(path);
                 import.Layers.Add(new LayerFile
@@ -49,7 +57,7 @@ public sealed class BoardImport
                     Path = path,
                     FileName = fileName,
                     Kind = LayerKind.Drill,
-                    Layer = LayerClassifier.Classify(fileName, drill.FileFunction),
+                    Layer = DrillLayer(fileName, drill.FileFunction),
                     Drill = drill,
                 });
                 continue;
@@ -68,9 +76,84 @@ public sealed class BoardImport
             });
         }
 
+        foreach (var layer in import.Layers) layer.Role = LayerClassifier.SuggestRole(layer.Layer);
+
         import.ResolveBounds();
         import.Validate();
         return import;
+    }
+
+    /// <summary>
+    /// A .zip from KiCad, EasyEDA, JLC or Altium: extracted to a fresh temporary folder (entries that
+    /// would escape it are refused) and imported from there, subfolders included.
+    /// </summary>
+    public static BoardImport FromZip(string zipPath)
+    {
+        string target = Path.Combine(Path.GetTempPath(), "Pulsar", "import", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(target);
+        string root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
+
+        using (var archive = System.IO.Compression.ZipFile.OpenRead(zipPath))
+        {
+            foreach (var entry in archive.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name)) continue;
+                string destination = Path.GetFullPath(Path.Combine(target, entry.FullName));
+                if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Entrada inválida no .zip: {entry.FullName}");
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                entry.ExtractToFile(destination, overwrite: true);
+            }
+        }
+
+        var import = FromFiles(Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories));
+        import.Name = Path.GetFileNameWithoutExtension(zipPath);
+        return import;
+    }
+
+    /// <summary>Files, folders or a single .zip, as dropped on the import screen.</summary>
+    public static BoardImport FromPaths(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 1 && string.Equals(Path.GetExtension(paths[0]), ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return FromZip(paths[0]);
+        }
+
+        var files = new List<string>();
+        foreach (var path in paths)
+        {
+            if (Directory.Exists(path)) files.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly));
+            else files.Add(path);
+        }
+
+        var import = FromFiles(files);
+        if (string.IsNullOrEmpty(import.Name) && paths.Count > 0)
+        {
+            import.Name = Directory.Exists(paths[0]) ? Path.GetFileName(paths[0].TrimEnd('\\', '/')) : Path.GetFileNameWithoutExtension(paths[0]);
+        }
+
+        return import;
+    }
+
+    private static BoardLayer DrillLayer(string fileName, string? fileFunction)
+    {
+        var layer = LayerClassifier.Classify(fileName, fileFunction);
+        return layer is BoardLayer.DrillPlated or BoardLayer.DrillNonPlated ? layer : BoardLayer.DrillPlated;
+    }
+
+    private static bool SniffExcellon(string path)
+    {
+        try
+        {
+            return LayerClassifier.LooksLikeExcellon(File.ReadLines(path));
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     public static BoardImport FromFolder(string folder) =>

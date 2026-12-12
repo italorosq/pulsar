@@ -4,7 +4,7 @@ using Pulsar.Core.GCode;
 using Pulsar.Core.Import;
 using Pulsar.Core.Jobs;
 
-namespace Pulsar.Cam;
+namespace Pulsar.Cli;
 
 internal static class CamCommand
 {

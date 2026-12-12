@@ -4,6 +4,7 @@
     <ProjectReference Include="..\coppercli.Core\coppercli.Core.csproj" />
     <ProjectReference Include="..\Pulsar.Core\Pulsar.Core.csproj" />
     <ProjectReference Include="..\Pulsar.Sim\Pulsar.Sim.csproj" />
+    <ProjectReference Include="..\Pulsar.Cam\Pulsar.Cam.csproj" />
   </ItemGroup>
 
   <ItemGroup>
