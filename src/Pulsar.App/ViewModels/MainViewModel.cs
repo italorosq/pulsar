@@ -120,10 +120,15 @@ public partial class MainViewModel : ObservableObject
         Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 6 });
         Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 7 });
 
+        Machine.OriginalLines = () => File.File?.GetGCode();
+        Machine.Relevel = lines => Probe.Relevel(lines);
+        Machine.DeepenedFileReady += file => File.SetLevelled(file);
+
         File.FileChanged += (_, file) =>
         {
             Probe.SetFile(file);
             Machine.SetFile(file);
+            Machine.ResetDeepen();
             BuildQueue(file);
             SetStatus($"G-code carregado: {file.FileName}");
             RefreshSteps();

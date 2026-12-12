@@ -251,6 +251,47 @@
         </Grid>
 
 
+        <!-- ============================ Refresar mais fundo ============================ -->
+        <TextBlock Text="REFRESAR MAIS FUNDO" Style="{StaticResource Micro}" Margin="0,16,0,8" />
+        <TextBlock Text="Ficou cobre? O mesmo percurso, só com os cortes mais fundos. Rápidos e alturas de segurança não mudam."
+                   Style="{StaticResource Label}" TextWrapping="Wrap" />
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="−0,02" Style="{StaticResource BtnSecondary}" Height="32" MinWidth="64"
+                    Command="{Binding SetDeepenStepCommand}" CommandParameter="0.02" Margin="0,0,6,0" />
+            <Button Grid.Column="1" Content="−0,04" Style="{StaticResource BtnSecondary}" Height="32" MinWidth="64"
+                    Command="{Binding SetDeepenStepCommand}" CommandParameter="0.04" Margin="0,0,6,0" />
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Passo (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding DeepenStepMm, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
+            </StackPanel>
+        </Grid>
+        <Grid Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Ponta da V (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding DeepenTipMm, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Ângulo (°)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding DeepenAngleDeg, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="{Binding DeepenPreview}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <TextBlock Text="{Binding DeepenHistory}" Style="{StaticResource Mono}" FontSize="11" Margin="0,4,0,0" />
+        <Button Content="Refresar mais fundo" Style="{StaticResource BtnSecondary}" Height="32" Margin="0,8,0,0"
+                Command="{Binding RunDeepenCommand}" HorizontalAlignment="Stretch" />
+        <TextBlock Text="Só uma região? Use a re-fresagem por área abaixo com a profundidade extra."
+                   Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+
         <!-- ============================ Re-fresagem ============================ -->
         <TextBlock Text="RE-FRESAGEM" Style="{StaticResource Micro}" Margin="0,16,0,8" />
 

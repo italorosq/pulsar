@@ -58,7 +58,17 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   stepper) com importar arquivos/pasta/.zip (arrastar e soltar), função por camada, prévia 2D colorida,
   perfis, aviso de largura e "Abrir" de cada arquivo gerado. Gancho `--cam <pasta>` para captura.
   Testes: Core 338+1, Cam 29.
-- **Próximo: etapa 6** (refresar mais fundo: DeepenTransform, histórico, região opcional).
+- **Etapa 6 concluída (refresar mais fundo):** `GCode/DeepenTransform` (só o Z dos G1/G2/G3 com Z ≤ 0
+  desce; rápidos e travels ficam) aplicado ao programa ORIGINAL e depois renivelado com o mapa atual
+  (`ProbeViewModel.Relevel`), então zero e mapa continuam valendo; `DeepenSession` guarda o histórico
+  (0,05 → 0,07 → 0,09 mm). Fresar → "REFRESAR MAIS FUNDO": atalhos −0,02/−0,04, passo livre, ponta e
+  ângulo da V, prévia da profundidade acumulada e da largura nova, confirmação e o mesmo preflight do
+  job. Região: a re-fresagem por área existente com profundidade extra. Testes: Core 342+1.
+- **Próximo: etapa 7** (identidade visual: tokens cobre/grafite, shell com a barra de etapas
+  Importar → Camadas → CAM → Placa & mapa → Fresar, DRO com MPos e WPos, painéis redimensionáveis,
+  telas uma a uma com captura para aprovação).
+- **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir
+  que a fresa repete o caminho sem refazer zero/mapa e que só os cortes descem.
 - **Testar na TTC450 (etapa 5):** importar o .zip de uma placa real do KiCad/EasyEDA, gerar a sequência
   e fresar o isolamento numa sobra; conferir a largura real do corte com lupa contra a calculada; ver
   se as trocas de broca seguem os grupos mostrados.

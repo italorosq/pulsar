@@ -1082,6 +1082,134 @@ public partial class MachineViewModel : ObservableObject
         _status(error is null ? $"Retomando da linha {RunFromStartLine}." : "Não retomou: " + error);
     }
 
+    // ============================ Refresar mais fundo ============================
+
+    /// <summary>The program as loaded (nominal depths), before any map correction.</summary>
+    public Func<IReadOnlyList<string>?>? OriginalLines { get; set; }
+
+    /// <summary>Applies the current height map to a program again; null when no map is applied.</summary>
+    public Func<IReadOnlyList<string>, IReadOnlyList<string>?>? Relevel { get; set; }
+
+    /// <summary>The deeper program went to the machine; the shell shows it in the preview.</summary>
+    public event Action<GCodeFile>? DeepenedFileReady;
+
+    private DeepenSession? _deepen;
+
+    [ObservableProperty] private double deepenStepMm = 0.02;
+    [ObservableProperty] private double deepenTipMm = 0.1;
+    [ObservableProperty] private double deepenAngleDeg = 30;
+    [ObservableProperty] private string deepenPreview = "Abra o isolamento para refresar mais fundo.";
+    [ObservableProperty] private string deepenHistory = "";
+
+    partial void OnDeepenStepMmChanged(double value) => UpdateDeepenPreview();
+    partial void OnDeepenTipMmChanged(double value) => UpdateDeepenPreview();
+    partial void OnDeepenAngleDegChanged(double value) => UpdateDeepenPreview();
+
+    /// <summary>A new program was loaded: the deeper passes start over from its depth.</summary>
+    public void ResetDeepen()
+    {
+        var original = OriginalLines?.Invoke();
+        _deepen = original is null ? null : new DeepenSession(DeepenTransform.DeepestCut(original));
+        DeepenHistory = _deepen is null ? "" : "Passadas: " + _deepen.History;
+        UpdateDeepenPreview();
+    }
+
+    private double VWidth(double depth) =>
+        Math.Max(0, DeepenTipMm) + 2 * Math.Abs(depth) * Math.Tan(Math.Clamp(DeepenAngleDeg, 1, 179) * Math.PI / 360);
+
+    private void UpdateDeepenPreview()
+    {
+        if (_deepen is null || _deepen.BaseDepthMm <= 0)
+        {
+            DeepenPreview = "Abra o isolamento para refresar mais fundo.";
+            return;
+        }
+
+        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        double next = _deepen.NextDepth(DeepenStepMm);
+        DeepenPreview = string.Format(pt,
+            "Próxima passada: {0:0.00} → {1:0.00} mm · corte {2:0.000} → {3:0.000} mm (V {4:0.##} mm, {5:0}°). Zero e mapa continuam valendo.",
+            _deepen.CurrentDepthMm, next, VWidth(_deepen.CurrentDepthMm), VWidth(next), DeepenTipMm, DeepenAngleDeg);
+    }
+
+    [RelayCommand]
+    private void SetDeepenStep(string value)
+    {
+        if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double step))
+        {
+            DeepenStepMm = step;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RunDeepen()
+    {
+        if (ToolChangePending || ProgramPausePending || _service.IsStreaming)
+        {
+            _status("Termine o job ou a pausa antes de refresar.");
+            return;
+        }
+
+        var original = OriginalLines?.Invoke();
+        if (original is null || _deepen is null || _deepen.BaseDepthMm <= 0)
+        {
+            _status("Abra o G-code do isolamento antes de refresar.");
+            return;
+        }
+
+        double step = Math.Abs(DeepenStepMm);
+        if (step <= 0 || step > 0.3)
+        {
+            _status("O passo de refresar deve ficar entre 0 e 0,3 mm.");
+            return;
+        }
+
+        IReadOnlyList<string> lines;
+        try
+        {
+            lines = DeepenTransform.Apply(original, _deepen.ExtraFor(step));
+            if (_heightMapApplied)
+            {
+                var levelled = Relevel?.Invoke(lines);
+                if (levelled is null)
+                {
+                    _status("O mapa aplicado não pôde ser reaplicado; aplique o mapa de novo antes de refresar.");
+                    return;
+                }
+
+                lines = levelled;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            _status("Não foi possível refresar: " + ex.Message);
+            return;
+        }
+
+        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        double next = _deepen.NextDepth(step);
+        if (!Confirm(string.Format(pt,
+                "Refresar o mesmo percurso mais fundo:{0}{0}• Profundidade acumulada: {1:0.00} → {2:0.00} mm{0}• Largura nova do corte: {3:0.000} mm{0}• Só o Z dos cortes muda; zero e mapa continuam{0}{0}Enviar?",
+                Environment.NewLine, _deepen.CurrentDepthMm, next, VWidth(next))))
+        {
+            return;
+        }
+
+        var file = GCodeFile.FromList(lines);
+        bool relative = _heightMapRelative;
+        SetFile(file, heightMapApplied: _heightMapApplied, relativeMap: relative);
+        DeepenedFileReady?.Invoke(file);
+
+        bool wasRunning = _service.IsStreaming;
+        await Run();
+        if (_service.IsStreaming && !wasRunning)
+        {
+            _deepen.Record(step);
+            DeepenHistory = "Passadas: " + _deepen.History;
+            UpdateDeepenPreview();
+        }
+    }
+
     // ============================ Re-fresagem por área ============================
 
     /// <summary>Deslocamento de Z do mapa de altura (mm) na posição XY, quando há mapa aplicável.</summary>

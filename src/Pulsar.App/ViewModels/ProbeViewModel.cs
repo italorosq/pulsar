@@ -552,6 +552,18 @@ public partial class ProbeViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The current map applied again to <paramref name="lines"/> (used by "refresar mais fundo"), or
+    /// null when there is no complete map to apply.
+    /// </summary>
+    public IReadOnlyList<string>? Relevel(IReadOnlyList<string> lines)
+    {
+        IHeightField? field = Map is { IsComplete: true } map && _service.Machine is { } machine
+            ? map.InWorkCoordinates(machine.WorkOffset.X, machine.WorkOffset.Y)
+            : Grid is { HasCompleteData: true } legacy ? new ProbeGridField(legacy) : null;
+        return field is null ? null : LevelingPipeline.Apply(lines, field, new LevelingOptions(Math.Max(0.1, MaxSegmentMm))).Lines;
+    }
+
     [RelayCommand]
     private void SaveMap()
     {
