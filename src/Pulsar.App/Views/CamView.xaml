@@ -5,6 +5,7 @@
     <StackPanel>
 
         <!-- ============================ Importar ============================ -->
+        <StackPanel x:Name="ImportSection">
         <TextBlock Text="IMPORTAR" Style="{StaticResource Micro}" />
         <TextBlock Text="{Binding Summary}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,2,0,0" />
         <Grid Margin="0,8,0,0">
@@ -19,7 +20,12 @@
                     Command="{Binding ImportFolderCommand}" />
         </Grid>
 
+            <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,10,0,0"
+                       Text="Arraste os arquivos para cá. Reconhece KiCad (F_Cu, Edge_Cuts, PTH), EasyEDA (Gerber_TopLayer, Drill_PTH) e Altium (.GTL, .GKO, .GM1, NC drill .TXT)." />
+        </StackPanel>
+
         <!-- ============================ Camadas ============================ -->
+        <StackPanel x:Name="LayersSection">
         <TextBlock Text="CAMADAS" Style="{StaticResource Micro}" Margin="0,16,0,6" />
         <ItemsControl ItemsSource="{Binding Layers}">
             <ItemsControl.ItemTemplate>
@@ -51,13 +57,16 @@
             </Grid>
         </Border>
         <WrapPanel Margin="0,4,0,0">
-            <TextBlock Text="■ isolar cima " Foreground="#C8783E" FontSize="11" />
-            <TextBlock Text="■ isolar baixo " Foreground="#5B8DEF" FontSize="11" />
-            <TextBlock Text="■ recorte " Foreground="#D6C35A" FontSize="11" />
-            <TextBlock Text="● furos" Foreground="{StaticResource Brush.Text}" FontSize="11" />
+            <TextBlock Text="■ isolar cima  " Foreground="{StaticResource Brush.Isolation}" FontSize="11" />
+            <TextBlock Text="■ isolar baixo  " Foreground="{StaticResource Brush.Violet}" FontSize="11" />
+            <TextBlock Text="— recorte  " Foreground="{StaticResource Brush.Contour}" FontSize="11" />
+            <TextBlock Text="● furos" Foreground="{StaticResource Brush.Drill}" FontSize="11" />
         </WrapPanel>
 
+        </StackPanel>
+
         <!-- ============================ CAM ============================ -->
+        <StackPanel x:Name="ProfilesSection">
         <TextBlock Text="PERFIS" Style="{StaticResource Micro}" Margin="0,16,0,6" />
         <TextBlock Text="Isolamento" Style="{StaticResource Label}" />
         <ComboBox ItemsSource="{Binding IsolationProfiles}" SelectedItem="{Binding IsolationProfile}" />
@@ -125,5 +134,6 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        </StackPanel>
     </StackPanel>
 </UserControl>

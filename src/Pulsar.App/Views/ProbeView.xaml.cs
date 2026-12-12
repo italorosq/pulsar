@@ -124,20 +124,27 @@ public partial class ProbeView : UserControl
     private Brush ThemeBrush(string key, Color fallback) =>
         TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
 
-    private Color ThemeBrushColor(string key, Color fallback) =>
-        TryFindResource(key) is SolidColorBrush brush ? brush.Color : fallback;
+    private Color ThemeBrushColor(string key, Color fallback) => TryFindResource(key) switch
+    {
+        SolidColorBrush brush => brush.Color,
+        Color color => color,
+        _ => fallback,
+    };
 
     private static double Luminance(Color color) =>
         (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255.0;
 
-    /// <summary>Ciano no ponto mais baixo, âmbar no meio, magenta no mais alto (retrowave).</summary>
+    /// <summary>Aço no ponto mais baixo, osso no meio, cobre no mais alto (tokens Color.Map.*).</summary>
     private static Color HeightColor(double ratio)
     {
         ratio = Math.Clamp(ratio, 0, 1);
 
-        var low = Color.FromRgb(0x2D, 0xE2, 0xE6);
-        var mid = Color.FromRgb(0x9B, 0x8C, 0xFF);
-        var high = Color.FromRgb(0xFF, 0x3D, 0x9A);
+        static Color Token(string key, Color fallback) =>
+            Application.Current?.TryFindResource(key) is Color c ? c : fallback;
+
+        var low = Token("Color.Map.Low", Color.FromRgb(0x4F, 0x7A, 0x99));
+        var mid = Token("Color.Map.Mid", Color.FromRgb(0xD9, 0xD2, 0xC5));
+        var high = Token("Color.Map.High", Color.FromRgb(0xC8, 0x78, 0x3E));
 
         var (from, to, t) = ratio < 0.5
             ? (low, mid, ratio * 2)

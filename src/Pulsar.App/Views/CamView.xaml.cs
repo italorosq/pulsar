@@ -9,13 +9,30 @@ using Pulsar.Core.Import;
 
 namespace Pulsar.App.Views;
 
+/// <summary>Which part of the import → layers → CAM flow the page shows.</summary>
+public enum CamSection
+{
+    Import,
+    Layers,
+    Cam,
+}
+
 public partial class CamView : UserControl
 {
     private CamViewModel? _viewModel;
 
-    public CamView()
+    public CamView() : this(CamSection.Import)
+    {
+    }
+
+    public CamView(CamSection section)
     {
         InitializeComponent();
+
+        // Importar mostra o resumo e os botões; Camadas, a lista com a prévia; CAM, os perfis e a saída.
+        ImportSection.Visibility = section == CamSection.Import ? Visibility.Visible : Visibility.Collapsed;
+        LayersSection.Visibility = section == CamSection.Layers ? Visibility.Visible : Visibility.Collapsed;
+        ProfilesSection.Visibility = section == CamSection.Cam ? Visibility.Visible : Visibility.Collapsed;
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) => { Attach(); Draw(); };
         Unloaded += (_, _) => Detach();
@@ -64,12 +81,13 @@ public partial class CamView : UserControl
         {
             if (layer.Gerber is not null && layer.Role is LayerRole.Isolation or LayerRole.IsolationBottom)
             {
-                var color = layer.Role == LayerRole.Isolation ? Color.FromArgb(0xB0, 0xC8, 0x78, 0x3E) : Color.FromArgb(0x90, 0x5B, 0x8D, 0xEF);
+                var baseColor = (Color)FindResource(layer.Role == LayerRole.Isolation ? "Color.Isolation" : "Color.Map.Low");
+                var color = Color.FromArgb(0xB4, baseColor.R, baseColor.G, baseColor.B);
                 AddPolygons(GerberGeometryBuilder.Build(layer.Gerber), new SolidColorBrush(color), null, Map);
             }
             else if (layer.Gerber is not null && layer.Role == LayerRole.Cutout)
             {
-                var stroke = new SolidColorBrush(Color.FromRgb(0xD6, 0xC3, 0x5A));
+                var stroke = (Brush)FindResource("Brush.Contour");
                 foreach (var obj in layer.Gerber.Objects.OfType<GerberStroke>())
                 {
                     var line = new Polyline { Stroke = stroke, StrokeThickness = 1.2 };
@@ -83,7 +101,7 @@ public partial class CamView : UserControl
                 {
                     double d = Math.Max(2, (layer.Drill.Tool(hit.ToolNumber)?.DiameterMm ?? 0.8) * scale);
                     var at = Map(hit.At.X, hit.At.Y);
-                    var dot = new Ellipse { Width = d, Height = d, Fill = Brushes.WhiteSmoke };
+                    var dot = new Ellipse { Width = d, Height = d, Fill = (Brush)FindResource("Brush.Drill") };
                     Canvas.SetLeft(dot, at.X - d / 2);
                     Canvas.SetTop(dot, at.Y - d / 2);
                     Preview.Children.Add(dot);

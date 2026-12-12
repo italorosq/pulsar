@@ -2,43 +2,56 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Identidade: os neutros do app do Hermes (GitHub dark: #0D1117 / #010409 / #161B22)
-         com um acento retrowave — magenta neon na interface, ciano e violeta no processo.
-         Magenta = interface e acao. Ciano/violeta = leitura do viewport e da fila. -->
+    <!-- Identidade Pulsar — instrumento de bancada.
+         Grafite quase preto, acento COBRE (o material que a máquina corta). Verde só para estado OK,
+         âmbar para pausa, vermelho reservado a alarme e parada. Logo, fontes e ícones vêm da folha de
+         identidade (Downloads\visual); o ouro da folha virou cobre. Um só lugar para cor, tipo,
+         espaçamento e raio: as telas não escrevem cor literal. -->
 
-    <Color x:Key="Color.Bg0">#0D1117</Color>
-    <Color x:Key="Color.Bg1">#010409</Color>
-    <Color x:Key="Color.Bg2">#161B22</Color>
-    <Color x:Key="Color.Line">#30363D</Color>
-    <Color x:Key="Color.LineHi">#4A5566</Color>
-    <Color x:Key="Color.Text">#E6EDF3</Color>
-    <Color x:Key="Color.TextDim">#7D8590</Color>
-    <!-- Clareado de #727E8F: sobre o Bg2 o valor antigo ficava em 4,2:1 e falhava AA nos
-         rotulos pequenos (auditoria 11, P1-5). Todos os usos herdam a correcao daqui. -->
-    <Color x:Key="Color.TextLow">#8B95A0</Color>
-    <Color x:Key="Color.Accent">#FF3D9A</Color>
-    <Color x:Key="Color.AccentHi">#FF74BC</Color>
-    <Color x:Key="Color.OnAccent">#12060D</Color>
-    <Color x:Key="Color.Cyan">#2DE2E6</Color>
-    <Color x:Key="Color.Violet">#9B8CFF</Color>
-    <Color x:Key="Color.Ok">#3FB950</Color>
-    <Color x:Key="Color.Warn">#D29922</Color>
-    <Color x:Key="Color.Danger">#F85149</Color>
-    <Color x:Key="Color.DangerHi">#FF6B62</Color>
-    <Color x:Key="Color.DangerLo">#DA3633</Color>
+    <!-- Neutros (grafite, levemente quente) -->
+    <Color x:Key="Color.Bg0">#0E0F10</Color>
+    <Color x:Key="Color.Bg1">#141618</Color>
+    <Color x:Key="Color.Bg2">#1B1E21</Color>
+    <Color x:Key="Color.Line">#2A2E33</Color>
+    <Color x:Key="Color.LineHi">#3D434A</Color>
+    <Color x:Key="Color.Text">#ECE8E1</Color>
+    <Color x:Key="Color.TextDim">#9A9893</Color>
+    <!-- ≥ 4,5:1 sobre o Bg2 para os rótulos pequenos (AA). -->
+    <Color x:Key="Color.TextLow">#A3A09A</Color>
 
-    <Color x:Key="Color.Isolation">#2DE2E6</Color>
-    <Color x:Key="Color.Drill">#FF74BC</Color>
-    <Color x:Key="Color.Contour">#9B8CFF</Color>
+    <!-- Acento cobre -->
+    <Color x:Key="Color.Accent">#C8783E</Color>
+    <Color x:Key="Color.AccentHi">#E0935C</Color>
+    <Color x:Key="Color.AccentLo">#8E522A</Color>
+    <Color x:Key="Color.OnAccent">#1A0F07</Color>
 
-    <!-- Estado da maquina: UM mapa so, consumido pelo chip do cabecalho, pela PulseLine e
-         pelos cards de evento (auditoria 11, P1-1). O magenta e reservado a interface/acao;
-         ciano e cor de PROCESSO; ocioso e verde porque nada esta cortando. -->
-    <Color x:Key="Color.State.Idle">#3FB950</Color>
-    <Color x:Key="Color.State.Running">#2DE2E6</Color>
-    <Color x:Key="Color.State.Hold">#D29922</Color>
-    <Color x:Key="Color.State.Alarm">#F85149</Color>
-    <Color x:Key="Color.State.Disconnected">#4A5566</Color>
+    <!-- Tons de apoio (sem neon): cobre claro e aço. Mantêm as chaves antigas Cyan/Violet. -->
+    <Color x:Key="Color.Cyan">#E3B07F</Color>
+    <Color x:Key="Color.Violet">#8FA3B8</Color>
+
+    <!-- Estado -->
+    <Color x:Key="Color.Ok">#4CB86A</Color>
+    <Color x:Key="Color.Warn">#D9A13A</Color>
+    <Color x:Key="Color.Danger">#E5483E</Color>
+    <Color x:Key="Color.DangerHi">#F2675E</Color>
+    <Color x:Key="Color.DangerLo">#B8322A</Color>
+
+    <!-- Processo: cobre (isolamento), osso (furação), aço (contorno) -->
+    <Color x:Key="Color.Isolation">#C8783E</Color>
+    <Color x:Key="Color.Drill">#D9D2C5</Color>
+    <Color x:Key="Color.Contour">#8FA3B8</Color>
+
+    <!-- Mapa de altura: aço (baixo) → osso → cobre (alto) -->
+    <Color x:Key="Color.Map.Low">#4F7A99</Color>
+    <Color x:Key="Color.Map.Mid">#D9D2C5</Color>
+    <Color x:Key="Color.Map.High">#C8783E</Color>
+
+    <!-- Estado da máquina: um mapa só, lido pelo chip, pela PulseLine e pelos cards de evento. -->
+    <Color x:Key="Color.State.Idle">#4CB86A</Color>
+    <Color x:Key="Color.State.Running">#C8783E</Color>
+    <Color x:Key="Color.State.Hold">#D9A13A</Color>
+    <Color x:Key="Color.State.Alarm">#E5483E</Color>
+    <Color x:Key="Color.State.Disconnected">#3D434A</Color>
 
     <SolidColorBrush x:Key="Brush.Bg0" Color="{StaticResource Color.Bg0}" />
     <SolidColorBrush x:Key="Brush.Bg1" Color="{StaticResource Color.Bg1}" />
@@ -50,6 +63,7 @@
     <SolidColorBrush x:Key="Brush.TextLow" Color="{StaticResource Color.TextLow}" />
     <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
     <SolidColorBrush x:Key="Brush.AccentHi" Color="{StaticResource Color.AccentHi}" />
+    <SolidColorBrush x:Key="Brush.AccentLo" Color="{StaticResource Color.AccentLo}" />
     <SolidColorBrush x:Key="Brush.Cyan" Color="{StaticResource Color.Cyan}" />
     <SolidColorBrush x:Key="Brush.Violet" Color="{StaticResource Color.Violet}" />
     <SolidColorBrush x:Key="Brush.Ok" Color="{StaticResource Color.Ok}" />
@@ -69,37 +83,34 @@
     <SolidColorBrush x:Key="Brush.State.Alarm" Color="{StaticResource Color.State.Alarm}" />
     <SolidColorBrush x:Key="Brush.State.Disconnected" Color="{StaticResource Color.State.Disconnected}" />
 
-    <!-- A faixa retrowave: magenta, violeta e ciano na mesma linha. -->
-    <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="{StaticResource Color.Accent}" Offset="0" />
-        <GradientStop Color="{StaticResource Color.Violet}" Offset="0.55" />
-        <GradientStop Color="{StaticResource Color.Cyan}" Offset="1" />
-    </LinearGradientBrush>
+    <!-- Antigo gradiente de destaque: agora é cobre sólido (nada de faixa colorida). -->
+    <SolidColorBrush x:Key="Brush.AccentGradient" Color="{StaticResource Color.Accent}" />
 
     <SolidColorBrush x:Key="Brush.Transparent" Color="Transparent" />
     <SolidColorBrush x:Key="Brush.OnAccent" Color="{StaticResource Color.OnAccent}" />
 
-    <!-- Icones: Primary usa o pincel de texto, Accent usa o magenta. -->
+    <!-- Ícones de traço da folha: Primary usa o texto, Accent usa o cobre. -->
     <SolidColorBrush x:Key="Icon.Primary" Color="{StaticResource Color.Text}" />
     <SolidColorBrush x:Key="Icon.Accent" Color="{StaticResource Color.Accent}" />
 
     <FontFamily x:Key="Font.Ui">/Assets/Fonts/#Instrument Sans</FontFamily>
     <FontFamily x:Key="Font.Mono">/Assets/Fonts/#Martian Mono</FontFamily>
 
-    <!-- Escala tipografica: micro (rotulo de secao), label, corpo, secao, metrica. -->
+    <!-- Escala tipográfica: micro (rótulo de seção), label, corpo, seção, título, métrica, DRO. -->
     <sys:Double x:Key="Size.Micro">10.5</sys:Double>
     <sys:Double x:Key="Size.Label">12</sys:Double>
     <sys:Double x:Key="Size.Body">13</sys:Double>
     <sys:Double x:Key="Size.Section">14</sys:Double>
     <sys:Double x:Key="Size.Title">18</sys:Double>
     <sys:Double x:Key="Size.Value">22</sys:Double>
-    <!-- A DRO e o que o operador le de longe, com a maquina ligada: merece mais peso. -->
-    <sys:Double x:Key="Size.Dro">24</sys:Double>
+    <!-- A DRO é lida de longe com a máquina ligada, como na fresadora. -->
+    <sys:Double x:Key="Size.Dro">26</sys:Double>
+    <sys:Double x:Key="Size.DroSmall">11.5</sys:Double>
     <sys:Double x:Key="Size.ValueBig">28</sys:Double>
     <sys:Double x:Key="Size.Unit">11</sys:Double>
     <sys:Double x:Key="Size.Nav">12.5</sys:Double>
 
-    <!-- Grade de espacamento de 4 px. -->
+    <!-- Grade de espaçamento de 4 px. -->
     <sys:Double x:Key="Space.1">4</sys:Double>
     <sys:Double x:Key="Space.2">8</sys:Double>
     <sys:Double x:Key="Space.3">12</sys:Double>
@@ -107,18 +118,19 @@
     <sys:Double x:Key="Space.5">24</sys:Double>
     <sys:Double x:Key="Space.6">32</sys:Double>
 
-    <Thickness x:Key="Pad.Card">14</Thickness>
+    <Thickness x:Key="Pad.Card">12</Thickness>
     <Thickness x:Key="Pad.Control">12,0</Thickness>
     <Thickness x:Key="Pad.Panel">16</Thickness>
 
     <sys:Double x:Key="Height.Control">32</sys:Double>
     <sys:Double x:Key="Height.ControlLg">36</sys:Double>
     <sys:Double x:Key="Height.Header">46</sys:Double>
-    <sys:Double x:Key="Height.Status">58</sys:Double>
+    <sys:Double x:Key="Height.Status">64</sys:Double>
 
-    <CornerRadius x:Key="Corner.Control">6</CornerRadius>
-    <CornerRadius x:Key="Corner.Card">10</CornerRadius>
-    <CornerRadius x:Key="Corner.Pill">999</CornerRadius>
+    <!-- Cantos retos ou quase: tela técnica, não cartão de app. -->
+    <CornerRadius x:Key="Corner.Control">2</CornerRadius>
+    <CornerRadius x:Key="Corner.Card">0</CornerRadius>
+    <CornerRadius x:Key="Corner.Pill">2</CornerRadius>
     <sys:Double x:Key="Thickness.Line">1</sys:Double>
     <sys:Double x:Key="Min.Target">32</sys:Double>
 

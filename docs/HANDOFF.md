@@ -64,9 +64,18 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   (0,05 → 0,07 → 0,09 mm). Fresar → "REFRESAR MAIS FUNDO": atalhos −0,02/−0,04, passo livre, ponta e
   ângulo da V, prévia da profundidade acumulada e da largura nova, confirmação e o mesmo preflight do
   job. Região: a re-fresagem por área existente com profundidade extra. Testes: Core 342+1.
-- **Próximo: etapa 7** (identidade visual: tokens cobre/grafite, shell com a barra de etapas
-  Importar → Camadas → CAM → Placa & mapa → Fresar, DRO com MPos e WPos, painéis redimensionáveis,
-  telas uma a uma com captura para aprovação).
+- **Etapa 7 em andamento (identidade e shell) — AGUARDANDO APROVAÇÃO DAS CAPTURAS:**
+  `Themes/Tokens.xaml` reescrito (grafite quase preto, acento cobre #C8783E, verde só OK, âmbar pausa,
+  vermelho só alarme, mapa de altura aço → osso → cobre, cantos 2/0; o antigo gradiente virou cobre
+  sólido; cores literais das telas trocadas por tokens). Shell: barra fixa Importar → Camadas → CAM →
+  Placa & mapa → Fresar (concluída em cobre, atual sublinhada, motivo de bloqueio no tooltip) com
+  "Avançar: <próxima>" no rodapé do painel; Origem, Arquivo, Duas faces, Máquina (chip de estado) e
+  Configurações no cabeçalho; painéis laterais redimensionáveis (GridSplitter); DRO com WPos grande e
+  MPos embaixo, sempre os dois; jog também em Placa & mapa; atalho P = zerar com a bolacha.
+  A tela de CAM foi partida em três seções (Importar, Camadas, CAM). Capturas em
+  `artifacts/shots/etapa7/s7-*.png`.
+- **Depois da aprovação:** refinar tela a tela (Placa & mapa em sub-etapas com lembretes,
+  Fresar por estado, estados vazios/erro), sempre com captura antes da próxima.
 - **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir
   que a fresa repete o caminho sem refazer zero/mapa e que só os cortes descem.
 - **Testar na TTC450 (etapa 5):** importar o .zip de uma placa real do KiCad/EasyEDA, gerar a sequência

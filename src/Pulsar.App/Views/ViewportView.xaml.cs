@@ -35,11 +35,11 @@ public partial class ViewportView : UserControl
     private const int MapSubdivisions = 60;
 
     // Ciano, ambar e magenta: a mesma escala do mapa do ProbeView.
-    private static readonly Color PaletteLowFallback = Color.FromRgb(0x2D, 0xE2, 0xE6);
+    private static readonly Color PaletteLowFallback = Color.FromRgb(0x4F, 0x7A, 0x99);
 
     /// <summary>Violeta no meio: interpolar ciano→âmbar em RGB passa por verde, que suja a leitura.</summary>
-    private static readonly Color PaletteMid = Color.FromRgb(0x9B, 0x8C, 0xFF);
-    private static readonly Color PaletteHighFallback = Color.FromRgb(0xFF, 0x3D, 0x9A);
+    private static readonly Color PaletteMid = Color.FromRgb(0xD9, 0xD2, 0xC5);
+    private static readonly Color PaletteHighFallback = Color.FromRgb(0xC8, 0x78, 0x3E);
 
     private readonly Dictionary<string, List<Visual3D>> _layers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _layerVisibility = new(StringComparer.Ordinal)
@@ -468,7 +468,7 @@ public partial class ViewportView : UserControl
             Length = _width,
             Width = _height,
             Height = BoardThicknessMm,
-            Material = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(0x0A, 0x0F, 0x16))),
+            Material = new DiffuseMaterial(new SolidColorBrush(ThemeColor("Color.Bg0", Color.FromRgb(0x0E, 0x0F, 0x10)))),
         };
     }
 
@@ -533,8 +533,8 @@ public partial class ViewportView : UserControl
     {
         double originX = -_sceneMinX;
         double originY = -_sceneMinY;
-        var xAxis = NewLines(Color.FromRgb(0xFF, 0x4D, 0x5A), 1.35);
-        var yAxis = NewLines(Color.FromRgb(0x55, 0xE6, 0x78), 1.35);
+        var xAxis = NewLines(ThemeColor("Color.Danger", Color.FromRgb(0xE5, 0x48, 0x3E)), 1.35);
+        var yAxis = NewLines(ThemeColor("Color.Ok", Color.FromRgb(0x4C, 0xB8, 0x6A)), 1.35);
 
         if (originY >= 0 && originY <= _height)
         {
@@ -757,8 +757,8 @@ public partial class ViewportView : UserControl
     {
         if (_heightPalette is not null) return;
 
-        _paletteLow = ThemeColor("Color.Cyan", PaletteLowFallback);
-        _paletteHigh = ThemeColor("Color.Accent", PaletteHighFallback);
+        _paletteLow = ThemeColor("Color.Map.Low", PaletteLowFallback);
+        _paletteHigh = ThemeColor("Color.Map.High", PaletteHighFallback);
 
         const int steps = 256;
         var pixels = new byte[steps * 4];

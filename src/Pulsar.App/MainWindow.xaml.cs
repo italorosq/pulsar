@@ -53,7 +53,10 @@ public partial class MainWindow : Window
         {
             page = name switch
             {
-                "cam" => new CamView { DataContext = _viewModel.Cam },
+                "import" => new CamView(CamSection.Import) { DataContext = _viewModel.Cam },
+                "layers" => new CamView(CamSection.Layers) { DataContext = _viewModel.Cam },
+                "cam" => new CamView(CamSection.Cam) { DataContext = _viewModel.Cam },
+                "plate" => new ProbeView { DataContext = _viewModel.Probe },
                 "files" => new FileView { DataContext = _viewModel.File },
                 "origin" => new OriginView { DataContext = _viewModel.Machine },
                 "board" => new BoardView { DataContext = _viewModel.Board },
@@ -101,7 +104,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_viewModel.CurrentStep is not ("origin" or "mill")) return;
+        // P: zero da ferramenta com a bolacha (o assistente confirma antes de mover).
+        if (e.Key == Key.P && _viewModel.CurrentStep is "plate" or "origin" or "mill")
+        {
+            _viewModel.Machine.PlateZeroCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (_viewModel.CurrentStep is not ("origin" or "mill" or "plate")) return;
 
         switch (e.Key)
         {

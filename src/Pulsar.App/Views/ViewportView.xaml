@@ -128,9 +128,9 @@
                 Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
                 BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="10,7">
             <StackPanel Orientation="Horizontal">
-                <Rectangle Width="10" Height="2" Fill="#FF4D5A" VerticalAlignment="Center" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Danger}" VerticalAlignment="Center" />
                 <TextBlock Text="X" Style="{StaticResource Label}" Margin="5,0,10,0" />
-                <Rectangle Width="10" Height="2" Fill="#55E678" VerticalAlignment="Center" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Ok}" VerticalAlignment="Center" />
                 <TextBlock Text="Y" Style="{StaticResource Label}" Margin="5,0,12,0" />
                 <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                 <TextBlock Text="concluído" Style="{StaticResource Label}" Margin="5,0,12,0" />

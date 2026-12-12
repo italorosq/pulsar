@@ -44,13 +44,16 @@ public partial class MainViewModel : ObservableObject
 {
     private static readonly Dictionary<string, (string Title, string Hint)> StepText = new()
     {
-        ["connect"] = ("Conectar", "Porta, velocidade e perfil da máquina."),
-        ["cam"] = ("Camadas e CAM", "Importe os Gerbers, confirme as camadas e gere o G-code por perfil."),
+        ["import"] = ("Importar", "Gerbers e furação: arquivos soltos, uma pasta ou o .zip do fabricante."),
+        ["layers"] = ("Camadas", "Confirme a função de cada arquivo; a prévia mostra cada uma com sua cor."),
+        ["plate"] = ("Placa & mapa", "Homing → localizar a placa → referência → mapear sem fresa → zerar com a bolacha."),
+        ["connect"] = ("Máquina", "Porta, velocidade ou o simulador. Faça homing antes de qualquer rotina."),
+        ["cam"] = ("CAM", "Um perfil por tarefa gera o G-code de cada etapa da sequência."),
         ["files"] = ("Arquivos", "Abra o G-code da etapa (gerado aqui ou externo)."),
         ["origin"] = ("Origem", "Zere X, Y e Z na posição da placa."),
         ["board"] = ("Duas faces", "Prepare, vire e alinhe a face da placa."),
         ["probe"] = ("Probe", "Sonde a superfície e aplique o mapa de altura."),
-        ["mill"] = ("Fresar", "Execute o job, pause, retome e ajuste o Z."),
+        ["mill"] = ("Fresar", "Spindle ligado à mão, job, troca de ferramenta e refresar mais fundo."),
         ["settings"] = ("Configurações", "Curso, origem e limites da máquina."),
     };
 
@@ -112,13 +115,13 @@ public partial class MainViewModel : ObservableObject
         // A bolacha vai no ponto de referência do mapa (coordenadas de máquina da ponta da fresa).
         Machine.ReferenceMachineXY = () => Probe.Map is { } map ? (map.ReferenceX, map.ReferenceY) : null;
 
-        Steps.Add(new StepItem { Key = "connect", Label = "Conectar", Number = 1 });
-        Steps.Add(new StepItem { Key = "cam", Label = "CAM", Number = 2 });
-        Steps.Add(new StepItem { Key = "files", Label = "Arquivos", Number = 3 });
-        Steps.Add(new StepItem { Key = "origin", Label = "Origem", Number = 4 });
-        Steps.Add(new StepItem { Key = "board", Label = "Duas faces", Number = 5 });
-        Steps.Add(new StepItem { Key = "probe", Label = "Probe", Number = 6 });
-        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 7 });
+        // Linha de produção: uma barra fixa com as cinco etapas. Máquina, Origem, Arquivo, Duas faces
+        // e Configurações são ferramentas do cabeçalho, acessíveis de qualquer etapa.
+        Steps.Add(new StepItem { Key = "import", Label = "Importar", Number = 1 });
+        Steps.Add(new StepItem { Key = "layers", Label = "Camadas", Number = 2 });
+        Steps.Add(new StepItem { Key = "cam", Label = "CAM", Number = 3 });
+        Steps.Add(new StepItem { Key = "plate", Label = "Placa & mapa", Number = 4 });
+        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 5 });
 
         Machine.OriginalLines = () => File.File?.GetGCode();
         Machine.Relevel = lines => Probe.Relevel(lines);
@@ -181,8 +184,27 @@ public partial class MainViewModel : ObservableObject
 
         AppServices.Machine.Changed += OnServiceChanged;
 
-        ApplyStep("connect");
+        Cam.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CamViewModel.HasBoard) or nameof(CamViewModel.Summary)) RefreshSteps();
+        };
+
+        CurrentStep = "import";
+        ApplyStep("import");
         RefreshSteps();
+    }
+
+    /// <summary>Label of the "advance" button: the next production step, or empty on the last.</summary>
+    [ObservableProperty] private string nextStepLabel = "Avançar: Camadas";
+
+    [ObservableProperty] private bool hasNextStep = true;
+
+    [RelayCommand]
+    private void NextStep()
+    {
+        int index = Steps.ToList().FindIndex(s => s.Key == CurrentStep);
+        if (index >= 0 && index < Steps.Count - 1) CurrentStep = Steps[index + 1].Key;
+        else if (index < 0) CurrentStep = Steps[0].Key;
     }
 
     [RelayCommand]
@@ -202,11 +224,17 @@ public partial class MainViewModel : ObservableObject
     {
         if (!StepText.TryGetValue(key, out var text))
         {
-            text = ("Conectar", "");
+            text = ("Máquina", "");
         }
 
         CurrentStepTitle = text.Title;
         CurrentStepHint = text.Hint;
+
+        int index = Steps.ToList().FindIndex(s => s.Key == key);
+        HasNextStep = index < Steps.Count - 1;
+        NextStepLabel = index < 0
+            ? "Voltar ao fluxo: " + Steps[0].Label
+            : HasNextStep ? "Avançar: " + Steps[index + 1].Label : "";
     }
 
     private void OnServiceChanged()
@@ -261,6 +289,28 @@ public partial class MainViewModel : ObservableObject
 
             switch (step.Key)
             {
+                case "import":
+                    step.IsDone = Cam.HasBoard || File.HasFile;
+                    step.Reason = "";
+                    break;
+
+                case "layers":
+                    step.IsDone = Cam.HasBoard && Cam.Layers.Any(l => l.File.Role != Pulsar.Core.Import.LayerRole.Ignore);
+                    step.Reason = Cam.HasBoard ? "" : "Importe os Gerbers primeiro.";
+                    break;
+
+                case "cam":
+                    step.IsDone = Cam.Outputs.Count > 0 || File.HasFile;
+                    step.Reason = Cam.HasBoard || File.HasFile ? "" : "Importe os Gerbers ou abra um G-code.";
+                    break;
+
+                case "plate":
+                    step.IsDone = Probe.HasMap && Machine.HasHeightMap && Machine.IsZeroZ;
+                    step.Reason = !connected
+                        ? "Conecte a máquina (cabeçalho → Máquina)."
+                        : !homed ? "Faça homing." : "";
+                    break;
+
                 case "connect":
                     step.IsDone = connected;
                     step.Reason = "";

@@ -17,7 +17,7 @@
             <RowDefinition Height="3" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="58" />
+            <RowDefinition Height="64" />
         </Grid.RowDefinitions>
 
         <!-- ============================ Cabecalho ============================ -->
@@ -47,8 +47,8 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Button x:Name="StepButton"
-                                    Background="Transparent" BorderThickness="0" Padding="10,0"
-                                    Height="32" Margin="1,0"
+                                    Background="Transparent" BorderBrush="Transparent" Padding="12,0"
+                                    Height="45" Margin="0"
                                     ToolTip="{Binding Reason}"
                                     AutomationProperties.Name="{Binding Label}"
                                     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -56,8 +56,9 @@
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                                CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                            <ContentPresenter />
+                                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,2"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
@@ -67,7 +68,7 @@
                                     </ControlTemplate>
                                 </Button.Template>
                                 <StackPanel Orientation="Horizontal">
-                                    <Border x:Name="Index" Width="18" Height="18" CornerRadius="9"
+                                    <Border x:Name="Index" Width="18" Height="18" CornerRadius="{StaticResource Corner.Control}"
                                             Background="Transparent"
                                             BorderBrush="{StaticResource Brush.LineHi}" BorderThickness="1"
                                             VerticalAlignment="Center">
@@ -79,11 +80,13 @@
                                     <TextBlock x:Name="Label" Text="{Binding Label}" Margin="7,0,0,0"
                                                VerticalAlignment="Center" FontSize="{StaticResource Size.Nav}"
                                                Foreground="{StaticResource Brush.TextDim}" />
+                                    <TextBlock Text="  →" Margin="6,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource Brush.LineHi}" FontSize="{StaticResource Size.Nav}" />
                                 </StackPanel>
                             </Button>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                    <Setter TargetName="StepButton" Property="Background" Value="{StaticResource Brush.Bg2}" />
+                                    <Setter TargetName="StepButton" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
                                     <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Brush.Text}" />
                                     <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
                                     <Setter TargetName="Index" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
@@ -103,10 +106,38 @@
                 </ItemsControl>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Margin="0,0,10,0" ToolTip="{Binding Machine.Status}"
+                    <!-- Ferramentas, fora da linha de produção: acessíveis de qualquer etapa. -->
+                    <Button Style="{StaticResource BtnGhost}" Height="32" Padding="8,0" Margin="0,0,2,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="origin" ToolTip="Jog, homing e zero"
+                            AutomationProperties.Name="Origem">
+                        <StackPanel Orientation="Horizontal">
+                            <controls:PulsarIcon Icon="zero" Size="15" />
+                            <TextBlock Text="Origem" Margin="6,0,0,0" FontSize="{StaticResource Size.Label}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BtnGhost}" Height="32" Padding="8,0" Margin="0,0,2,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="files" ToolTip="Abrir um G-code externo"
+                            AutomationProperties.Name="Arquivo">
+                        <StackPanel Orientation="Horizontal">
+                            <controls:PulsarIcon Icon="arquivo" Size="15" />
+                            <TextBlock Text="Arquivo" Margin="6,0,0,0" FontSize="{StaticResource Size.Label}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BtnGhost}" Height="32" Padding="8,0" Margin="0,0,10,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="board" ToolTip="Virada e alinhamento da dupla face"
+                            AutomationProperties.Name="Duas faces">
+                        <StackPanel Orientation="Horizontal">
+                            <controls:PulsarIcon Icon="alinhar" Size="15" />
+                            <TextBlock Text="Duas faces" Margin="6,0,0,0" FontSize="{StaticResource Size.Label}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BtnGhost}" Margin="0,0,10,0" Padding="0" Height="32"
+                            Command="{Binding NavigateCommand}" CommandParameter="connect"
+                            ToolTip="Máquina: conectar, simulador e homing" AutomationProperties.Name="Máquina">
+                    <Border ToolTip="{Binding Machine.Status}"
                             Background="{StaticResource Brush.Bg2}"
                             BorderBrush="{StaticResource Brush.Line}"
-                            BorderThickness="1" CornerRadius="999" Padding="9,4"
+                            BorderThickness="1" CornerRadius="{StaticResource Corner.Pill}" Padding="9,4"
                             VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="7" Height="7" VerticalAlignment="Center">
@@ -160,6 +191,7 @@
                             </TextBlock>
                         </StackPanel>
                     </Border>
+                    </Button>
 
                     <Button Style="{StaticResource BtnIcon}" Margin="0,0,6,0" ToolTip="Configurações"
                             Command="{Binding NavigateCommand}" CommandParameter="settings"
@@ -190,9 +222,9 @@
         <!-- ============================ Corpo ============================ -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="340" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="320" />
+                <ColumnDefinition Width="360" MinWidth="300" MaxWidth="560" />
+                <ColumnDefinition Width="*" MinWidth="400" />
+                <ColumnDefinition Width="300" MinWidth="220" MaxWidth="480" />
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Background="{StaticResource Brush.Bg1}"
@@ -206,6 +238,21 @@
                                        FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
+                    <!-- Cada etapa termina num avanço explícito para a próxima da linha de produção. -->
+                    <Border DockPanel.Dock="Bottom" Padding="20,10" BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,1,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NextStepLabel}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Button Content="{Binding NextStepLabel}" Style="{StaticResource BtnSecondary}" Height="34"
+                                HorizontalAlignment="Stretch" Command="{Binding NextStepCommand}"
+                                AutomationProperties.Name="Avançar para a próxima etapa" />
+                    </Border>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ContentControl x:Name="StepHost" Margin="20,16,20,20" />
                     </ScrollViewer>
@@ -213,6 +260,12 @@
             </Border>
 
             <ContentControl x:Name="ViewportHost" Grid.Column="1" />
+
+            <!-- Painéis redimensionáveis: arrastar a borda entre o painel e a prévia. -->
+            <GridSplitter Grid.Column="0" Width="5" HorizontalAlignment="Right" Background="Transparent"
+                          ResizeBehavior="CurrentAndNext" ToolTip="Arraste para redimensionar" />
+            <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Left" Background="Transparent"
+                          ResizeBehavior="PreviousAndCurrent" ToolTip="Arraste para redimensionar" />
 
             <Border Grid.Column="2" Background="{StaticResource Brush.Bg1}"
                     BorderBrush="{StaticResource Brush.Line}" BorderThickness="1,0,0,0">
@@ -321,6 +374,9 @@
                         <DataTrigger Binding="{Binding CurrentStep}" Value="mill">
                             <Setter Property="Visibility" Value="Visible" />
                         </DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentStep}" Value="plate">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </Border.Style>
@@ -395,30 +451,40 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="{Binding Machine.PositionModeLabel}"
-                            Command="{Binding Machine.ToggleCoordinateModeCommand}"
-                            Style="{StaticResource BtnGhost}"
-                            ToolTip="Alternar entre coordenadas de trabalho (G54) e máquina"
-                            AutomationProperties.Name="Alternar coordenadas de máquina"
-                            MinWidth="52" Height="32" Margin="0,0,14,0" FontSize="11" />
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                        <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Machine.DroX, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
-                                   FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
-                        <TextBlock Text="mm" Style="{StaticResource Unit}" />
+                    <!-- DRO de fresadora: trabalho (WPos) grande, máquina (MPos) logo abaixo, sempre os dois. -->
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Text="WPos" Style="{StaticResource Micro}" Margin="0" />
+                        <TextBlock Text="MPos" Style="{StaticResource Micro}" Margin="0,8,0,0" Foreground="{StaticResource Brush.TextDim}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                        <TextBlock Text="Y" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Machine.DroY, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
-                                   FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
-                        <TextBlock Text="mm" Style="{StaticResource Unit}" />
+                    <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="X" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Machine.PosX, StringFormat={}{0:+0.000;-0.000;0.000}}" Style="{StaticResource Value}"
+                                       FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Mono}" FontSize="{StaticResource Size.DroSmall}"
+                                   Foreground="{StaticResource Brush.TextDim}" Margin="17,0,0,0"
+                                   Text="{Binding Machine.MachinePosX, StringFormat=M {0:+0.000;-0.000;0.000}}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                        <TextBlock Text="Z" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Machine.DroZ, StringFormat={}{0:0.000}}" Style="{StaticResource Value}"
-                                   FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
-                        <TextBlock Text="mm" Style="{StaticResource Unit}" />
+                    <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Y" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Machine.PosY, StringFormat={}{0:+0.000;-0.000;0.000}}" Style="{StaticResource Value}"
+                                       FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Mono}" FontSize="{StaticResource Size.DroSmall}"
+                                   Foreground="{StaticResource Brush.TextDim}" Margin="17,0,0,0"
+                                   Text="{Binding Machine.MachinePosY, StringFormat=M {0:+0.000;-0.000;0.000}}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Z" Style="{StaticResource Label}" Margin="0,0,7,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Machine.PosZ, StringFormat={}{0:+0.000;-0.000;0.000}}" Style="{StaticResource Value}"
+                                       FontSize="{StaticResource Size.Dro}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Mono}" FontSize="{StaticResource Size.DroSmall}"
+                                   Foreground="{StaticResource Brush.TextDim}" Margin="17,0,0,0"
+                                   Text="{Binding Machine.MachinePosZ, StringFormat=M {0:+0.000;-0.000;0.000}}" />
                     </StackPanel>
 
                     <Border Style="{StaticResource VLine}" Height="26" Margin="0,0,18,0" VerticalAlignment="Center" />
