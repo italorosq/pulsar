@@ -132,9 +132,19 @@ public partial class MainViewModel : ObservableObject
 
         Probe.Applied += (_, levelled) =>
         {
-            Machine.SetFile(levelled, heightMapApplied: true);
-            SetStatus("Height map aplicado; o G-code nivelado está pronto para executar.");
+            Machine.SetFile(levelled, heightMapApplied: true, relativeMap: Probe.Map is not null);
+            File.SetLevelled(levelled);
+            SetStatus("Mapa aplicado; o G-code corrigido está na prévia e pronto para executar.");
             RefreshSteps();
+        };
+
+        // A map dropped by the machine (new XY zero, homing, stop) takes the corrected preview with it.
+        Machine.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MachineViewModel.HasHeightMap) && !Machine.HasHeightMap)
+            {
+                File.SetLevelled(null);
+            }
         };
 
         Probe.MapUpdated += RefreshSteps;

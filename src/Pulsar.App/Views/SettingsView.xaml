@@ -99,12 +99,12 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
-                <TextBlock Text="Offset X do apalpador (mm)" Style="{StaticResource Label}" />
+                <TextBlock Text="Offset X (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding ProbeOffsetX, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
                          AutomationProperties.Name="Offset X do apalpador em relação ao spindle" />
             </StackPanel>
             <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
-                <TextBlock Text="Offset Y do apalpador (mm)" Style="{StaticResource Label}" />
+                <TextBlock Text="Offset Y (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding ProbeOffsetY, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
                          AutomationProperties.Name="Offset Y do apalpador em relação ao spindle" />
             </StackPanel>
@@ -119,7 +119,7 @@
                          AutomationProperties.Name="Avanço da busca lenta" />
             </StackPanel>
             <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,12">
-                <TextBlock Text="Distância máx. de busca (mm)" Style="{StaticResource Label}" />
+                <TextBlock Text="Busca máx. (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding ProbeSearchMm, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
                          AutomationProperties.Name="Distância máxima de busca" />
             </StackPanel>
@@ -129,12 +129,12 @@
                          AutomationProperties.Name="Altura segura acima da placa" />
             </StackPanel>
             <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,12">
-                <TextBlock Text="Recuo entre buscas (mm)" Style="{StaticResource Label}" />
+                <TextBlock Text="Recuo (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding ProbeBackoffMm, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
                          AutomationProperties.Name="Recuo entre a busca rápida e a lenta" />
             </StackPanel>
             <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,12">
-                <TextBlock Text="Espessura da bolacha (mm)" Style="{StaticResource Label}" />
+                <TextBlock Text="Bolacha (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding PlateThicknessMm, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
                          AutomationProperties.Name="Espessura da bolacha" />
             </StackPanel>

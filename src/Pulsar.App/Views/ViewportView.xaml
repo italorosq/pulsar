@@ -106,6 +106,20 @@
                            Foreground="{StaticResource Brush.TextDim}" Margin="0,4,0,0" />
                 <TextBlock Text="{Binding File.DepthInfo}" Style="{StaticResource Mono}" FontSize="10.5"
                            Foreground="{StaticResource Brush.TextDim}" Margin="0,2,0,0" />
+                <!-- Antes/depois do mapa de altura: só existe com um mapa aplicado. -->
+                <CheckBox Content="Mostrar G-code corrigido pelo mapa" IsChecked="{Binding File.ShowLevelled}"
+                          Margin="0,8,0,0" AutomationProperties.Name="Alternar entre G-code original e corrigido">
+                    <CheckBox.Style>
+                        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding File.HasLevelled}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </CheckBox.Style>
+                </CheckBox>
             </StackPanel>
         </Border>
 

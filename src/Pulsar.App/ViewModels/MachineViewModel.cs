@@ -363,8 +363,9 @@ public partial class MachineViewModel : ObservableObject
         var outcome = await _service.ZeroAsync(x, y, z);
         _status(outcome.Error ?? "Zero de trabalho definido.");
 
-        // Zeroing moves the origin the map was measured from, so the map no longer applies.
-        if (outcome.Attempted) InvalidateHeightMap("O zero de trabalho mudou");
+        // X/Y move the program over the machine-coordinate map, so it must be applied again. Z alone
+        // does not touch a map relative to the reference point: zeroing there is the intended flow.
+        if (outcome.Attempted) InvalidateHeightMap("O zero de trabalho mudou", zOnly: !x && !y);
 
         // Zerar Z na própria fresa é o método clássico depois de trocar a ferramenta; sem isto o
         // banner de troca continuaria travado mesmo com o zero feito a mão.
@@ -394,9 +395,13 @@ public partial class MachineViewModel : ObservableObject
         ConfirmToolChangeCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>The applied map is relative to a reference point (Z re-zero keeps it valid).</summary>
+    private bool _heightMapRelative;
+
     /// <summary>Drops the applied map: it belongs to a specific file and work zero.</summary>
-    private void InvalidateHeightMap(string why)
+    private void InvalidateHeightMap(string why, bool zOnly = false)
     {
+        if (zOnly && _heightMapRelative) return;
         if (!_heightMapApplied && !HasHeightMap) return;
 
         _heightMapApplied = false;
@@ -429,7 +434,7 @@ public partial class MachineViewModel : ObservableObject
         if (error is null)
         {
             MarkZeroed();
-            InvalidateHeightMap("O zero de Z mudou");
+            InvalidateHeightMap("O zero de Z mudou", zOnly: true);
         }
 
         _status(error ?? "Probe tocou a placa; Z zerado no contato.");
@@ -439,7 +444,7 @@ public partial class MachineViewModel : ObservableObject
     /// True when the lines come from <see cref="GCodeFile.ApplyProbeGrid"/>. That path only runs on a
     /// complete grid, so the applied map is complete by construction.
     /// </param>
-    public void SetFile(GCodeFile file, bool heightMapApplied = false)
+    public void SetFile(GCodeFile file, bool heightMapApplied = false, bool relativeMap = false)
     {
         // T3/V12: trocar o arquivo (ou aplicar o mapa) sob o stream em curso corrompe o job
         // ativo — FilePosition passa a casar com a lista nova e os stops de M6 apontam para
@@ -452,6 +457,7 @@ public partial class MachineViewModel : ObservableObject
         }
 
         _file = file;
+        _heightMapRelative = heightMapApplied && relativeMap;
 
         // O parser vendorizado perde `X.5`, ignora `G4` sem P e devolve travel como G1; o sanitizador
         // conserta a lista antes de qualquer envio. Bloqueios (G91, G18, M98...) impedem o job.

@@ -1,6 +1,16 @@
 using coppercli.Core.GCode;
+using Pulsar.Core.Leveling;
 
 namespace Pulsar.Core.GCode;
+
+/// <summary>The levelled lines and what the correction did.</summary>
+/// <param name="OutsideGrid">Corrected points that fell off the map; the nearest edge value was used.</param>
+public sealed record LevelingResult(
+    IReadOnlyList<string> Lines,
+    int CorrectedPoints,
+    int OutsideGrid,
+    double MinCorrection,
+    double MaxCorrection);
 
 /// <summary>
 /// Applies the measured board heights to a list of G-code lines, moving only what cuts.
@@ -44,6 +54,20 @@ public static class LevelingTransform
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(map);
+        return ApplyField(lines, new ProbeGridField(map), clearanceMm).Lines;
+    }
+
+    /// <summary>
+    /// Fits the cuts of <paramref name="lines"/> to <paramref name="field"/> (work coordinates) and
+    /// reports how many points were corrected and how many fell outside the map.
+    /// </summary>
+    public static LevelingResult ApplyField(
+        IReadOnlyList<string> lines,
+        IHeightField field,
+        double clearanceMm = 5)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(field);
 
         if (!double.IsFinite(clearanceMm) || clearanceMm < 0)
         {
@@ -51,11 +75,8 @@ public static class LevelingTransform
                 nameof(clearanceMm), clearanceMm, "A folga (clearance) tem de ser um número finito e não negativo.");
         }
 
-        if (!map.HasCompleteData)
-        {
-            throw new InvalidOperationException(
-                "O mapa de altura está incompleto: meça todos os pontos da grade antes de aplicá-lo ao G-code.");
-        }
+        int corrected = 0, outsideCount = 0;
+        double minCorrection = double.PositiveInfinity, maxCorrection = double.NegativeInfinity;
 
         var output = new List<string>(lines.Count + 8);
 
@@ -148,8 +169,12 @@ public static class LevelingTransform
             // written at Z0.5 is a travel, and no map value can pull it down.
             if (z is double nominal && nominal <= 0 && targetX is double atX && targetY is double atY)
             {
-                double correction = map.InterpolateZ(atX, atY);
+                double correction = field.CorrectionAt(atX, atY, out bool outside);
                 double fitted = nominal + correction;
+                corrected++;
+                if (outside) outsideCount++;
+                minCorrection = Math.Min(minCorrection, correction);
+                maxCorrection = Math.Max(maxCorrection, correction);
 
                 if (correction != 0)
                 {
@@ -165,7 +190,9 @@ public static class LevelingTransform
             if (targetY is double finalY) y = finalY;
         }
 
-        return output;
+        return corrected == 0
+            ? new LevelingResult(output, 0, 0, 0, 0)
+            : new LevelingResult(output, corrected, outsideCount, minCorrection, maxCorrection);
     }
 
     /// <summary>Refuses what cannot be levelled as straight, absolute moves over an XY board.</summary>

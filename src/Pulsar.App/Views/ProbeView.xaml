@@ -56,43 +56,59 @@
 
         <!-- ============================ Sondagem ============================ -->
         <StackPanel Grid.Row="1" Margin="0,14,0,0">
-            <TextBlock Text="SONDAGEM" Style="{StaticResource Micro}" Margin="0,0,0,8" />
+            <TextBlock Text="MAPA COM O APALPADOR" Style="{StaticResource Micro}" Margin="0,0,0,8" />
 
-            <Grid>
+            <TextBlock Text="{Binding ReferenceText}" Style="{StaticResource Mono}" TextWrapping="Wrap" />
+            <Grid Margin="0,6,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                    <TextBlock Text="Busca (mm)" Style="{StaticResource Label}"
-                               ToolTip="Quanto a sonda pode descer procurando contato; não é a profundidade de corte." />
-                    <TextBox Text="{Binding MaxDepth, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Text="Ref. X" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding ReferenceX, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" Language="en-US"
+                             ToolTip="X do ponto de referência em coordenadas de trabalho (sobra de cobre)." />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="4,0,4,0">
-                    <TextBlock Text="Avanço" Style="{StaticResource Label}" />
-                    <TextBox Text="{Binding Feed, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Text="Ref. Y" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding ReferenceY, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" Language="en-US" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Margin="4,0,0,0">
-                    <TextBlock Text="Altura seg." Style="{StaticResource Label}" />
-                    <TextBox Text="{Binding SafeZ, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Text="Segmento (mm)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding MaxSegmentMm, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
+                             ToolTip="Cortes e arcos são quebrados em pedaços deste tamanho antes da correção." />
                 </StackPanel>
             </Grid>
+            <Button Content="Usar posição atual da ferramenta" Style="{StaticResource BtnGhost}" Height="32"
+                    Command="{Binding UseCurrentAsReferenceCommand}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                    ToolTip="Leve o spindle até uma sobra de cobre: ali vai a bolacha para zerar cada ferramenta." />
 
-            <TextBlock Text="Busca máx. do probe = limite de descida até tocar a placa, não a profundidade do corte. Zere o Z em Origem (etapa 3) antes de sondar: o mapa usa esse zero. Em falha, a máquina retorna ao XY de início desta sondagem, sem homing."
+            <TextBlock Text="O mapa guarda dz = z − z(referência) em coordenadas de máquina. A busca, os avanços, a altura segura e o offset do apalpador ficam em Configurações."
                        Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
             <Grid Margin="0,10,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" Content="Sondar a grade" Style="{StaticResource BtnPrimary}" Height="32"
-                        Command="{Binding ProbeCommand}" IsEnabled="{Binding IsProbeReady}"
-                        Margin="0,0,8,0" />
-                <!-- Parar uma sonda em movimento e acao de seguranca (auditoria 11, P1-6):
-                     o mesmo estilo de perigo do Mill, nao um secundario neutro. -->
-                <Button Grid.Column="1" Content="Parar" Style="{StaticResource BtnDanger}" Height="32"
+                <Button Grid.Column="0" Content="Mapear" Style="{StaticResource BtnPrimary}" Height="32"
+                        Command="{Binding ProbeCommand}" IsEnabled="{Binding IsProbeReady}" Margin="0,0,8,0" />
+                <Button Grid.Column="1" Height="32" MinWidth="88"
+                        Command="{Binding PauseOrResumeCommand}" IsEnabled="{Binding Running}" Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource BtnSecondary}">
+                            <Setter Property="Content" Value="Pausar" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Paused}" Value="True">
+                                    <Setter Property="Content" Value="Continuar" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Grid.Column="2" Content="Parar" Style="{StaticResource BtnDanger}" Height="32"
                         MinWidth="88" Command="{Binding StopCommand}" />
             </Grid>
 
@@ -131,7 +147,7 @@
                 BorderBrush="{StaticResource Brush.Line}" BorderThickness="1"
                 CornerRadius="{StaticResource Corner.Control}" ClipToBounds="True">
             <Grid>
-                <TextBlock Text="Sondar a grade desenha aqui o mapa em cores, do Z mínimo ao máximo."
+                <TextBlock Text="Nenhum mapa ainda. Deixe o apalpador sobre o cobre e clique em Mapear: os pontos aparecem aqui em cores."
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" MaxWidth="220">
                     <TextBlock.Style>
@@ -171,11 +187,15 @@
                 <Button Grid.Column="1" Content="Salvar" Style="{StaticResource BtnSecondary}" Height="32"
                         Margin="4,0,4,0" Command="{Binding SaveMapCommand}"
                         IsEnabled="{Binding HasMap}"
-                        ToolTip="Salva o mapa em .pgrid para não sondar a mesma placa de novo." />
+                        ToolTip="Salva o mapa para não sondar a mesma placa de novo." />
                 <Button Grid.Column="2" Content="Carregar" Style="{StaticResource BtnSecondary}" Height="32"
                         Margin="4,0,0,0" Command="{Binding LoadMapCommand}"
-                        ToolTip="Carrega um mapa .pgrid salvo." />
+                        ToolTip="Carrega um mapa .pmap (ou .pgrid antigo)." />
             </Grid>
+            <Button Content="Exportar .txt (X Y Z)" Style="{StaticResource BtnGhost}" Height="32"
+                    Command="{Binding ExportXyzCommand}" IsEnabled="{Binding HasMap}" HorizontalAlignment="Left"
+                    Margin="0,6,0,0" ToolTip="Um ponto por linha, compatível com o G-Code Ripper." />
+            <TextBlock Text="{Binding LevelingSummary}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,6,0,0" />
         </StackPanel>
     </Grid>
 </UserControl>

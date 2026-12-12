@@ -222,6 +222,35 @@ public partial class FileViewModel : ObservableObject
         }
     }
 
+    private IReadOnlyList<MotionSegment>? _levelledSegments;
+
+    /// <summary>Compare before/after: show the height-map-corrected G-code instead of the original.</summary>
+    [ObservableProperty] private bool showLevelled = true;
+
+    public bool HasLevelled => _levelledSegments is not null;
+
+    /// <summary>What the viewport draws: the corrected program when one exists and is selected.</summary>
+    public IReadOnlyList<MotionSegment> DisplaySegments =>
+        ShowLevelled && _levelledSegments is not null ? _levelledSegments : Segments;
+
+    partial void OnShowLevelledChanged(bool value) => OnPropertyChanged(nameof(DisplaySegments));
+
+    partial void OnSegmentsChanged(IReadOnlyList<MotionSegment> value)
+    {
+        _levelledSegments = null;
+        OnPropertyChanged(nameof(HasLevelled));
+        OnPropertyChanged(nameof(DisplaySegments));
+    }
+
+    /// <summary>The corrected program to compare against the original, or null to forget it.</summary>
+    public void SetLevelled(GCodeFile? levelled)
+    {
+        _levelledSegments = levelled is null ? null : BuildSegments(levelled);
+        ShowLevelled = true;
+        OnPropertyChanged(nameof(HasLevelled));
+        OnPropertyChanged(nameof(DisplaySegments));
+    }
+
     private void ApplyLoadOutcome(LoadOutcome outcome)
     {
         File = outcome.File;

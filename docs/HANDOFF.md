@@ -19,8 +19,20 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   "Simular CNC" conecta a `Machine` real nele; os ramos `_simulation` e o spindle saíram do
   `MachineService`. Configurações: apalpador/bolacha/curso MPos + repetibilidade + calibração.
   Testes: Core 262+1, App 12, Sim 18, upstream 593.
-- **Próximo: etapa 2** (HeightMap relativo à referência, Bilinear, ArcLinearizer,
-  SegmentSubdivider, LevelingTransform com IHeightField, .pmap/.txt, prévia antes/depois).
+- **Etapa 2 concluída (mapa + correção):** `Pulsar.Core/Leveling` (HeightMap em MPos com
+  dz = z − z(ref), zigue-zague, referência medida antes e depois para deriva, .pmap JSON,
+  export .txt X Y dz; Bilinear com clamp e aviso; HeightMapRoutine com pausa/cancelamento e
+  retomada dos pontos que faltaram), `GCode/ArcLinearizer` (G2/G3 com I/J ou R, hélice),
+  `SegmentSubdivider` (só por comprimento XY), `LevelingTransform.ApplyField` + `LevelingPipeline`
+  (pontos fora da grade contados). Tela Probe: referência, Mapear/Pausar/Parar, aplicar,
+  salvar/carregar .pmap/.pgrid, exportar .txt. Viewport: "Mostrar G-code corrigido" (antes/depois).
+  Zerar só o Z não descarta mais um mapa relativo; zerar X/Y ou homing pedem reaplicar.
+  Testes: Core 290+1, App 12, Sim 21 (mapa recupera a superfície do simulador com erro < 0,01 mm).
+- **Próximo: etapa 3** (zero com bolacha: ToolZeroPlan, assistente, troca no M6 e entre arquivos).
+- **Testar na TTC450 (etapa 2):** mapear uma placa empenada (5×5) e conferir o desnível; deriva da
+  referência < 0,02 mm; aplicar e fresar um isolamento raso — a profundidade deve ficar uniforme.
+  Por enquanto zere o Z da fresa no ponto de referência com a sonda Z antiga (a bolacha guiada vem
+  na etapa 3).
 - **Testar na TTC450 (etapa 1):** dump de `$$`; MPos logo após `$H` (dentro do curso MPos
   configurado? padrão [−450,0]×[−450,0]×[−80,0]); `Pn:P` ao apertar a D2F e ao encostar a garra
   na bolacha; repetibilidade de 10 toques < 0,02 mm; `G38.3` sem contato não alarma; Parar

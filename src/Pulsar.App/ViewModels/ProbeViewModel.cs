@@ -1,23 +1,35 @@
+using System.Globalization;
+using System.IO;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Pulsar.App.Services;
 using Pulsar.Core.GCode;
-using Pulsar.Core.Safety;
+using Pulsar.Core.Leveling;
+using Pulsar.Core.Probing;
 using coppercli.Core.GCode;
 
 namespace Pulsar.App.ViewModels;
 
+/// <summary>
+/// The height map: measured with the side probe (no tool in the collet) in MACHINE coordinates,
+/// relative to a reference point the operator chooses on spare copper. The tool is later zeroed
+/// with the touch plate on that same point, so the map holds for every tool.
+/// </summary>
 public partial class ProbeViewModel : ObservableObject
 {
-    private readonly MachineService _service = AppServices.Machine;
-    private GCodeFile? _file;
-    private readonly object _returnGate = new();
-    private CancellationTokenSource? _cts;
-    private CancellationTokenSource? _returnCts;
-    private volatile bool _emergencyStop;
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    private readonly MachineService _service = AppServices.Machine;
+    private readonly PauseGate _pause = new();
+    private GCodeFile? _file;
+    private CancellationTokenSource? _cts;
+
+    /// <summary>The map in machine coordinates (null for a legacy .pgrid).</summary>
+    public HeightMap? Map { get; private set; }
+
+    /// <summary>The same values in work coordinates, for the viewport surface, the 2D map and the remill.</summary>
     public ProbeGrid? Grid { get; private set; }
 
     public event EventHandler<GCodeFile>? Applied;
@@ -26,55 +38,52 @@ public partial class ProbeViewModel : ObservableObject
     [ObservableProperty] private int columns = 5;
     [ObservableProperty] private int rows = 5;
     [ObservableProperty] private double margin = 2;
-    [ObservableProperty] private double safeZ = 5;
-    [ObservableProperty] private double maxDepth = SettingsViewModel.LoadOrDefault().ProbeMaxDepthMm;
-    [ObservableProperty] private double feed = 50;
+
+    /// <summary>Longest straight piece of the corrected program (mm).</summary>
+    [ObservableProperty] private double maxSegmentMm = 1.0;
+
+    /// <summary>Reference point in WORK coordinates; null = lower-left corner of the area.</summary>
+    [ObservableProperty] private double? referenceX;
+    [ObservableProperty] private double? referenceY;
+
     [ObservableProperty] private string status = "Abra um G-code e conecte a máquina.";
     [ObservableProperty] private double progress;
-    [ObservableProperty] private bool running;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProbeReady))]
+    private bool running;
+
+    [ObservableProperty] private bool paused;
     [ObservableProperty] private string range = "";
     [ObservableProperty] private string fileLabel = "";
     [ObservableProperty] private bool hasMap;
-    [ObservableProperty] private string workflowStatus = "1. Abra um G-code. 2. Faça homing. 3. Zere X, Y e Z. 4. Sonde. 5. Aplique o mapa.";
-
-    /// <summary>Quantos pontos a grade terá e com que passo — o que o operador quer saber antes de sondar.</summary>
+    [ObservableProperty] private string levelingSummary = "";
+    [ObservableProperty] private string workflowStatus = "";
     [ObservableProperty] private string gridSummary = "Abra um G-code para calcular a grade.";
 
-    /// <summary>Aplicar/salvar só faz sentido com uma grade medida por inteiro.</summary>
-    public bool CanApplyMap => HasMap && Grid?.HasCompleteData == true;
+    // Kept for the old bindings of the screen; the probe parameters live in Configurações now.
+    public double MaxDepth { get; set; } = 10;
 
-    partial void OnColumnsChanged(int value)
+    public bool CanApplyMap => HasMap;
+
+    public bool IsProbeReady => CanProbe();
+
+    public string ReferenceText => ReferenceX is not double rx || ReferenceY is not double ry
+        ? "Referência: canto inferior esquerdo da área (padrão)"
+        : string.Format(PtBr, "Referência: X{0:0.###}  Y{1:0.###} (trabalho)", rx, ry);
+
+    public ProbeViewModel()
     {
-        UpdateGridSummary();
-        UpdatePreviewGrid();
+        _service.StopRequested += OnStopRequested;
+        _service.Changed += OnMachineChanged;
+        UpdateWorkflowStatus();
     }
 
-    partial void OnRowsChanged(int value)
-    {
-        UpdateGridSummary();
-        UpdatePreviewGrid();
-    }
-
-    partial void OnMarginChanged(double value)
-    {
-        UpdateGridSummary();
-        UpdatePreviewGrid();
-    }
-
-    [RelayCommand]
-    private void FitToFile()
-    {
-        if (_file is null)
-        {
-            Status = "Abra um G-code antes de ajustar a grade.";
-            return;
-        }
-
-        Margin = 0;
-        Status = "Grade ajustada aos limites de corte do G-code.";
-        UpdateGridSummary();
-        UpdatePreviewGrid();
-    }
+    partial void OnColumnsChanged(int value) => UpdateGridSummary();
+    partial void OnRowsChanged(int value) => UpdateGridSummary();
+    partial void OnMarginChanged(double value) => UpdateGridSummary();
+    partial void OnReferenceXChanged(double? value) => OnPropertyChanged(nameof(ReferenceText));
+    partial void OnReferenceYChanged(double? value) => OnPropertyChanged(nameof(ReferenceText));
 
     partial void OnHasMapChanged(bool value)
     {
@@ -83,60 +92,11 @@ public partial class ProbeViewModel : ObservableObject
         UpdateWorkflowStatus();
     }
 
-    private void UpdateGridSummary()
+    partial void OnRunningChanged(bool value)
     {
-        if (_file is null)
-        {
-            GridSummary = "Abra um G-code para calcular a grade.";
-            return;
-        }
-
-        var (min, max) = _file.CuttingBounds;
-        if (max.X - min.X < 0.001 && max.Y - min.Y < 0.001)
-        {
-            GridSummary = "O arquivo não tem movimento para sondar.";
-            return;
-        }
-
-        int cols = Math.Max(2, Columns);
-        int rows = Math.Max(2, Rows);
-        double width = max.X - min.X + 2 * Math.Max(0, Margin);
-        double height = max.Y - min.Y + 2 * Math.Max(0, Margin);
-        double spacing = Math.Max(width / (cols - 1), height / (rows - 1));
-        var grid = ProbeGrid.ForJob(min, max, Math.Max(0, Margin), Math.Max(0.5, spacing));
-
-        GridSummary = $"{grid.SizeX} × {grid.SizeY} = {grid.TotalPoints} pontos · passo {grid.GridX:0.#} × {grid.GridY:0.#} mm"
-                    + $" · área {width:0.#} × {height:0.#} mm";
+        ProbeCommand.NotifyCanExecuteChanged();
+        UpdateWorkflowStatus();
     }
-
-    private void UpdatePreviewGrid()
-    {
-        if (_file is null || Running || Grid?.Progress > 0) return;
-
-        var (min, max) = _file.CuttingBounds;
-        if (max.X - min.X <= 0 || max.Y - min.Y <= 0) return;
-
-        int cols = Math.Max(2, Columns);
-        int rows = Math.Max(2, Rows);
-        double width = max.X - min.X + 2 * Math.Max(0, Margin);
-        double height = max.Y - min.Y + 2 * Math.Max(0, Margin);
-        double spacing = Math.Max(width / (cols - 1), height / (rows - 1));
-
-        Grid = ProbeGrid.ForJob(min, max, Math.Max(0, Margin), Math.Max(0.5, spacing));
-        HasMap = false;
-        Range = "";
-        MapUpdated?.Invoke();
-    }
-
-    public ProbeViewModel()
-    {
-        // A parada de emergência do cabeçalho tem de encerrar o laço de probe: o token sozinho não
-        // interrompe o G38.2 que já está em curso.
-        _service.StopRequested += OnStopRequested;
-        _service.Changed += OnMachineChanged;
-    }
-
-    public bool IsProbeReady => CanProbe();
 
     private void OnMachineChanged()
     {
@@ -148,6 +108,58 @@ public partial class ProbeViewModel : ObservableObject
         }
 
         dispatcher.BeginInvoke(UpdateWorkflowStatus);
+    }
+
+    private void OnStopRequested()
+    {
+        _cts?.Cancel();
+        _pause.Resume();
+    }
+
+    public void SetFile(GCodeFile file)
+    {
+        _file = file;
+        Map = null;
+        Grid = null;
+        HasMap = false;
+        LevelingSummary = "";
+        FileLabel = file.FileName;
+        Status = "Arquivo carregado. Escolha o ponto de referência e mapeie.";
+        Range = "";
+        UpdateGridSummary();
+        UpdateWorkflowStatus();
+        MapUpdated?.Invoke();
+    }
+
+    private (double MinX, double MinY, double MaxX, double MaxY)? WorkArea()
+    {
+        if (_file is null) return null;
+        var (min, max) = _file.CuttingBounds;
+        if (max.X - min.X < 0.001 && max.Y - min.Y < 0.001) return null;
+        double m = Math.Max(0, Margin);
+        return (min.X - m, min.Y - m, max.X + m, max.Y + m);
+    }
+
+    private void UpdateGridSummary()
+    {
+        var area = WorkArea();
+        if (area is null)
+        {
+            GridSummary = _file is null ? "Abra um G-code para calcular a grade." : "O arquivo não tem movimento para mapear.";
+            return;
+        }
+
+        var (minX, minY, maxX, maxY) = area.Value;
+        try
+        {
+            var preview = HeightMap.CreateByCount(minX, minY, maxX, maxY, Columns, Rows, minX, minY);
+            GridSummary = string.Format(PtBr, "{0} × {1} = {2} pontos · passo {3:0.#} mm · área {4:0.#} × {5:0.#} mm",
+                preview.Columns, preview.Rows, preview.TotalPoints, preview.Step, maxX - minX, maxY - minY);
+        }
+        catch (ArgumentException ex)
+        {
+            GridSummary = ex.Message;
+        }
     }
 
     private void UpdateWorkflowStatus()
@@ -165,68 +177,42 @@ public partial class ProbeViewModel : ObservableObject
         WorkflowStatus = !facts.Connected
             ? "2. Conecte a máquina."
             : !facts.Homed
-                ? "3. Faça homing antes de mover ou sondar."
-                : !facts.ZeroX || !facts.ZeroY || !facts.ZeroZ
-                    ? "4. Em Origem, zere X, Y e Z na posição da placa."
+                ? "3. Faça homing: o mapa é guardado em coordenadas de máquina."
+                : !facts.ZeroX || !facts.ZeroY
+                    ? "4. Em Origem, zere X e Y (a origem do G-code). O Z é zerado depois, com a bolacha na referência."
                     : !facts.Idle
-                        ? "A máquina precisa estar parada antes de iniciar o probe."
+                        ? "A máquina precisa estar parada antes de mapear."
                         : HasMap
-                            ? "Mapa completo. 5. Confira os pontos e clique em Aplicar para nivelar o G-code."
-                            : "5. Confira a grade e clique em Sondar a grade.";
-    }
-
-    private void OnStopRequested()
-    {
-        _emergencyStop = true;
-        _cts?.Cancel();
-        lock (_returnGate)
-        {
-            _returnCts?.Cancel();
-        }
-
-        Running = false;
-        Status = "Probe interrompido pela parada de emergência.";
-    }
-
-    partial void OnRunningChanged(bool value)
-    {
-        OnPropertyChanged(nameof(IsProbeReady));
-        ProbeCommand.NotifyCanExecuteChanged();
-        UpdateWorkflowStatus();
+                            ? "Mapa completo. Zere o Z com a bolacha no ponto de referência e clique em Aplicar."
+                            : "5. SEM FRESA NA PINÇA e spindle desligado: deixe o apalpador 2 a 4 mm acima do cobre e clique em Mapear.";
     }
 
     private bool CanProbe()
     {
         var facts = _service.Facts(false, false);
         return !Running && _file is not null && facts.Connected && facts.Idle
-            && facts.Homed && facts.ZeroX && facts.ZeroY && facts.ZeroZ;
+            && facts.Homed && facts.ZeroX && facts.ZeroY;
     }
 
-    public void SetFile(GCodeFile file)
+    /// <summary>The spindle (tool) position becomes the reference: jog there over spare copper.</summary>
+    [RelayCommand]
+    private void UseCurrentAsReference()
     {
-        _file = file;
-        Grid = null;
-        HasMap = false;
-        FileLabel = file.FileName;
-        Status = "Arquivo carregado. Configure a grade e sonde.";
-        Range = "";
-        UpdateGridSummary();
-        UpdatePreviewGrid();
-        UpdateWorkflowStatus();
-        MapUpdated?.Invoke();
+        var p = _service.WorkPosition;
+        if (!double.IsFinite(p.X) || !double.IsFinite(p.Y))
+        {
+            Status = "Conecte a máquina para usar a posição atual.";
+            return;
+        }
+
+        ReferenceX = Math.Round(p.X, 3);
+        ReferenceY = Math.Round(p.Y, 3);
+        Status = "Referência gravada na posição atual da ferramenta. É aqui que a bolacha vai ficar.";
     }
 
     [RelayCommand(CanExecute = nameof(CanProbe))]
     private async Task Probe()
     {
-        _emergencyStop = false;
-
-        if (_file is null)
-        {
-            Status = "Abra um G-code primeiro.";
-            return;
-        }
-
         if (!CanProbe())
         {
             UpdateWorkflowStatus();
@@ -234,296 +220,179 @@ public partial class ProbeViewModel : ObservableObject
             return;
         }
 
-        var (min, max) = _file.CuttingBounds;
-        double width = max.X - min.X;
-        double height = max.Y - min.Y;
-
-        if (width <= 0 || height <= 0)
+        var area = WorkArea();
+        var machine = _service.Machine;
+        var routine = _service.CreateProbeRoutine();
+        if (area is null || machine is null || routine is null)
         {
-            Status = "O arquivo não tem área de corte.";
+            Status = "Abra um G-code com área de corte e conecte a máquina.";
             return;
         }
 
-        double probeWidth = width + 2 * Math.Max(0, Margin);
-        double probeHeight = height + 2 * Math.Max(0, Margin);
-        double spacing = Math.Max(probeWidth / Math.Max(1, Columns - 1),
-                                  probeHeight / Math.Max(1, Rows - 1));
+        var g54 = machine.WorkOffset;
+        var (minX, minY, maxX, maxY) = area.Value;
+        double refX = ReferenceX ?? minX;
+        double refY = ReferenceY ?? minY;
 
-        // A mesma área e o mesmo passo reaproveitam a grade: só os pontos que faltaram são sondados,
-        // em vez de medir a placa inteira de novo.
-        double expectedMinX = min.X - Math.Max(0, Margin);
-        double expectedMinY = min.Y - Math.Max(0, Margin);
-        double expectedMaxX = max.X + Math.Max(0, Margin);
-        double expectedMaxY = max.Y + Math.Max(0, Margin);
-        bool sameGrid = !HasMap && Grid is not null
-            && Math.Abs(Grid.Min.X - expectedMinX) < 1e-6 && Math.Abs(Grid.Min.Y - expectedMinY) < 1e-6
-            && Math.Abs(Grid.Max.X - expectedMaxX) < 1e-6 && Math.Abs(Grid.Max.Y - expectedMaxY) < 1e-6
-            && Math.Abs(Grid.GridX - spacing) < 1e-6 && Math.Abs(Grid.GridY - spacing) < 1e-6;
-
-        var grid = sameGrid ? Grid! : ProbeGrid.ForJob(min, max, Margin, Math.Max(0.5, spacing));
-
-        if (sameGrid)
+        HeightMap map;
+        try
         {
-            grid.RequeueUnmeasuredPoints();
+            map = Map is { IsComplete: false } partial && SameGeometry(partial, minX + g54.X, minY + g54.Y, maxX + g54.X, maxY + g54.Y)
+                ? partial
+                : HeightMap.CreateByCount(minX + g54.X, minY + g54.Y, maxX + g54.X, maxY + g54.Y, Columns, Rows,
+                                          refX + g54.X, refY + g54.Y);
         }
-
-        string? coordinateError = await _service.SelectWorkCoordinatesAsync();
-        if (coordinateError is not null)
+        catch (ArgumentException ex)
         {
-            Status = coordinateError;
+            Status = ex.Message;
             return;
         }
 
-        // O mapa pertence a este arquivo e a este zero de trabalho; sem isso, aplicar mais tarde
-        // contra outro zero desloca todos os Z.
-        var machinePosition = _service.WorkPosition;
-        grid.Context = new ProbeContext(_file.FilePath, machinePosition);
+        if (!ConfirmNoTool()) return;
 
-        // Every point is checked before the first move: a grid that leaves the work area never starts.
-        if (!ValidateGrid(grid, out string reason))
-        {
-            Status = reason;
-            return;
-        }
-
-        var start = _service.WorkPosition;
-        double returnSafeZ = SafeZ;
-        bool hasReturnPoint = double.IsFinite(start.X) && double.IsFinite(start.Y)
-            && _service.Limits.ContainsXY(start.X, start.Y);
-        bool returnToStart = false;
-
-        // V2 (auditoria 06): Running/Progress/_cts ANTES de Grid/Columns/Rows. Os setters de
-        // Columns/Rows chamam UpdatePreviewGrid, cujo guarda lê Running; na ordem antiga, numa
-        // placa não-quadrada o Rows mudava (ceil menor que o preset) ANTES do guarda fechar e
-        // a Grid medida era trocada por uma gêmea vazia — Aplicar/Salvar mortos, mapa salvo
-        // vazio, SurfaceOffset do re-mill quebrado.
+        Map = map;
+        Grid = map.ToProbeGrid(g54.X, g54.Y);
+        HasMap = false;
         Running = true;
+        Paused = false;
         Progress = 0;
         _cts = new CancellationTokenSource();
+        MapUpdated?.Invoke();
 
-        Grid = grid;
-        Columns = grid.SizeX;
-        Rows = grid.SizeY;
+        // The simulator plays the same accessory the flow is using.
+        if (_service.Simulator is { } sim)
+        {
+            sim.SideProbeMounted = true;
+            sim.ToolInstalled = false;
+            sim.PlateClipped = false;
+        }
 
-        int total = grid.TotalPoints;
-        int done = 0;
-        int failed = 0;
+        var progress = new Progress<HeightMapProgress>(p =>
+        {
+            Status = p.Message;
+            Progress = p.Total == 0 ? 0 : (double)p.Done / p.Total;
+            Grid = map.ToProbeGrid(g54.X, g54.Y);
+            MapUpdated?.Invoke();
+        });
 
         try
         {
-            while (grid.TryPeekNext(out var point))
+            var mapping = new HeightMapRoutine(routine);
+            var result = await ProbeGuard.RunAsync(routine.Machine, ct => mapping.RunAsync(map, _pause, progress, ct), _cts.Token);
+
+            Grid = map.ToProbeGrid(g54.X, g54.Y);
+            if (!result.Ok)
             {
-                _cts.Token.ThrowIfCancellationRequested();
-
-                var coordinate = grid.GetCoordinates(point.X, point.Y);
-                Status = $"Sondando {done + 1}/{total} — X {coordinate.X:0.##} Y {coordinate.Y:0.##}";
-
-                var (touched, z) = await _service.ProbeAtAsync(coordinate.X, coordinate.Y, SafeZ, MaxDepth, Feed, _cts.Token);
-
-                if (touched)
+                Status = result.Error!;
+                if (result.Aborted)
                 {
-                    grid.RecordMeasurement(point.X, point.Y, z);
+                    MessageBox.Show("O mapa foi interrompido.\n\n" + result.Error, "Pulsar: mapa de altura",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
-                else
-                {
-                    grid.SkipPoint(point.X, point.Y);
-                    failed++;
-                    returnToStart = true;
-
-                    if (!_service.IsConnected || !_service.IsHomed) break;
-                }
-
-                done++;
-                Progress = total == 0 ? 0 : (double)done / total;
-                MapUpdated?.Invoke();
-            }
-
-            if (grid.HasCompleteData)
-            {
-                HasMap = true;
-                Range = $"Z {grid.MinHeight:0.###} .. {grid.MaxHeight:0.###} mm";
-                Status = $"Probe completo: {total} pontos.";
             }
             else
             {
-                Status = $"Probe incompleto: {failed} ponto(s) falharam. Sonde de novo para medir só o que falta.";
+                Status = result.Value!.Message;
+                HasMap = map.IsComplete;
+                if (HasMap) ShowRange(map);
             }
-        }
-        catch (OperationCanceledException)
-        {
-            Status = "Probe interrompido.";
-            returnToStart = true;
-        }
-        catch (Exception ex)
-        {
-            Status = "Falha durante o probe: " + ex.Message;
-            returnToStart = true;
-            MessageBox.Show(
-                "A sondagem foi interrompida.\n\n" + ex.Message,
-                "Falha no probe",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
         }
         finally
         {
-            _cts?.Dispose();
+            _cts.Dispose();
             _cts = null;
-
-            try
-            {
-                if (returnToStart && hasReturnPoint && !_emergencyStop)
-                {
-                    var returnCts = new CancellationTokenSource();
-
-                    lock (_returnGate)
-                    {
-                        _returnCts = returnCts;
-                        if (_emergencyStop) returnCts.Cancel();
-                    }
-
-                    try
-                    {
-                        string? returnError = await _service.ReturnToWorkXYAsync(
-                            start.X, start.Y, returnSafeZ, returnCts.Token);
-
-                        if (returnError is not null)
-                        {
-                            Status = returnError;
-                        }
-                        else if (!string.IsNullOrEmpty(Status))
-                        {
-                            Status += " A máquina voltou ao XY de início.";
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Status = "Falha ao voltar ao XY: " + ex.Message;
-                    }
-                    finally
-                    {
-                        lock (_returnGate)
-                        {
-                            if (ReferenceEquals(_returnCts, returnCts)) _returnCts = null;
-                        }
-
-                        returnCts.Dispose();
-                    }
-                }
-            }
-            finally
-            {
-                Running = false;
-                MapUpdated?.Invoke();
-            }
+            Running = false;
+            Paused = false;
+            MapUpdated?.Invoke();
         }
     }
 
-    private bool ValidateGrid(ProbeGrid grid, out string reason)
+    private bool ConfirmNoTool() => MessageBox.Show(
+        "Mapa com o apalpador lateral:" + Environment.NewLine + Environment.NewLine
+        + "• SEM fresa na pinça" + Environment.NewLine
+        + "• Spindle DESLIGADO" + Environment.NewLine
+        + "• Apalpador 2 a 4 mm acima do cobre" + Environment.NewLine
+        + "• Bolacha fora da placa" + Environment.NewLine + Environment.NewLine
+        + "Começar o mapa?",
+        "Pulsar: mapa de altura", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+        == MessageBoxResult.Yes;
+
+    private static bool SameGeometry(HeightMap map, double minX, double minY, double maxX, double maxY) =>
+        map.Contains(minX, minY) && map.Contains(maxX, maxY);
+
+    private void ShowRange(HeightMap map)
     {
-        var limits = _service.Limits;
+        var (min, max) = map.DzRange();
+        Range = string.Format(PtBr, "dz {0:+0.000;-0.000} … {1:+0.000;-0.000} mm · desnível máximo {2:0.000} mm",
+            min, max, max - min);
+    }
 
-        if (!limits.IsUsable)
+    [RelayCommand]
+    private void PauseOrResume()
+    {
+        if (!Running) return;
+        if (_pause.IsPaused)
         {
-            reason = "Perfil da máquina inválido (aba Configurações).";
-            return false;
+            _pause.Resume();
+            Paused = false;
+            Status = "Continuando o mapa…";
         }
-
-        var facts = _service.Facts(false, false);
-        if (!facts.Connected || !facts.Homed || !facts.ZeroX || !facts.ZeroY || !facts.ZeroZ || !facts.Idle)
+        else
         {
-            reason = WorkflowStatus;
-            return false;
+            _pause.Pause();
+            Paused = true;
+            Status = "Pausa pedida: o mapa para depois do ponto atual.";
         }
-
-        if (!double.IsFinite(SafeZ) || SafeZ <= 0 || SafeZ > limits.ZMm)
-        {
-            reason = $"Altura segura fora do curso Z (0 a {limits.ZMm:0.###} mm).";
-            return false;
-        }
-
-        if (!double.IsFinite(Feed) || Feed <= 0)
-        {
-            reason = "Avanço do probe inválido.";
-            return false;
-        }
-
-        if (!limits.AcceptsProbeDepth(MaxDepth))
-        {
-            reason = $"A busca do probe deve ser maior que {MachineLimits.MinimumProbeDepthMm:0.###} mm e no máximo {limits.ProbeMaxDepthMm:0.###} mm.";
-            return false;
-        }
-
-        for (int x = 0; x < grid.SizeX; x++)
-        {
-            for (int y = 0; y < grid.SizeY; y++)
-            {
-                var point = grid.GetCoordinates(x, y);
-                if (limits.ContainsXY(point.X, point.Y)) continue;
-
-                reason = $"O ponto X{point.X:0.##} Y{point.Y:0.##} sai da área da máquina. Aumente a margem ou reduza a grade.";
-                return false;
-            }
-        }
-
-        reason = "";
-        return true;
     }
 
     [RelayCommand]
     private void Stop()
     {
-        // Cancelar o token não para o G38.2 já enviado: a parada de emergência do serviço é o que
-        // interrompe o movimento, e ela também invalida o laço por StopRequested.
-        _service.Stop();
         _cts?.Cancel();
-        Status = "Probe interrompido. Faça homing e zere antes do próximo job.";
+        _pause.Resume();
+        Status = "Mapa interrompido. Os pontos medidos foram mantidos.";
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyMap))]
-    private async Task ApplyMap()
+    private void ApplyMap()
     {
-        if (_file is null || Grid is null) return;
+        if (_file is null) return;
 
-        if (!Grid.HasCompleteData)
+        IHeightField field;
+        if (Map is { IsComplete: true } map)
         {
-            Status = "A grade está incompleta; não dá para aplicar.";
-            return;
+            if (_service.Machine is not { Connected: true } machine)
+            {
+                Status = "Conecte a máquina: o mapa está em coordenadas de máquina e precisa do zero X/Y atual.";
+                return;
+            }
+
+            var g54 = machine.WorkOffset;
+            field = map.InWorkCoordinates(g54.X, g54.Y);
+            Grid = map.ToProbeGrid(g54.X, g54.Y);
         }
-
-        // Um mapa medido noutro zero (ou noutro arquivo) desloca todos os Z do job.
-        if (_service.Machine is { Connected: true } machine)
+        else if (Grid is { HasCompleteData: true } legacy)
         {
-            string? coordinateError = await _service.SelectWorkCoordinatesAsync();
-            if (coordinateError is not null)
-            {
-                Status = coordinateError;
-                return;
-            }
-
-            var applicability = Grid.GetApplicability(_file.FilePath, machine.WorkPosition);
-
-            if (applicability is ProbeApplicability.OriginMoved or ProbeApplicability.DifferentFile)
-            {
-                Status = applicability == ProbeApplicability.OriginMoved
-                    ? "O zero de trabalho mudou desde o probe. Sonde de novo antes de aplicar."
-                    : "Este mapa foi medido para outro arquivo. Sonde de novo.";
-                return;
-            }
+            field = new ProbeGridField(legacy);
+        }
+        else
+        {
+            Status = "O mapa está incompleto; não dá para aplicar.";
+            return;
         }
 
         try
         {
-            // O aplicador do core soma o mapa a TODO G1, inclusive deslocamento (H1 do relatório do
-            // parser): `G1 Z0.5` numa região de −1 mm virava Z−0,5 e passava a cortar. O
-            // LevelingTransform do Pulsar só desloca o que corta e recusa o que não sabe tratar.
-            var levelledLines = LevelingTransform.Apply(_file.GetGCode(), Grid);
-            var levelled = GCodeFile.FromList(levelledLines);
+            var result = LevelingPipeline.Apply(_file.GetGCode(), field, new LevelingOptions(Math.Max(0.1, MaxSegmentMm)));
+            var levelled = GCodeFile.FromList(result.Lines);
+            LevelingSummary = LevelingPipeline.Describe(result);
             Applied?.Invoke(this, levelled);
-            Status = "Height map aplicado ao G-code.";
+            Status = "Mapa aplicado ao G-code. " + LevelingSummary;
+            MapUpdated?.Invoke();
         }
         catch (InvalidOperationException ex)
         {
-            Status = "Não foi possível nivelar: " + ex.Message;
+            Status = "Não foi possível corrigir: " + ex.Message;
         }
         catch (Exception ex)
         {
@@ -534,33 +403,70 @@ public partial class ProbeViewModel : ObservableObject
     [RelayCommand]
     private void SaveMap()
     {
-        if (Grid is null) return;
+        if (Map is null && Grid is null) return;
 
-        var dialog = new SaveFileDialog { Filter = "Height map (*.pgrid)|*.pgrid" };
+        var dialog = new SaveFileDialog
+        {
+            Filter = Map is not null ? "Mapa do Pulsar (*.pmap)|*.pmap" : "Height map (*.pgrid)|*.pgrid",
+        };
         if (dialog.ShowDialog() != true) return;
 
-        Grid.Save(dialog.FileName);
+        if (Map is not null) Map.Save(dialog.FileName);
+        else Grid!.Save(dialog.FileName);
         Status = "Mapa salvo em " + dialog.FileName;
+    }
+
+    [RelayCommand]
+    private void ExportXyz()
+    {
+        if (Map is not { IsComplete: true } map)
+        {
+            Status = "Meça um mapa completo antes de exportar.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog { Filter = "Pontos X Y Z (*.txt)|*.txt" };
+        if (dialog.ShowDialog() != true) return;
+
+        map.ExportXyz(dialog.FileName);
+        Status = "Pontos exportados (X Y dz, coordenadas de máquina) em " + dialog.FileName;
     }
 
     [RelayCommand]
     private void LoadMap()
     {
-        var dialog = new OpenFileDialog { Filter = "Height map (*.pgrid)|*.pgrid|Todos (*.*)|*.*" };
+        var dialog = new OpenFileDialog { Filter = "Mapas (*.pmap;*.pgrid)|*.pmap;*.pgrid|Todos (*.*)|*.*" };
         if (dialog.ShowDialog() != true) return;
 
         LoadMapPath(dialog.FileName);
     }
 
-    /// <summary>Loads a saved height map. Shared by the dialog and the layout-audit hook.</summary>
+    /// <summary>Loads a saved map (.pmap or legacy .pgrid). Shared by the dialog and the layout-audit hook.</summary>
     public void LoadMapPath(string path)
     {
         try
         {
-            Grid = ProbeGrid.Load(path);
-            HasMap = Grid.HasCompleteData;
-            Range = Grid.HasValidHeights ? $"Z {Grid.MinHeight:0.###} .. {Grid.MaxHeight:0.###} mm" : "";
-            Status = "Mapa carregado.";
+            if (string.Equals(Path.GetExtension(path), ".pmap", StringComparison.OrdinalIgnoreCase))
+            {
+                var map = HeightMap.Load(path);
+                Map = map;
+                var g54 = _service.Machine?.WorkOffset;
+                Grid = map.ToProbeGrid(g54?.X ?? 0, g54?.Y ?? 0);
+                HasMap = map.IsComplete;
+                if (HasMap) ShowRange(map);
+                Status = map.IsComplete
+                    ? "Mapa carregado (coordenadas de máquina): vale enquanto a placa não sair do lugar."
+                    : "Mapa parcial carregado: Mapear mede só o que falta.";
+            }
+            else
+            {
+                Map = null;
+                Grid = ProbeGrid.Load(path);
+                HasMap = Grid.HasCompleteData;
+                Range = Grid.HasValidHeights ? $"Z {Grid.MinHeight:0.###} .. {Grid.MaxHeight:0.###} mm" : "";
+                Status = "Mapa legado (.pgrid, coordenadas de trabalho) carregado.";
+            }
+
             MapUpdated?.Invoke();
         }
         catch (Exception ex)

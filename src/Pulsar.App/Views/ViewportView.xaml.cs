@@ -226,7 +226,7 @@ public partial class ViewportView : UserControl
         _viewModel.File.PropertyChanged += OnFileChanged;
         _viewModel.Machine.PropertyChanged += OnMachineChanged;
         _viewModel.Probe.MapUpdated += OnMapUpdated;
-        _segments = _viewModel.File.Segments;
+        _segments = _viewModel.File.DisplaySegments;
         BuildScene();
     }
 
@@ -245,12 +245,12 @@ public partial class ViewportView : UserControl
 
     private void OnFileChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(FileViewModel.Segments)) return;
+        if (e.PropertyName is not (nameof(FileViewModel.Segments) or nameof(FileViewModel.DisplaySegments))) return;
 
         // Queue/process metadata is updated in the same file-load event; rebuild after that event.
         Dispatcher.BeginInvoke(() =>
         {
-            _segments = _viewModel?.File.Segments ?? Array.Empty<MotionSegment>();
+            _segments = _viewModel?.File.DisplaySegments ?? Array.Empty<MotionSegment>();
             BuildScene();
         }, DispatcherPriority.Background);
     }
