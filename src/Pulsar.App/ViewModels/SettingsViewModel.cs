@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
 
 namespace Pulsar.App.ViewModels;
@@ -15,7 +16,9 @@ public sealed record MachineProfile(
     double WorkOriginYMm,
     double MaxDepthMm,
     double ProbeMaxDepthMm = 10,
-    string RenderMode = "auto");
+    string RenderMode = "auto",
+    ProbeSettings? Probe = null,
+    MachineEnvelope? Envelope = null);
 
 public static class MachineProfileExtensions
 {
@@ -27,6 +30,14 @@ public static class MachineProfileExtensions
         profile.WorkOriginYMm,
         profile.MaxDepthMm,
         profile.ProbeMaxDepthMm > MachineLimits.MinimumProbeDepthMm ? profile.ProbeMaxDepthMm : 10);
+
+    /// <summary>Machine travel in MPos: the saved bounds, or GRBL's default [−travel, 0] per axis.</summary>
+    public static MachineEnvelope ToEnvelope(this MachineProfile profile) =>
+        profile.Envelope is { IsUsable: true } envelope
+            ? envelope
+            : MachineEnvelope.FromTravel(profile.WidthMm, profile.HeightMm, profile.ZMm);
+
+    public static ProbeSettings ToProbeSettings(this MachineProfile profile) => profile.Probe ?? new ProbeSettings();
 }
 
 public partial class SettingsViewModel : ObservableObject
@@ -43,6 +54,26 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double maxDepthMm = 3;
     [ObservableProperty] private double probeMaxDepthMm = 10;
 
+    // Apalpador lateral e bolacha (Pulsar.Core.Probing.ProbeSettings).
+    [ObservableProperty] private double probeOffsetX;
+    [ObservableProperty] private double probeOffsetY;
+    [ObservableProperty] private double probeFastFeed = 200;
+    [ObservableProperty] private double probeSlowFeed = 30;
+    [ObservableProperty] private double probeBackoffMm = 0.5;
+    [ObservableProperty] private double probeSearchMm = 5;
+    [ObservableProperty] private double probeClearanceMm = 2;
+    [ObservableProperty] private double plateThicknessMm;
+
+    // Curso em coordenadas de máquina (MPos), para os movimentos G53 das rotinas.
+    [ObservableProperty] private double envelopeXMin = -450;
+    [ObservableProperty] private double envelopeXMax;
+    [ObservableProperty] private double envelopeYMin = -450;
+    [ObservableProperty] private double envelopeYMax;
+    [ObservableProperty] private double envelopeZMin = -80;
+    [ObservableProperty] private double envelopeZMax;
+
+    private ProbeSettings _probe = new();
+
     /// <summary>SP3 (auditoria 09): auto (teste de render no início), gpu ou software.</summary>
     [ObservableProperty] private string renderMode = "auto";
 
@@ -50,8 +81,12 @@ public partial class SettingsViewModel : ObservableObject
 
     public event Action? Saved;
 
+    /// <summary>Repeatability test and offset calibration of the side probe.</summary>
+    public ProbeSetupViewModel ProbeSetup { get; }
+
     public SettingsViewModel()
     {
+        ProbeSetup = new ProbeSetupViewModel(this);
         var profile = LoadOrDefault();
 
         MachineName = profile.Name;
@@ -63,6 +98,59 @@ public partial class SettingsViewModel : ObservableObject
         MaxDepthMm = profile.MaxDepthMm;
         ProbeMaxDepthMm = profile.ProbeMaxDepthMm > MachineLimits.MinimumProbeDepthMm ? profile.ProbeMaxDepthMm : 10;
         RenderMode = NormalizeRenderMode(profile.RenderMode);
+        LoadProbe(profile.ToProbeSettings());
+
+        var envelope = profile.ToEnvelope();
+        EnvelopeXMin = envelope.XMin; EnvelopeXMax = envelope.XMax;
+        EnvelopeYMin = envelope.YMin; EnvelopeYMax = envelope.YMax;
+        EnvelopeZMin = envelope.ZMin; EnvelopeZMax = envelope.ZMax;
+    }
+
+    private void LoadProbe(ProbeSettings probe)
+    {
+        _probe = probe;
+        ProbeOffsetX = probe.OffsetX;
+        ProbeOffsetY = probe.OffsetY;
+        ProbeFastFeed = probe.FastFeed;
+        ProbeSlowFeed = probe.SlowFeed;
+        ProbeBackoffMm = probe.BackoffMm;
+        ProbeSearchMm = probe.MaxSearchMm;
+        ProbeClearanceMm = probe.ClearanceMm;
+        PlateThicknessMm = probe.PlateThicknessMm;
+    }
+
+    /// <summary>The probe settings as edited (fields the screen does not show keep their saved value).</summary>
+    public ProbeSettings EditedProbe() => _probe with
+    {
+        OffsetX = ProbeOffsetX,
+        OffsetY = ProbeOffsetY,
+        FastFeed = ProbeFastFeed,
+        SlowFeed = ProbeSlowFeed,
+        BackoffMm = ProbeBackoffMm,
+        MaxSearchMm = ProbeSearchMm,
+        ClearanceMm = ProbeClearanceMm,
+        PlateThicknessMm = PlateThicknessMm,
+    };
+
+    /// <summary>
+    /// Saves new probe settings coming from a wizard (offset calibration), keeping the rest of the
+    /// profile as saved.
+    /// </summary>
+    public static string? SaveProbe(ProbeSettings probe)
+    {
+        var errors = probe.Validate(LoadOrDefault().ProbeMaxDepthMm);
+        if (errors.Count > 0) return errors[0];
+
+        var profile = LoadOrDefault() with { Probe = probe };
+        Write(profile);
+        Pulsar.App.Services.AppServices.Machine.ProbeSettings = probe;
+        return null;
+    }
+
+    private static void Write(MachineProfile profile)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(profile, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     /// <summary>SP3: JSON editado à mão pode trazer qualquer coisa — só os três nomes valem.</summary>
@@ -117,9 +205,24 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        var probe = EditedProbe();
+        var probeErrors = probe.Validate(ProbeMaxDepthMm);
+        if (probeErrors.Count > 0)
+        {
+            SavedMessage = probeErrors[0];
+            return;
+        }
+
+        var envelope = new MachineEnvelope(EnvelopeXMin, EnvelopeXMax, EnvelopeYMin, EnvelopeYMax, EnvelopeZMin, EnvelopeZMax);
+        if (!envelope.IsUsable)
+        {
+            SavedMessage = "O curso em MPos precisa ter mínimo menor que máximo em X, Y e Z.";
+            return;
+        }
+
         var profile = new MachineProfile(
             MachineName, WidthMm, HeightMm, ZMm, WorkOriginXMm, WorkOriginYMm, MaxDepthMm, ProbeMaxDepthMm,
-            RenderMode);
+            RenderMode, probe, envelope);
 
         // A origem tem que descrever uma área de trabalho útil; sem isto o preflight bloquearia
         // todo job com um perfil que a tela de Configurações aceitou sem reclamar.
@@ -129,9 +232,11 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(profile, new JsonSerializerOptions { WriteIndented = true }));
+        Write(profile);
+        _probe = probe;
         Pulsar.App.Services.AppServices.Machine.Limits = profile.ToLimits();
+        Pulsar.App.Services.AppServices.Machine.Envelope = envelope;
+        Pulsar.App.Services.AppServices.Machine.ProbeSettings = probe;
         SavedMessage = $"Salvo em {SettingsPath}";
         Saved?.Invoke();
     }

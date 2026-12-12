@@ -9,10 +9,9 @@ using Xunit;
 namespace Pulsar.App.Tests;
 
 /// <summary>
-/// T2/T5 (artifacts/audit/08-click-path.md): o simulador não pode vazar para a conexão real
-/// (conectar com o sim ativo criava uma máquina real invisível), e o spindle precisa funcionar
-/// sem máquina — Executar, Trocar-e-continuar e Re-fresar com "ligar ao executar" falhavam no
-/// simulador com a mensagem mentirosa "Máquina desconectada.".
+/// T2 (artifacts/audit/08-click-path.md): o simulador não pode vazar para a conexão real
+/// (conectar com o sim ativo criava uma máquina real invisível). O "Simular CNC" agora é um GRBL
+/// simulado ao qual a Machine real conecta: homing, probe e stream passam pelo protocolo.
 /// </summary>
 public class MachineServiceSimulationTests : IDisposable
 {
@@ -35,41 +34,57 @@ public class MachineServiceSimulationTests : IDisposable
     [Fact]
     public async Task Connect_WhileTheSimulatorRuns_LeavesTheSimulationBehind()
     {
-        _service.ConnectSimulator();
+        _service.SimulatorTimeScale = 50;
+        Assert.True(_service.ConnectSimulator());
         Assert.True((await _service.HomeAsync()).Success);
         Assert.True(_service.RunLines(SmallProgram()));
         Assert.True(_service.IsSimulation);
+        var sim = _service.Simulator!;
 
         // A conexão real precisa assumir: nada de DRO/homing/zero seguindo um sim invisível.
         Assert.True(_service.Connect(Loopback()));
 
         Assert.False(_service.IsSimulation);
+        Assert.Null(_service.Simulator);
         TestSupport.WaitUntil(
             () => _service.Machine!.Status == GrblProtocol.StatusIdle,
             "the real link to answer");
     }
 
     [Fact]
-    public async Task Spindle_InTheSimulator_TurnsOnAndOffWithoutAMachine()
+    public async Task Simulator_Is_A_Real_Grbl_Connection_The_Probe_Routine_Can_Drive()
     {
-        _service.ConnectSimulator();
+        _service.SimulatorTimeScale = 50;
+        Assert.True(_service.ConnectSimulator());
+        TestSupport.WaitUntil(() => _service.Machine!.StatusReportCount > 2, "the simulator to answer");
+
+        // Starts alarmed and unhomed, like the DLC32 after power-up.
+        Assert.False(_service.IsHomed);
         Assert.True((await _service.HomeAsync()).Success);
+        Assert.True(_service.IsHomed);
 
-        Assert.Null(await _service.SpindleAsync(true, 12000));
-        Assert.True(_service.SpindleIsOn);
+        var routine = _service.CreateProbeRoutine();
+        Assert.NotNull(routine);
 
-        Assert.Null(await _service.SpindleAsync(false, 0));
-        Assert.False(_service.SpindleIsOn);
+        // Default simulated board: copper near machine Z -60 under a side probe 35 mm to +X.
+        var result = await Pulsar.Core.Probing.ProbeGuard.RunAsync(
+            routine!.Machine,
+            ct => routine.ProbeSideAsync(-250, -215, -52, ct),
+            default);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.True(result.Value!.Touched, result.Value.Message);
+        Assert.InRange(result.Value.Z, -58, -56.5);
+        Assert.Empty(_service.Simulator!.Crashes);
     }
 
     [Fact]
-    public async Task Spindle_InTheSimulator_StillValidatesTheRpm()
+    public void Disconnect_Disposes_The_Simulator()
     {
-        _service.ConnectSimulator();
-        Assert.True((await _service.HomeAsync()).Success);
-
-        Assert.NotNull(await _service.SpindleAsync(true, 0));
-        Assert.False(_service.SpindleIsOn);
+        Assert.True(_service.ConnectSimulator());
+        _service.Disconnect();
+        Assert.False(_service.IsSimulation);
+        Assert.False(_service.IsConnected);
     }
 
     private static IReadOnlyList<string> SmallProgram() => new[]

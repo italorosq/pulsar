@@ -5,6 +5,30 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
+**Apalpador lateral + bolacha + mapa relativo + CAM próprio + nova identidade** (branch
+`feat/apalpador`, a partir de `feat/double-sided-boards`; plano aprovado em 2026-12-12).
+Decisões: CAM próprio volta (`legacy/Pulsar.Cam` → `src/Pulsar.Cam`, ADR 0003 pendente);
+spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
+`Downloads\visual` com acento cobre sobre grafite; dupla face entra no escopo.
+
+- **Etapa 1 concluída (núcleo de probe + simulação):** `Pulsar.Core/Probing` (ProbeSettings,
+  PrbReport, IProbeMachine, GrblProbePort com SafeStop = feed hold → espera Hold:0 → reset,
+  ProbeRoutine G38.3 rápido/lento em MPos com checagem de Pn:P, Repeatability, OffsetCalibration,
+  ProbeGuard), `Safety/MachineEnvelope` (MPos). `src/Pulsar.Sim` = GRBL 1.1 simulado por TCP
+  (placa rotacionada/inclinada/curva, apalpador com offset, bolacha, pino travável, falhas).
+  "Simular CNC" conecta a `Machine` real nele; os ramos `_simulation` e o spindle saíram do
+  `MachineService`. Configurações: apalpador/bolacha/curso MPos + repetibilidade + calibração.
+  Testes: Core 262+1, App 12, Sim 18, upstream 593.
+- **Próximo: etapa 2** (HeightMap relativo à referência, Bilinear, ArcLinearizer,
+  SegmentSubdivider, LevelingTransform com IHeightField, .pmap/.txt, prévia antes/depois).
+- **Testar na TTC450 (etapa 1):** dump de `$$`; MPos logo após `$H` (dentro do curso MPos
+  configurado? padrão [−450,0]×[−450,0]×[−80,0]); `Pn:P` ao apertar a D2F e ao encostar a garra
+  na bolacha; repetibilidade de 10 toques < 0,02 mm; `G38.3` sem contato não alarma; Parar
+  durante um movimento faz hold e reset sem ALARM; com a fresa presa, a ponta dela fica abaixo
+  da ponta do apalpador (senão o apalpador encosta antes na bolacha).
+
+## Fase anterior
+
 **Auditoria multi-agente + otimização + modernização visual** (plano travado em 2026-12-06;
 direção visual: aprofundar o retrowave existente).
 

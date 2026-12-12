@@ -109,14 +109,21 @@ public class MachineServiceStopTests : IDisposable
     [Fact]
     public async Task Stop_InTheSimulator_MidRun_ArmsTheGate_AndHomingClearsIt()
     {
-        _service.ConnectSimulator();
+        _service.SimulatorTimeScale = 20;
+        Assert.True(_service.ConnectSimulator());
         Assert.True((await _service.HomeAsync()).Success);
 
         Assert.True(_service.RunLines(LongCutProgram(400)));
-        TestSupport.WaitUntil(() => _service.SimFilePosition > 0, "the simulated job to start");
+        TestSupport.WaitUntil(() => _service.Machine!.FilePosition > 0, "the simulated job to start");
 
         _service.Stop();
         Assert.True(_service.Facts(heightMapApplied: false, heightMapComplete: false).StoppedWhileCutting);
+
+        var sim = _service.Simulator!;
+        TestSupport.WaitUntil(() => sim.SoftResetCount >= 1, "the soft reset to reach the simulator");
+        TestSupport.WaitUntil(
+            () => _service.Machine!.Status is GrblProtocol.StatusIdle or GrblProtocol.StatusAlarm,
+            "the simulator to settle after the reset");
 
         // Como no caminho real, homing devolve o gate ao estado limpo.
         Assert.True((await _service.HomeAsync()).Success);
@@ -124,26 +131,29 @@ public class MachineServiceStopTests : IDisposable
     }
 
     [Fact]
-    public async Task Stop_TurnsTheSpindleOffBestEffort()
+    public async Task Stop_SendsFeedHoldBeforeTheReset_AndNoSpindleCommand()
     {
         Assert.True(_service.Connect(Loopback()));
         TestSupport.WaitUntil(
             () => _service.Machine!.Status == GrblProtocol.StatusIdle,
             "the simulated machine to report Idle");
         Assert.True((await _service.HomeAsync()).Success);
-
-        Assert.Null(await _service.SpindleAsync(true, 12000));
-        Assert.Contains("M3 S12000", _grbl.Received);
+        Assert.True(_service.RunLines(LongCutProgram()));
 
         _service.Stop();
 
-        // T15/V11: o soft reset mata o spindle na GRBL de verdade, mas o M5 best-effort
-        // garante o eixo parado mesmo se o byte do reset se perder na USB. A linha fica
-        // retida até a GRBL voltar do restart, então é preciso esperar ela chegar.
-        TestSupport.WaitUntil(
-            () => _grbl.Received.Any(line => line == "M5"),
-            "the M5 to reach the fake after the restart");
-        Assert.False(_service.SpindleIsOn);
+        // O spindle é manual: nenhuma parada manda M3/M5. O hold precisa chegar antes do reset
+        // (o reset do núcleo limpa a fila de prioridade e engolia o hold enviado junto).
+        TestSupport.WaitUntil(() => _grbl.SoftResetCount >= 1, "the soft reset to reach the fake");
+        await Task.Delay(300);
+
+        var received = _grbl.Received.ToList();
+        int hold = received.IndexOf(FakeGrbl.FeedHoldMark);
+        int reset = received.IndexOf(FakeGrbl.SoftResetMark);
+        Assert.True(hold >= 0 && hold < reset,
+            $"feed hold antes do soft reset (hold {hold}, reset {reset}): " +
+            string.Join(" | ", received.Where(l => l.StartsWith("<")).Take(10)));
+        Assert.DoesNotContain(received, line => line.StartsWith("M5") || line.StartsWith("M3"));
     }
 
     [Fact]
@@ -171,15 +181,14 @@ public class MachineServiceStopTests : IDisposable
         _service.ToolChangePaused += _ => phantomPause = true;
         _service.ProgramPauseDetected += (_, _) => phantomPause = true;
 
-        string? error = await _service.RunFromAsync(lines, plan, rpm: 12000, spindleAuto: true);
+        string? error = await _service.RunFromAsync(lines, plan);
 
         // V4 (artifacts/audit/06-vm-review.md): sem o flag de carregamento, o
         // FilePositionChanged sintético do SetFile classificava o M6 da linha anterior como
-        // pausa real — banner fantasma e M5 no instante em que o spindle acabara de ligar.
+        // pausa real — banner fantasma no instante da retomada.
         Assert.Null(error);
         Assert.False(phantomPause, "o carregamento sintético não pode virar banner de pausa");
-        Assert.True(_service.SpindleIsOn);
-        Assert.DoesNotContain(_grbl.Received, line => line == "M5");
+        Assert.DoesNotContain(_grbl.Received, line => line.StartsWith("M3") || line == "M5");
 
         _service.Stop();
     }

@@ -67,6 +67,14 @@ public static class GCodeSanitizer
         @"(?<![A-Za-z0-9.])G\s*0*(?:5(?:\.1)?|64|18|19|91|53|10|43\.1|38(?:\.[1-5])?)(?![\d.])|(?<![A-Za-z0-9.])M\s*0*(?:98|99)(?![\d.])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// Spindle words. The spindle of this machine is switched by hand and Pulsar never drives it,
+    /// so <c>M3</c>/<c>M4</c>/<c>M5</c> and every <c>S</c> word are taken out of the stream.
+    /// </summary>
+    private static readonly Regex SpindleWord = new(
+        @"(?<![A-Za-z])(?:M\s*0*[345](?![\d.])|S\s*[-+]?(?:\d+\.?\d*|\.\d+))",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     /// <summary>The zero padding of a code, so G05 is reported as G5.</summary>
     private static readonly Regex ZeroPadding = new(@"(?<=[GM])0+", RegexOptions.Compiled);
 
@@ -150,6 +158,11 @@ public static class GCodeSanitizer
 
             // (b) A G4 that is not followed by P crashes the parser or loses the dwell (P9/P10).
             line = EnsureDwellHasP(line, number, fixes);
+
+            // (h) The spindle is manual: M3/M4/M5 and S words never reach the machine.
+            string beforeSpindle = line;
+            line = RemoveSpindleWords(line, number, fixes);
+            if (line.Length == 0 && beforeSpindle.Length != 0) continue;
 
             words = GCodeText.Words(line);
 
@@ -349,6 +362,31 @@ public static class GCodeSanitizer
     /// after the code and indexes past the end when there is none, which aborts the load (P9);
     /// with no P at all it loses the dwell and warns (P10).
     /// </summary>
+    private static string RemoveSpindleWords(string line, int number, List<string> fixes)
+    {
+        var matches = SpindleWord.Matches(GCodeText.MaskComments(line));
+        if (matches.Count == 0) return line;
+
+        var removed = new List<string>(matches.Count);
+        var builder = new StringBuilder(line);
+        for (int i = matches.Count - 1; i >= 0; i--)
+        {
+            var match = matches[i];
+            removed.Insert(0, line.Substring(match.Index, match.Length).Replace(" ", string.Empty).ToUpperInvariant());
+            builder.Remove(match.Index, match.Length);
+        }
+
+        string cleaned = Regex.Replace(builder.ToString(), @"\s{2,}", " ").Trim();
+
+        // Nothing but a comment left: keep no line at all rather than a bare comment the parser
+        // would still count.
+        if (string.IsNullOrWhiteSpace(GCodeText.MaskComments(cleaned))) cleaned = string.Empty;
+
+        fixes.Add(
+            $"linha {number}: {string.Join(" ", removed)} removido — o spindle é ligado à mão e o Pulsar não o comanda.");
+        return cleaned;
+    }
+
     private static string EnsureDwellHasP(string line, int number, List<string> fixes)
     {
         var words = GCodeText.Words(line);

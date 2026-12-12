@@ -53,7 +53,6 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private double machinePosY;
     [ObservableProperty] private double machinePosZ;
     [ObservableProperty] private double feedRate;
-    [ObservableProperty] private double spindleSpeed;
     [ObservableProperty] private int lineCurrent;
     [ObservableProperty] private int lineTotal;
     [ObservableProperty] private bool isHomed;
@@ -63,7 +62,6 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private bool hasHeightMap;
     [ObservableProperty] private int feedOverride = 100;
     [ObservableProperty] private int rapidOverride = 100;
-    [ObservableProperty] private int spindleOverride = 100;
     [ObservableProperty] private double jobProgress;
     [ObservableProperty] private int previewLine;
     [ObservableProperty] private bool previewActive;
@@ -186,7 +184,6 @@ public partial class MachineViewModel : ObservableObject
             OnPropertyChanged(nameof(SavedZeroStatus));
             FeedOverride = _service.FeedOverride;
             RapidOverride = _service.RapidOverride;
-            SpindleOverride = _service.SpindleOverride;
 
             if (!_service.IsConnected)
             {
@@ -197,22 +194,7 @@ public partial class MachineViewModel : ObservableObject
                 return;
             }
 
-            Status = _service.Status;
-            if (_service.IsSimulation)
-            {
-                IsHomed = _service.IsHomed;
-                PosX = MachinePosX = _service.SimX;
-                PosY = MachinePosY = _service.SimY;
-                PosZ = MachinePosZ = _service.SimZ;
-                LineCurrent = _service.SimFilePosition;
-                LineTotal = _service.SimFileCount;
-                ProgressActive = _service.SimFileCount > 0 && _service.SimFilePosition < _service.SimFileCount;
-                JobProgress = _service.SimFileCount == 0 ? 0 : (double)_service.SimFilePosition / _service.SimFileCount;
-                OnPropertyChanged(nameof(VisualLine));
-                OnPropertyChanged(nameof(DisplayLine));
-                UpdateEstimate();
-                return;
-            }
+            Status = _service.IsSimulation ? _service.Status + " (simulador)" : _service.Status;
             if (machine is null) return;
             var p = machine.WorkPosition;
             PosX = p.X;
@@ -223,7 +205,6 @@ public partial class MachineViewModel : ObservableObject
             MachinePosY = m.Y;
             MachinePosZ = m.Z;
             FeedRate = machine.FeedRateRealtime;
-            SpindleSpeed = machine.SpindleSpeedRealtime;
             LineTotal = _lines?.Count ?? machine.File.Count;
             ProgressActive = MachineWait.GetActivity(machine) is MachineActivity.Running or MachineActivity.Hold
                 || machine.FilePosition > 0;
@@ -260,13 +241,8 @@ public partial class MachineViewModel : ObservableObject
                 _jobCompleted = true;
                 ProgressActive = false;
                 JobProgress = 1;
-                _status("Job concluído.");
-
-                // Fim de arquivo com o eixo girando é o jeito mais fácil de perder a peça (ou a mão).
-                // M5 direto: o arquivo pode ter ligado o spindle com o próprio M3.
-                _service.ForceSpindleOff();
-                SpindleIsOn = false;
-                SpindleStatus = "Desligado ao fim do job.";
+                // O spindle é ligado à mão: o fim do job não o desliga, então o lembrete é obrigatório.
+                _status("Job concluído. Desligue o spindle antes de mexer na placa.");
             }
 
             UpdateEstimate();
@@ -344,8 +320,9 @@ public partial class MachineViewModel : ObservableObject
             }
         }
 
-        _service.ConnectSimulator();
-        _status("Simulador CNC conectado. Pode testar homing, zero, probe e execução.");
+        _status(_service.ConnectSimulator()
+            ? "Simulador CNC conectado (GRBL simulado, placa conhecida). Faça homing para começar."
+            : "O simulador não abriu a conexão local.");
     }
 
     [RelayCommand]
@@ -362,8 +339,6 @@ public partial class MachineViewModel : ObservableObject
         ProgramPauseMessage = "";
         OnPropertyChanged(nameof(CanConfirmToolChange));
 
-        SpindleIsOn = false;
-        SpindleStatus = "Desconhecido.";
         _status("Desconectado.");
     }
 
@@ -625,33 +600,16 @@ public partial class MachineViewModel : ObservableObject
         // era engolido — auto-resume sem banner, sem M5 e sem zero novo.
         _service.SetToolStops(ToolChanges);
 
-        if (SpindleAuto && !SpindleIsOn)
+        if (!ConfirmSpindleRunning())
         {
-            string? spindleError = await _service.SpindleAsync(true, SpindleRpm);
-
-            if (spindleError is not null)
-            {
-                _status("Job não iniciado: " + spindleError);
-                return;
-            }
-
-            SpindleIsOn = true;
-            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+            _status("Execução cancelada: ligue o spindle antes de fresar.");
+            return;
         }
 
-        if (_service.RunLines(_lines))
-        {
-            _status("Executando o G-code.");
-        }
-        else
-        {
-            // V9 (auditoria 06): o spindle ligou no bloco de cima; sem job em curso ele
-            // não pode continuar girando.
-            _service.ForceSpindleOff();
-            SpindleIsOn = false;
-            SpindleStatus = "Desligado: o stream não iniciou.";
-            _status("Não foi possível iniciar: verifique a conexão e o arquivo.");
-        }
+        _status(_service.RunLines(_lines)
+            ? "Executando o G-code."
+            : "Não foi possível iniciar: verifique a conexão e o arquivo.");
+        await Task.CompletedTask;
     }
 
     private static JobExtents BuildExtents(GCodeFile file, IReadOnlyList<string> lines) => new(
@@ -675,12 +633,23 @@ public partial class MachineViewModel : ObservableObject
     [RelayCommand]
     private void ToggleCoordinateMode() => UseMachineCoordinates = !UseMachineCoordinates;
 
-    // ============================ Spindle e troca de ferramenta ============================
+    // ============================ Spindle manual e troca de ferramenta ============================
 
-    [ObservableProperty] private int spindleRpm = 10000;
-    [ObservableProperty] private bool spindleAuto = true;
-    [ObservableProperty] private bool spindleIsOn;
-    [ObservableProperty] private string spindleStatus = "Spindle desligado.";
+    /// <summary>
+    /// O spindle de 800 W é ligado à mão e o Pulsar não o comanda (M3/M5 saem do stream). Antes de
+    /// qualquer corte o operador confirma que ele está girando. Substituível nos testes.
+    /// </summary>
+    public Func<string, bool> Confirm { get; set; } = question =>
+        MessageBox.Show(question, "Pulsar: spindle manual",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+    private bool ConfirmSpindleRunning() => Confirm(
+        "O spindle é ligado à mão." + Environment.NewLine + Environment.NewLine
+        + "• Fresa certa presa na pinça e zerada com a bolacha" + Environment.NewLine
+        + "• Bolacha retirada de cima da placa" + Environment.NewLine
+        + "• Spindle LIGADO e na rotação certa" + Environment.NewLine + Environment.NewLine
+        + "O spindle está girando?");
+
     [ObservableProperty] private bool toolChangePending;
     [ObservableProperty] private string toolChangeMessage = "";
     [ObservableProperty] private bool requireZeroAfterToolChange = true;
@@ -690,7 +659,6 @@ public partial class MachineViewModel : ObservableObject
 
     private int _zeroEpoch;
     private int _zeroEpochAtPause = -1;
-    private bool _spindleWasRunningAtPause;
 
     /// <summary>A troca só libera depois de um zero de Z novo: o comprimento da ferramenta mudou.</summary>
     public bool CanConfirmToolChange => ToolChangePending
@@ -698,31 +666,6 @@ public partial class MachineViewModel : ObservableObject
 
     partial void OnRequireZeroAfterToolChangeChanged(bool value)
         => OnPropertyChanged(nameof(CanConfirmToolChange));
-
-    [RelayCommand] private Task SpindleOn() => SetSpindle(true);
-    [RelayCommand] private Task SpindleOff() => SetSpindle(false);
-    [RelayCommand] private Task ToggleSpindle() => SetSpindle(!SpindleIsOn);
-
-    private async Task SetSpindle(bool on)
-    {
-        if (!Connected)
-        {
-            _status("Conecte a máquina para comandar o spindle.");
-            return;
-        }
-
-        string? error = await _service.SpindleAsync(on, SpindleRpm);
-
-        if (error is not null)
-        {
-            SpindleStatus = error;
-            _status(error);
-            return;
-        }
-
-        SpindleIsOn = on;
-        SpindleStatus = on ? $"Ligado a {SpindleRpm} rpm." : "Desligado.";
-    }
 
     private void OnToolChangePaused(ToolStop stop)
     {
@@ -736,16 +679,9 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        // O spindle pode estar girando pelo M3 do próprio arquivo, mesmo com "ligar ao executar"
-        // desmarcado — M5 incondicional é o único jeito de garantir o eixo parado para a troca.
-        _spindleWasRunningAtPause = _service.SpindleRunning || SpindleIsOn;
-        _service.ForceSpindleOff();
-        SpindleIsOn = false;
-        SpindleStatus = "Desligado para a troca de ferramenta.";
-
         ToolChangePending = true;
         _zeroEpochAtPause = _zeroEpoch;
-        ToolChangeMessage = $"Troque para T{stop.ToolNumber} (linha {stop.LineIndex + 1}).";
+        ToolChangeMessage = $"Desligue o spindle e troque para T{stop.ToolNumber} (linha {stop.LineIndex + 1}).";
         OnPropertyChanged(nameof(CanConfirmToolChange));
 
         _status("Job pausado para troca de ferramenta.");
@@ -783,29 +719,19 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        if (SpindleAuto || _spindleWasRunningAtPause)
+        if (!ConfirmSpindleRunning())
         {
-            string? error = await _service.SpindleAsync(true, SpindleRpm);
-            if (error is not null)
-            {
-                _status("Spindle não ligou: " + error);
-                return;
-            }
-
-            SpindleIsOn = true;
-            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+            _status("Troca não retomada: ligue o spindle antes de continuar.");
+            return;
         }
 
         if (!_service.ResumeFile())
         {
-            // V9: o spindle foi religado no bloco de cima; parado sem stream, ele desliga.
-            _service.ForceSpindleOff();
-            SpindleIsOn = false;
-            SpindleStatus = "Desligado: o stream não retomou.";
             _status("Não foi possível retomar o arquivo.");
             return;
         }
 
+        await Task.CompletedTask;
         ToolChangePending = false;
         ToolChangeMessage = "";
         OnPropertyChanged(nameof(CanConfirmToolChange));
@@ -817,9 +743,7 @@ public partial class MachineViewModel : ObservableObject
     {
         ToolChangePending = true;
         _zeroEpochAtPause = _zeroEpoch;
-        ToolChangeMessage = $"Troque para T{toolNumber} (linha {lineIndex + 1}).";
-        SpindleIsOn = false;
-        SpindleStatus = "Desligado para a troca de ferramenta.";
+        ToolChangeMessage = $"Desligue o spindle e troque para T{toolNumber} (linha {lineIndex + 1}).";
         OnPropertyChanged(nameof(CanConfirmToolChange));
     }
 
@@ -851,20 +775,9 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        _spindleWasRunningAtPause = _service.SpindleRunning || SpindleIsOn;
-
-        // S11 (artifacts/audit/07-safety-security.md): a pausa de M0/M1 não pode deixar o eixo
-        // girando sob um banner aberto — mesmo tratamento do M6. O ContinueProgram religa
-        // (SpindleAuto, ou o M3 que o próprio arquivo ligou, lembrado em _spindleWasRunningAtPause).
-        if (_spindleWasRunningAtPause)
-        {
-            _service.ForceSpindleOff();
-            SpindleIsOn = false;
-            SpindleStatus = "Desligado na pausa do programa.";
-        }
-
+        // S11: com o spindle manual, a pausa de programa só pode lembrar o operador de desligá-lo.
         ProgramPausePending = true;
-        ProgramPauseMessage = $"{reason} na linha {line + 1}.";
+        ProgramPauseMessage = $"{reason} na linha {line + 1}. Desligue o spindle se for mexer na máquina.";
         _status("Job pausado pelo programa.");
     }
 
@@ -892,27 +805,15 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        if (SpindleAuto || _spindleWasRunningAtPause)
+        if (!ConfirmSpindleRunning())
         {
-            string? error = await _service.SpindleAsync(true, SpindleRpm);
-
-            if (error is not null)
-            {
-                _status("Spindle não ligou: " + error);
-                return;
-            }
-
-            SpindleIsOn = true;
-            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+            _status("Programa não retomado: ligue o spindle antes de continuar.");
+            return;
         }
 
+        await Task.CompletedTask;
         if (!_service.ResumeFile())
         {
-            // V9: o spindle foi religado no bloco de cima; parado sem stream, ele desliga.
-            _service.ForceSpindleOff();
-            SpindleIsOn = false;
-            SpindleStatus = "Desligado: o stream não retomou.";
-
             // V5: o banner não sobrevive a uma retomada que não aconteceu.
             ProgramPausePending = false;
             ProgramPauseMessage = "";
@@ -959,8 +860,6 @@ public partial class MachineViewModel : ObservableObject
         HasHeightMap = false;
         ProgressActive = false;
         _jobCompleted = false;
-        SpindleIsOn = false;
-        SpindleStatus = "Desconhecido após reconexão.";
 
         _status(wasRunning
             ? "USB caiu e voltou: a GRBL reiniciou e o job foi interrompido. Faça homing, zere e sonde de novo."
@@ -1011,59 +910,26 @@ public partial class MachineViewModel : ObservableObject
         PreflightMessage = "";
         _jobCompleted = false;
 
+        if (!ConfirmSpindleRunning())
+        {
+            _status("Retomada cancelada: ligue o spindle antes de fresar.");
+            return;
+        }
+
         if (plan.IsPlainRun)
         {
-            // V3/T4/S7 (auditoria 06/07/08): a linha 1 ia direto ao RunLines sem ligar o
-            // spindle e ainda anunciava "Spindle ligado pelo prólogo" — mentira. Mesmo
-            // tratamento do Run completo, ou nada.
-            if (SpindleAuto && !SpindleIsOn)
-            {
-                string? spindleError = await _service.SpindleAsync(true, SpindleRpm);
-
-                if (spindleError is not null)
-                {
-                    _status("Retomada não iniciada: " + spindleError);
-                    return;
-                }
-
-                SpindleIsOn = true;
-                SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
-            }
-
             // T1: ressincroniza os stops — a re-fresagem pode ter deixado os do plano dela.
             _service.SetToolStops(ToolChanges);
 
-            if (_service.RunLines(_lines))
-            {
-                _status("Executando o G-code.");
-            }
-            else
-            {
-                // V9: sem isto o spindle ficava girando com nenhum job em curso.
-                _service.ForceSpindleOff();
-                SpindleIsOn = false;
-                SpindleStatus = "Desligado: o stream não iniciou.";
-                _status("Não foi possível iniciar: verifique a conexão e o arquivo.");
-            }
-
+            _status(_service.RunLines(_lines)
+                ? "Executando o G-code."
+                : "Não foi possível iniciar: verifique a conexão e o arquivo.");
             return;
         }
 
-        string? error = await _service.RunFromAsync(_lines, plan, SpindleRpm, SpindleAuto);
+        string? error = await _service.RunFromAsync(_lines, plan);
 
-        if (error is not null)
-        {
-            _status("Não retomou: " + error);
-            return;
-        }
-
-        if (SpindleAuto)
-        {
-            SpindleIsOn = true;
-            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
-        }
-
-        _status($"Retomando da linha {RunFromStartLine}.");
+        _status(error is null ? $"Retomando da linha {RunFromStartLine}." : "Não retomou: " + error);
     }
 
     // ============================ Re-fresagem por área ============================
@@ -1201,20 +1067,13 @@ public partial class MachineViewModel : ObservableObject
         _service.SetToolStops(ToolChangeMap.Scan(plan.Lines));
         _jobCompleted = false;
 
-        if (SpindleAuto && !SpindleIsOn)
+        if (!ConfirmSpindleRunning())
         {
-            string? spindleError = await _service.SpindleAsync(true, SpindleRpm);
-
-            if (spindleError is not null)
-            {
-                _status("Re-fresagem não iniciada: " + spindleError);
-                return;
-            }
-
-            SpindleIsOn = true;
-            SpindleStatus = $"Ligado a {SpindleRpm} rpm.";
+            _status("Re-fresagem cancelada: ligue o spindle antes de fresar.");
+            return;
         }
 
+        await Task.CompletedTask;
         _status(_service.RunLines(plan.Lines)
             ? "Re-fresando a área selecionada."
             : "Não foi possível iniciar a re-fresagem.");
@@ -1240,9 +1099,6 @@ public partial class MachineViewModel : ObservableObject
         ProgramPauseMessage = "";
         OnPropertyChanged(nameof(CanConfirmToolChange));
 
-        SpindleIsOn = false;
-        SpindleStatus = "Desligado.";
-
-        _status("Job interrompido. Os zeros e o mapa de altura foram invalidados: faça homing, zere e sonde antes do próximo job.");
+        _status("PARADA: desligue o spindle. Job interrompido. Os zeros e o mapa de altura foram invalidados: faça homing, zere e sonde antes do próximo job.");
     }
 }

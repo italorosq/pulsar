@@ -8,7 +8,9 @@ using coppercli.Core.Settings;
 using coppercli.Core.Util;
 using Pulsar.App.ViewModels;
 using Pulsar.Core.Jobs;
+using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
+using Pulsar.Sim;
 
 namespace Pulsar.App.Services;
 
@@ -25,14 +27,12 @@ public readonly record struct ZeroOutcome(bool Attempted, string? Error)
 public sealed class MachineService : IDisposable
 {
     private Machine? _machine;
-    private bool _simulation;
-    private bool _simHomed;
 
-    /// <summary>Um stop com job em curso no simulador; o homing do sim limpa, como o CAS do vendido.</summary>
-    private bool _simStoppedWhileCutting;
-    private double _simX, _simY, _simZ;
-    private int _simFilePosition, _simFileCount;
-    private CancellationTokenSource? _simRun;
+    /// <summary>
+    /// The simulated GRBL "Simular CNC" connects to. The real <see cref="Machine"/> talks to it over
+    /// loopback TCP, so every routine runs through the same protocol as on the TTC450.
+    /// </summary>
+    private SimulatedGrbl? _sim;
     private bool _zeroX, _zeroY, _zeroZ;
 
     private static readonly string WorkZeroPath = Path.Combine(
@@ -46,33 +46,37 @@ public sealed class MachineService : IDisposable
     }
 
     public Machine? Machine => _machine;
-    public bool IsConnected => _simulation || _machine?.Connected == true;
-    public bool IsSimulation => _simulation;
+    public bool IsConnected => _machine?.Connected == true;
+    public bool IsSimulation => _sim is not null;
+
+    /// <summary>The simulator behind the current connection, or null on a real machine.</summary>
+    public SimulatedGrbl? Simulator => _sim;
 
     /// <summary>
     /// T3/V12 (artifacts/audit/08-click-path.md): um job está sendo transmitido agora — o stream
     /// do arquivo na máquina real ou a simulação em curso. Gates de troca de arquivo e de
     /// aplicação de mapa consultam isto.
     /// </summary>
-    public bool IsStreaming => _simulation
-        ? _simRun is not null
-        : _machine is { Mode: Machine.OperatingMode.SendFile };
-    public bool IsHomed => _simulation ? _simHomed : _machine?.IsHomed == true;
-    public string Status => _simulation ? (_simRun is null ? "Idle (simulador)" : "Run (simulador)") : _machine?.Status ?? "Desconectado";
-    public double SimX => _simX;
-    public double SimY => _simY;
-    public double SimZ => _simZ;
-    public int SimFilePosition => _simFilePosition;
-    public int SimFileCount => _simFileCount;
-    public Vector3 WorkPosition => _simulation
-        ? new Vector3(_simX, _simY, _simZ)
-        : _machine?.WorkPosition ?? new Vector3(double.NaN, double.NaN, double.NaN);
+    public bool IsStreaming => _machine is { Mode: Machine.OperatingMode.SendFile };
+    public bool IsHomed => _machine?.IsHomed == true;
+    public string Status => _machine?.Status ?? "Desconectado";
+    public Vector3 WorkPosition => _machine?.WorkPosition ?? new Vector3(double.NaN, double.NaN, double.NaN);
+    public Vector3 MachinePosition => _machine?.MachinePosition ?? new Vector3(double.NaN, double.NaN, double.NaN);
 
     public WorkZero? SavedZero => _savedZero;
     public bool HasSavedZero => _savedZero?.HasAnyAxis == true;
 
     /// <summary>The work area from the machine profile; refreshed when the settings are saved.</summary>
     public MachineLimits Limits { get; set; } = SettingsViewModel.LoadOrDefault().ToLimits();
+
+    /// <summary>Machine travel in MPos, for the G53 moves of the probing routines.</summary>
+    public MachineEnvelope Envelope { get; set; } = SettingsViewModel.LoadOrDefault().ToEnvelope();
+
+    /// <summary>Side probe and touch plate settings; refreshed when the settings are saved.</summary>
+    public ProbeSettings ProbeSettings { get; set; } = SettingsViewModel.LoadOrDefault().ToProbeSettings();
+
+    /// <summary>Speed of the simulator's clock (1 = real time).</summary>
+    public double SimulatorTimeScale { get; set; } = 4;
 
     public event Action? Changed;
     public event Action<string>? Message;
@@ -103,22 +107,61 @@ public sealed class MachineService : IDisposable
     private static readonly TimeSpan ReconnectFirstDelay = TimeSpan.FromMilliseconds(1200);
     private static readonly TimeSpan ReconnectRetryDelay = TimeSpan.FromSeconds(3);
 
-    public bool SpindleIsOn { get; private set; }
-
-    /// <summary>O spindle está girando? O arquivo pode ter ligado com o próprio M3.</summary>
-    public bool SpindleRunning => _machine is { Connected: true } m && m.SpindleSpeedRealtime > 0;
-
-    public void ConnectSimulator()
+    /// <summary>
+    /// Connects to a simulated GRBL with a known board (rotated, tilted and bowed) under a side probe
+    /// 35 mm to +X of the spindle. Nothing reaches a real machine.
+    /// </summary>
+    public bool ConnectSimulator(SimWorkpiece? workpiece = null)
     {
         Disconnect();
-        _simulation = true;
-        _simHomed = false;
-        _simStoppedWhileCutting = false;
-        _simX = _simY = _simZ = 0;
-        _simFilePosition = _simFileCount = 0;
-        Message?.Invoke("Simulador CNC conectado. Nenhum movimento real será enviado.");
+
+        var sim = new SimulatedGrbl(workpiece ?? DefaultSimulatedBoard())
+        {
+            TimeScale = SimulatorTimeScale,
+            HomingMs = 1500,
+            NoiseMm = 0.002,
+            ProbeOffsetX = ProbeSettings.OffsetX,
+            ProbeOffsetY = ProbeSettings.OffsetY,
+            PlateThicknessMm = ProbeSettings.PlateThicknessMm > 0 ? ProbeSettings.PlateThicknessMm : 1.5,
+        };
+
+        var settings = sim.ConnectionSettings();
+        if (!Connect(settings))
+        {
+            sim.Dispose();
+            return false;
+        }
+
+        _sim = sim;
+        Message?.Invoke("Simulador CNC conectado (GRBL simulado). Nenhum movimento real será enviado.");
         Changed?.Invoke();
+        return true;
     }
+
+    /// <summary>The simulator's board: 100 × 70 mm, rotated 1.5°, 0.15 mm of tilt and a 0.08 mm dome.</summary>
+    public static SimWorkpiece DefaultSimulatedBoard() => new()
+    {
+        BoardX = -300,
+        BoardY = -250,
+        BoardWidth = 100,
+        BoardHeight = 70,
+        BoardAngleDeg = 1.5,
+        TopZ = -60,
+        TiltX = 0.0015,
+        TiltY = -0.001,
+        BowMm = 0.08,
+    };
+
+    /// <summary>
+    /// The probe port for the routines in <c>Pulsar.Core.Probing</c>. Its abort goes through
+    /// <see cref="Stop"/>, so a fault in a routine stops the machine the same way the button does.
+    /// </summary>
+    public IProbeMachine? CreateProbePort() =>
+        _machine is { Connected: true } machine ? new GrblProbePort(machine, Stop) : null;
+
+    /// <summary>A probe routine over the current connection and settings, or null when disconnected.</summary>
+    public ProbeRoutine? CreateProbeRoutine() =>
+        CreateProbePort() is { } port ? new ProbeRoutine(port, ProbeSettings, Envelope) : null;
 
     /// <summary>Os stops do arquivo carregado; recalculados a cada troca de arquivo.</summary>
     public void SetToolStops(IReadOnlyList<ToolStop> stops)
@@ -134,58 +177,6 @@ public sealed class MachineService : IDisposable
         _pendingToolPause = null;
         _pendingProgramReason = null;
         _pendingAutoResume = false;
-    }
-
-    /// <summary>
-    /// Liga/desliga o spindle. A GRBL não tem controle próprio: M3 S&lt;rpm&gt; e M5 são as únicas
-    /// formas, e o retorno é conferido — um erro aqui significa que o eixo pode não estar girando.
-    /// </summary>
-    public async Task<string?> SpindleAsync(bool on, int rpm, CancellationToken ct = default)
-    {
-        var machine = _machine;
-
-        // T5: sem este ramo, Executar/Trocar/Re-fresar com "ligar ao executar" falhavam no
-        // simulador com "Máquina desconectada." — mentira: o sim está ligado.
-        if (_simulation)
-        {
-            if (on && rpm <= 0) return "Informe o RPM antes de ligar o spindle.";
-
-            SpindleIsOn = on;
-            Changed?.Invoke();
-            return null;
-        }
-
-        if (machine is null || !machine.Connected) return "Máquina desconectada.";
-        if (on && rpm <= 0) return "Informe o RPM antes de ligar o spindle.";
-
-        string command = on ? "M3 S" + rpm.ToString(CultureInfo.InvariantCulture) : "M5";
-
-        try
-        {
-            var reply = await machine.SendAsync(command, 5000, ct).ConfigureAwait(false);
-
-            if (!reply.Ran)
-            {
-                return reply.Answer switch
-                {
-                    coppercli.Core.Communication.GrblAnswer.Refused =>
-                        $"A GRBL recusou {command}: {reply.Rejection?.ToString() ?? "sem detalhe"}.",
-                    coppercli.Core.Communication.GrblAnswer.NotSent =>
-                        $"O comando {command} não foi enviado (a máquina não está em modo manual).",
-                    coppercli.Core.Communication.GrblAnswer.NoAnswer =>
-                        $"A GRBL não respondeu a {command}.",
-                    _ => $"O comando {command} foi abandonado ({reply.Answer}).",
-                };
-            }
-
-            SpindleIsOn = on;
-            Changed?.Invoke();
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return "Falha ao comandar o spindle: " + ex.Message;
-        }
     }
 
     /// <summary>Retoma o arquivo do ponto onde parou (o M6 deixou Mode em Manual).</summary>
@@ -327,12 +318,11 @@ public sealed class MachineService : IDisposable
 
             _userDisconnect = false;
 
-            // T2: conectar à máquina real encerra o simulador — antes o _simulation sobrevivia
-            // e a DRO/homing/zero continuavam seguindo um sim invisível enquanto a conexão
-            // real atendia por baixo.
-            _simRun?.Cancel();
-            _simRun = null;
-            _simulation = false;
+            // T2: uma conexão nova encerra o simulador anterior — a DRO/homing/zero não podem
+            // seguir um sim invisível enquanto outra conexão atende por baixo.
+            var oldSim = _sim;
+            _sim = null;
+            oldSim?.Dispose();
 
             var machine = new Machine(settings);
             machine.StatusChanged += OnStatusChanged;
@@ -372,10 +362,6 @@ public sealed class MachineService : IDisposable
         {
             _userDisconnect = true;
 
-            _simRun?.Cancel();
-            _simRun = null;
-            _simulation = false;
-
             // Cleared before Machine.Disconnect so its ConnectionStateChanged handler does
             // not schedule a reconnect for a link the operator is closing.
             var machine = _machine;
@@ -383,7 +369,10 @@ public sealed class MachineService : IDisposable
 
             try { machine?.Disconnect(); } catch (Exception) { /* closing */ }
 
-            SpindleIsOn = false;
+            var sim = _sim;
+            _sim = null;
+            sim?.Dispose();
+
             ResetToolPause();
             ClearZero();
             Changed?.Invoke();
@@ -489,7 +478,6 @@ public sealed class MachineService : IDisposable
                     return false;
                 }
 
-                SpindleIsOn = false;
                 ResetToolPause();
                 ClearZero();
                 Changed?.Invoke();
@@ -511,12 +499,6 @@ public sealed class MachineService : IDisposable
     /// <summary>What the preflight needs to know about the machine right now.</summary>
     public MachineFacts Facts(bool heightMapApplied, bool heightMapComplete)
     {
-        if (_simulation)
-        {
-            return new MachineFacts(true, _simRun is null, _simHomed, _zeroX, _zeroY, _zeroZ,
-                heightMapApplied, heightMapComplete, _simStoppedWhileCutting);
-        }
-
         var machine = _machine;
         bool connected = machine?.Connected == true;
 
@@ -532,48 +514,40 @@ public sealed class MachineService : IDisposable
             StoppedWhileCutting: connected && machine!.StoppedWhileCutting);
     }
 
-    public void Send(string line)
-    {
-        if (_simulation) return;
-        _machine?.SendLine(line);
-    }
+    public void Send(string line) => _machine?.SendLine(line);
 
-    public void Jog(char axis, double distance, double feed)
-    {
-        if (_simulation)
-        {
-            switch (char.ToUpperInvariant(axis))
-            {
-                case 'X': _simX += distance; break;
-                case 'Y': _simY += distance; break;
-                case 'Z': _simZ += distance; break;
-            }
-            Changed?.Invoke();
-            return;
-        }
-        _machine?.Jog(axis, distance, feed);
-    }
+    public void Jog(char axis, double distance, double feed) => _machine?.Jog(axis, distance, feed);
 
     /// <summary>Homes with the core's cycle, which is the only path that marks the machine homed.</summary>
     public async Task<HomingOutcome> HomeAsync(CancellationToken ct = default)
     {
-        if (_simulation)
-        {
-            await Task.Delay(350, ct);
-            _simX = _simY = _simZ = 0;
-            _simHomed = true;
-            _simStoppedWhileCutting = false;
-            Changed?.Invoke();
-            return HomingOutcome.Homed;
-        }
-
         if (_machine is null || !_machine.Connected)
         {
             return HomingOutcome.Interrupted("Máquina desconectada.");
         }
 
-        var outcome = await MachineWait.HomeAsync(_machine, Constants.HomingTimeoutMs, ct);
-        if (outcome.Success) await ReconcileSavedZeroAsync(ct).ConfigureAwait(false);
+        var machine = _machine;
+
+        // Right after a connect GRBL's banner is still on its way; when it lands it abandons every
+        // line already sent, the $H included. The first status report comes after the banner.
+        var sinceConnect = Stopwatch.StartNew();
+        while (machine.Connected && machine.StatusReportCount == 0 && sinceConnect.ElapsedMilliseconds < 3000)
+        {
+            await Task.Delay(20, ct).ConfigureAwait(false);
+        }
+
+        var outcome = await MachineWait.HomeAsync(machine, Constants.HomingTimeoutMs, ct);
+        if (!outcome.Success) return outcome;
+
+        // The $H ok arrives before the next status report: until it does, Status still reads the
+        // Alarm of the power-up, and every routine that checks for an alarm would refuse to start.
+        var elapsed = Stopwatch.StartNew();
+        while (machine.Connected && MachineWait.IsAlarm(machine) && elapsed.ElapsedMilliseconds < 3000)
+        {
+            await Task.Delay(20, ct).ConfigureAwait(false);
+        }
+
+        await ReconcileSavedZeroAsync(ct).ConfigureAwait(false);
         return outcome;
     }
 
@@ -583,14 +557,6 @@ public sealed class MachineService : IDisposable
     /// </summary>
     public async Task<ZeroOutcome> ZeroAsync(bool x, bool y, bool z)
     {
-        if (_simulation)
-        {
-            if (!_simHomed) return new(false, "Faça homing antes de zerar.");
-            _zeroX |= x; _zeroY |= y; _zeroZ |= z;
-            Changed?.Invoke();
-            return new(true, null);
-        }
-
         if (_machine is null || !_machine.Connected) return new(false, "Máquina desconectada.");
         if (!_machine.IsHomed)
         {
@@ -624,16 +590,6 @@ public sealed class MachineService : IDisposable
     {
         var zero = _savedZero;
         if (zero is null || !zero.HasAnyAxis) return new(false, "Nenhum zero salvo para restaurar.");
-
-        if (_simulation)
-        {
-            if (!_simHomed) return new(false, "Faça homing antes de restaurar o zero.");
-            _zeroX |= zero.XSet;
-            _zeroY |= zero.YSet;
-            _zeroZ |= zero.ZSet;
-            Changed?.Invoke();
-            return new(true, null);
-        }
 
         var machine = _machine;
         if (machine is null || !machine.Connected) return new(false, "Máquina desconectada.");
@@ -684,8 +640,6 @@ public sealed class MachineService : IDisposable
 
     public async Task<string?> SelectWorkCoordinatesAsync(CancellationToken ct = default)
     {
-        if (_simulation) return null;
-
         var machine = _machine;
         if (machine is null || !machine.Connected) return "Máquina desconectada.";
 
@@ -712,16 +666,6 @@ public sealed class MachineService : IDisposable
                                                              double maxDepth, double feed,
                                                              CancellationToken ct = default)
     {
-        if (_simulation)
-        {
-            if (!_simHomed) return (false, 0);
-            await Task.Delay(80, ct);
-            double z = 0.18 * Math.Sin(x / 8) + 0.12 * Math.Cos(y / 11);
-            _simX = x; _simY = y; _simZ = z;
-            Changed?.Invoke();
-            return (true, z);
-        }
-
         var machine = _machine;
         if (machine is null || !machine.Connected) return (false, 0);
         if (!machine.IsHomed) return (false, 0);
@@ -813,16 +757,6 @@ public sealed class MachineService : IDisposable
     /// <returns>Null on success, otherwise why it failed.</returns>
     public async Task<string?> ProbeZAsync(double maxDepth, double feed, double probeThickness = 0)
     {
-        if (_simulation)
-        {
-            if (!_simHomed) return "Faça homing antes de sondar.";
-            await Task.Delay(250);
-            _simZ = probeThickness;
-            _zeroZ = true;
-            Changed?.Invoke();
-            return null;
-        }
-
         var machine = _machine;
         if (machine is null || !machine.Connected) return "Máquina desconectada.";
         if (!Limits.IsUsable) return "Perfil da máquina inválido (aba Configurações).";
@@ -915,16 +849,6 @@ public sealed class MachineService : IDisposable
 
     public async Task<string?> ReturnToWorkXYAsync(double x, double y, double safeZ, CancellationToken ct = default)
     {
-        if (_simulation)
-        {
-            if (!_simHomed) return "Faça homing antes de mover.";
-            _simX = x;
-            _simY = y;
-            _simZ = Math.Max(safeZ, 0);
-            Changed?.Invoke();
-            return null;
-        }
-
         var machine = _machine;
         if (machine is null || !machine.Connected) return "Máquina desconectada.";
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(safeZ))
@@ -991,17 +915,6 @@ public sealed class MachineService : IDisposable
     /// <summary>Queues the lines for streaming. The caller has already passed the preflight.</summary>
     public bool RunLines(IReadOnlyList<string> lines)
     {
-        if (_simulation)
-        {
-            if (_simRun is not null || !_simHomed) return false;
-            _simFileCount = lines.Count;
-            _simFilePosition = 0;
-            _simRun = new CancellationTokenSource();
-            _ = SimulateRunAsync(lines, _simRun);
-            Changed?.Invoke();
-            return true;
-        }
-
         if (_machine is null || !_machine.Connected) return false;
 
         // T3: um segundo stream sobre o ativo corrompe FilePosition e as paradas de M6 —
@@ -1031,22 +944,9 @@ public sealed class MachineService : IDisposable
     /// modais; só então o stream começa na linha pedida. Sem isso o primeiro G1 cortaria a partir
     /// de onde a máquina estivesse parada.
     /// </summary>
-    public async Task<string?> RunFromAsync(IReadOnlyList<string> lines, RunFromPlan plan, int rpm, bool spindleAuto)
+    public async Task<string?> RunFromAsync(IReadOnlyList<string> lines, RunFromPlan plan)
     {
         if (!plan.CanRun) return plan.Problem;
-
-        if (_simulation)
-        {
-            if (_simRun is not null) return "Já existe um job em execução (simulador).";
-            if (!_simHomed) return "Faça o homing do simulador antes de executar.";
-
-            _simFileCount = lines.Count;
-            _simFilePosition = plan.StartLine;
-            _simRun = new CancellationTokenSource();
-            _ = SimulateRunAsync(lines, _simRun, plan.StartLine);
-            Changed?.Invoke();
-            return null;
-        }
 
         var machine = _machine;
         if (machine is null || !machine.Connected) return "Máquina desconectada.";
@@ -1064,24 +964,11 @@ public sealed class MachineService : IDisposable
                 }
             }
 
-            if (spindleAuto && rpm > 0)
-            {
-                var reply = await machine.SendAsync("M3 S" + rpm.ToString(CultureInfo.InvariantCulture), 5000)
-                    .ConfigureAwait(false);
-
-                if (!reply.Ran)
-                {
-                    return $"A GRBL recusou ligar o spindle: {reply.Rejection?.ToString() ?? reply.Answer.ToString()}.";
-                }
-
-                SpindleIsOn = true;
-            }
-
             ResetToolPause();
 
             // V4: sem o flag, o FilePositionChanged sintético do SetFile classificava a linha
             // ANTERIOR à retomada (um M6/M0, no caso canônico) como pausa real — banner
-            // fantasma e M5 no instante em que o spindle acabara de ligar.
+            // fantasma no instante da retomada.
             _loadingFile = true;
             try
             {
@@ -1109,27 +996,6 @@ public sealed class MachineService : IDisposable
         }
     }
 
-    private async Task SimulateRunAsync(IReadOnlyList<string> lines, CancellationTokenSource source, int startAt = 0)
-    {
-        try
-        {
-            for (_simFilePosition = startAt; _simFilePosition < lines.Count; _simFilePosition++)
-            {
-                source.Token.ThrowIfCancellationRequested();
-                await Task.Delay(100, source.Token);
-                Changed?.Invoke();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _simRun = null;
-            Changed?.Invoke();
-        }
-    }
-
     public bool ZeroXSet => _zeroX;
     public bool ZeroYSet => _zeroY;
     public bool ZeroZSet => _zeroZ;
@@ -1154,22 +1020,6 @@ public sealed class MachineService : IDisposable
     public void Stop()
     {
         StopRequested?.Invoke();
-        if (_simulation)
-        {
-            // T6 (artifacts/audit/08-click-path.md): um job abortado em curso pede homing antes
-            // do próximo, como no caminho real — o simulador espelha o CAS do núcleo.
-            if (_simRun is not null && _simHomed)
-            {
-                _simStoppedWhileCutting = true;
-            }
-
-            _simRun?.Cancel();
-            _simRun = null;
-            SpindleIsOn = false;
-            ClearZero();
-            Changed?.Invoke();
-            return;
-        }
 
         var machine = _machine;
 
@@ -1182,22 +1032,24 @@ public sealed class MachineService : IDisposable
             machine.NoteStoppedWhileCutting();
         }
 
-        machine?.FeedHold();
-        machine?.SoftReset();
+        if (machine is not null && machine.Connected)
+        {
+            // Feed hold agora; o soft reset vem quando o eixo parou (ou em 0,5 s). O reset do núcleo
+            // limpa a fila de prioridade, então mandar os dois juntos podia engolir o hold — e com o
+            // hold completo a GRBL conserva a posição através do reset. O spindle é manual: o banner
+            // de parada lembra o operador de desligá-lo.
+            machine.FeedHold();
+            _ = Task.Run(() =>
+            {
+                try { GrblProbePort.SafeStop(machine); }
+                catch (Exception ex) { Message?.Invoke("Falha ao parar: " + ex.Message); }
+            });
+        }
 
-        // T15/V11 (auditoria 08/06): a GRBL desliga o spindle no soft reset, mas se o byte do
-        // reset se perder na USB o motor segue girando com a fresa parada. M5 best-effort: a
-        // linha fica retida até a GRBL voltar e chega de qualquer forma.
-        ForceSpindleOff();
-
-        SpindleIsOn = false;
         ResetToolPause();
         ClearZero();
         Changed?.Invoke();
     }
-
-    /// <summary>M5 incondicional: o spindle pode ter sido ligado pelo M3 do próprio arquivo.</summary>
-    public void ForceSpindleOff() => _machine?.SendLine("M5");
 
     public void Dispose() => Disconnect();
 

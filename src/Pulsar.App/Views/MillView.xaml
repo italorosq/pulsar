@@ -184,32 +184,10 @@
                        HorizontalAlignment="Right" />
         </Grid>
 
-        <!-- ============================ Spindle ============================ -->
+        <!-- ============================ Spindle (manual) ============================ -->
         <TextBlock Text="SPINDLE" Style="{StaticResource Micro}" Margin="0,16,0,8" />
-
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                <TextBlock Text="RPM" Style="{StaticResource Label}" Margin="0,0,0,3" />
-                <TextBox Text="{Binding SpindleRpm, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
-            </StackPanel>
-            <Button Grid.Column="1" Content="Ligar" Style="{StaticResource BtnSecondary}"
-                    Command="{Binding SpindleOnCommand}" Height="32" MinWidth="64"
-                    VerticalAlignment="Bottom" Margin="0,0,6,0" />
-            <Button Grid.Column="2" Content="Desligar" Style="{StaticResource BtnGhost}"
-                    Command="{Binding SpindleOffCommand}" Height="32" MinWidth="70"
-                    VerticalAlignment="Bottom" />
-        </Grid>
-
-        <CheckBox Content="Ligar ao executar e desligar no fim do job"
-                  IsChecked="{Binding SpindleAuto}" Margin="0,8,0,0" />
-
-        <TextBlock Text="{Binding SpindleStatus}" Style="{StaticResource Label}"
-                   TextWrapping="Wrap" Margin="0,4,0,0" />
+        <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap"
+                   Text="Ligado e desligado à mão. O Pulsar pede a confirmação antes de cortar e lembra de desligar na troca, na pausa, no fim e na parada; M3/M5 do arquivo não são enviados." />
 
         <!-- ============================ Previa ============================ -->
         <TextBlock Text="PRÉVIA" Style="{StaticResource Micro}" Margin="0,16,0,8" />
@@ -261,19 +239,6 @@
             </Border>
         </Grid>
 
-        <Grid Margin="0,8,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Spindle" Style="{StaticResource Label}"
-                       Margin="0" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Style="{StaticResource Pill}">
-                <TextBlock Text="{Binding SpindleOverride, StringFormat={}{0}%}"
-                           FontFamily="{StaticResource Font.Mono}" FontSize="12"
-                           Foreground="{StaticResource Brush.Text}" />
-            </Border>
-        </Grid>
 
         <!-- ============================ Re-fresagem ============================ -->
         <TextBlock Text="RE-FRESAGEM" Style="{StaticResource Micro}" Margin="0,16,0,8" />

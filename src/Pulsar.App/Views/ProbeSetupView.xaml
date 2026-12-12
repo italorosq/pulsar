@@ -1,0 +1,74 @@
+<UserControl x:Class="Pulsar.App.Views.ProbeSetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+
+        <!-- Teste de repetibilidade: N toques no mesmo ponto, sem sair do lugar. -->
+        <TextBlock Text="REPETIBILIDADE DO APALPADOR" Style="{StaticResource Micro}" Margin="0,0,0,8" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Text="Toques" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding RepeatCount, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Número de toques" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Testar no ponto atual" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding RunRepeatabilityCommand}" VerticalAlignment="Bottom"
+                    Height="{StaticResource Height.Control}"
+                    AutomationProperties.Name="Testar repetibilidade no ponto atual" />
+        </Grid>
+        <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+            <TextBlock Text="{Binding RepeatResult}" FontFamily="{StaticResource Font.Mono}"
+                       FontSize="{StaticResource Size.Label}" TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding RepeatWarning}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Warn}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Border>
+
+        <!-- Calibração do offset X/Y: marca do apalpador x furo da fresa no mesmo P. -->
+        <TextBlock Text="CALIBRAR OFFSET X/Y" Style="{StaticResource Micro}" Margin="0,24,0,8" />
+        <TextBlock Text="{Binding CalibrationMessage}" Style="{StaticResource Label}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding PointText}" Style="{StaticResource Mono}" Margin="0,6,0,0" />
+
+        <WrapPanel Margin="0,8,0,0">
+            <Button Content="Gravar P" Style="{StaticResource BtnSecondary}" Command="{Binding RecordPointCommand}"
+                    Height="{StaticResource Height.Control}" MinWidth="88" Margin="0,0,6,6" />
+            <Button Content="Marcar com o apalpador" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding MarkWithProbeCommand}" Height="{StaticResource Height.Control}"
+                    Margin="0,0,6,6" />
+            <Button Content="Ir para P" Style="{StaticResource BtnSecondary}" Command="{Binding GoToPointCommand}"
+                    Height="{StaticResource Height.Control}" MinWidth="88" Margin="0,0,6,6" />
+        </WrapPanel>
+
+        <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Furo − marca, X (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding HoleMinusMarkX, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
+                         AutomationProperties.Name="Deslocamento do furo em relação à marca, X" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Furo − marca, Y (mm)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding HoleMinusMarkY, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
+                         AutomationProperties.Name="Deslocamento do furo em relação à marca, Y" />
+            </StackPanel>
+        </Grid>
+        <Button Content="Corrigir offset" Style="{StaticResource BtnSecondary}" Command="{Binding ApplyCorrectionCommand}"
+                HorizontalAlignment="Left" Height="{StaticResource Height.Control}" MinWidth="120" Margin="0,8,0,0" />
+    </StackPanel>
+</UserControl>

@@ -215,11 +215,10 @@ public class GCodeSanitizerTests
             "G17",
             "F200",
             "G0 X0 Y0 Z5",
-            "M3 S1000",
+            // M3/M5 saem do stream (spindle manual): ver GCodeSanitizerSpindleTests.
             "G4 P0.2",
             "G1 Z-0.1 F60",
             "G1 X10 Y0 F200",
-            "M5",
         };
 
         var result = GCodeSanitizer.Apply(lines);
