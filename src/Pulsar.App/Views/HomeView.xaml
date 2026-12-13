@@ -1,0 +1,79 @@
+<UserControl x:Class="Pulsar.App.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Pulsar.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="Path" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+            <Setter Property="Background" Value="{StaticResource Brush.Bg1}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Brush.Line}"
+                                BorderThickness="1" CornerRadius="{StaticResource Corner.Control}" Padding="20,18">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource Brush.Bg0}">
+        <StackPanel Width="640" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Text="O que você vai fazer?" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+
+            <Button Style="{StaticResource Path}" Command="{Binding StartPathCommand}" CommandParameter="pcb"
+                    AutomationProperties.Name="Fazer uma PCB">
+                <StackPanel Orientation="Horizontal">
+                    <controls:PulsarIcon Icon="camadas" Size="28" VerticalAlignment="Center" />
+                    <StackPanel Margin="18,0,0,0" Width="520">
+                        <TextBlock Text="Fazer uma PCB" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Style="{StaticResource Label}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Dos Gerbers à placa fresada: gerar o G-code, mapear a placa e fresar." />
+                        <TextBlock Text="Importar → Camadas → CAM → Placa &amp; mapa → Fresar" Style="{StaticResource Mono}"
+                                   FontSize="11" Foreground="{StaticResource Brush.Accent}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Button>
+
+            <Button Style="{StaticResource Path}" Command="{Binding StartPathCommand}" CommandParameter="sender"
+                    AutomationProperties.Name="Só enviar G-code">
+                <StackPanel Orientation="Horizontal">
+                    <controls:PulsarIcon Icon="fresa" Size="28" VerticalAlignment="Center" />
+                    <StackPanel Margin="18,0,0,0" Width="520">
+                        <TextBlock Text="Só enviar G-code" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Style="{StaticResource Label}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Você já tem o arquivo: conectar, zerar e executar. O mapa de altura é opcional e também corrige um arquivo sem máquina." />
+                        <TextBlock Text="Máquina → Arquivo → Origem → Mapa → Executar" Style="{StaticResource Mono}"
+                                   FontSize="11" Foreground="{StaticResource Brush.Accent}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Button>
+
+            <Button Style="{StaticResource Path}" Command="{Binding StartPathCommand}" CommandParameter="cam"
+                    AutomationProperties.Name="Só gerar G-code">
+                <StackPanel Orientation="Horizontal">
+                    <controls:PulsarIcon Icon="arquivo" Size="28" VerticalAlignment="Center" />
+                    <StackPanel Margin="18,0,0,0" Width="520">
+                        <TextBlock Text="Só gerar G-code" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Style="{StaticResource Label}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="CAM sem máquina: dos Gerbers aos arquivos de isolamento, furação e recorte." />
+                        <TextBlock Text="Importar → Camadas → CAM" Style="{StaticResource Mono}"
+                                   FontSize="11" Foreground="{StaticResource Brush.Accent}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

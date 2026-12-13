@@ -26,6 +26,10 @@ public partial class MainWindow : Window
         DataContext = viewModel;
 
         viewModel.PageRequested += ShowPage;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.Mode)) ApplyMode();
+        };
 
         ViewportHost.Content = new ViewportView { DataContext = viewModel };
         ShowPage(viewModel.CurrentStep);
@@ -47,8 +51,19 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
+    /// <summary>"Só gerar G-code" não tem máquina: a fila do job e o DRO saem da tela.</summary>
+    private void ApplyMode()
+    {
+        bool cam = _viewModel.Mode == AppMode.Cam;
+        QueueColumn.MinWidth = cam ? 0 : 220;
+        QueueColumn.Width = new GridLength(cam ? 0 : 300);
+        ReadoutRow.Height = new GridLength(cam ? 0 : 64);
+    }
+
     private void ShowPage(string name)
     {
+        if (name == "home") return;
+
         if (!_pages.TryGetValue(name, out var page))
         {
             page = name switch
@@ -63,6 +78,7 @@ public partial class MainWindow : Window
                 "probe" => new ProbeView { DataContext = _viewModel.Probe },
                 "mill" => new MillView { DataContext = _viewModel.Machine },
                 "settings" => new SettingsView { DataContext = _viewModel.Settings },
+                "level" => new LevelView { DataContext = _viewModel.Level },
                 _ => new ConnectView { DataContext = _viewModel.Machine },
             };
 

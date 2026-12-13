@@ -40,10 +40,21 @@ public sealed record QueueItem(
     string Phases,
     int WarningCount);
 
+/// <summary>The path chosen on the start screen; it decides which steps the header shows.</summary>
+public enum AppMode
+{
+    Home,
+    Pcb,
+    Sender,
+    Cam,
+}
+
 public partial class MainViewModel : ObservableObject
 {
     private static readonly Dictionary<string, (string Title, string Hint)> StepText = new()
     {
+        ["home"] = ("Início", ""),
+        ["level"] = ("Mapa (opcional)", "Corrija um G-code com um mapa salvo, ou meça um mapa na máquina."),
         ["import"] = ("Importar", "Gerbers e furação: arquivos soltos, uma pasta ou o .zip do fabricante."),
         ["layers"] = ("Camadas", "Confirme a função de cada arquivo; a prévia mostra cada uma com sua cor."),
         ["plate"] = ("Placa & mapa", "Homing → localizar a placa → referência → mapear sem fresa → zerar com a bolacha."),
@@ -53,7 +64,7 @@ public partial class MainViewModel : ObservableObject
         ["origin"] = ("Origem", "Zere X, Y e Z na posição da placa."),
         ["board"] = ("Duas faces", "Prepare, vire e alinhe a face da placa."),
         ["probe"] = ("Probe", "Sonde a superfície e aplique o mapa de altura."),
-        ["mill"] = ("Fresar", "Spindle ligado à mão, job, troca de ferramenta e refresar mais fundo."),
+        ["mill"] = ("Executar", "Spindle ligado à mão, job, troca de ferramenta e refresar mais fundo."),
         ["settings"] = ("Configurações", "Curso, origem e limites da máquina."),
     };
 
@@ -63,6 +74,9 @@ public partial class MainViewModel : ObservableObject
     public BoardViewModel Board { get; }
     public SettingsViewModel Settings { get; }
     public CamViewModel Cam { get; }
+    public LevelViewModel Level { get; }
+
+    [ObservableProperty] private AppMode mode = AppMode.Home;
 
     /// <summary>O5 (auditoria 09): coalesce a rajada de PropertyChanged/Changed num único
     /// refresh do shell a cada 200 ms, em vez de ~100-200 chamadas/s.</summary>
@@ -92,8 +106,11 @@ public partial class MainViewModel : ObservableObject
         Board = new BoardViewModel();
         Settings = new SettingsViewModel();
         Cam = new CamViewModel();
+        Level = new LevelViewModel(File);
         Cam.OpenRequested += path =>
         {
+            // "Só gerar" termina no arquivo; abrir um deles já é o caminho de envio.
+            if (Mode == AppMode.Cam) Mode = AppMode.Sender;
             _ = File.LoadPathAsync(path);
             CurrentStep = "files";
         };
@@ -114,14 +131,6 @@ public partial class MainViewModel : ObservableObject
 
         // A bolacha vai no ponto de referência do mapa (coordenadas de máquina da ponta da fresa).
         Machine.ReferenceMachineXY = () => Probe.Map is { } map ? (map.ReferenceX, map.ReferenceY) : null;
-
-        // Linha de produção: uma barra fixa com as cinco etapas. Máquina, Origem, Arquivo, Duas faces
-        // e Configurações são ferramentas do cabeçalho, acessíveis de qualquer etapa.
-        Steps.Add(new StepItem { Key = "import", Label = "Importar", Number = 1 });
-        Steps.Add(new StepItem { Key = "layers", Label = "Camadas", Number = 2 });
-        Steps.Add(new StepItem { Key = "cam", Label = "CAM", Number = 3 });
-        Steps.Add(new StepItem { Key = "plate", Label = "Placa & mapa", Number = 4 });
-        Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 5 });
 
         Probe.Machine = Machine;
         Machine.OriginalLines = () => File.File?.GetGCode();
@@ -190,8 +199,8 @@ public partial class MainViewModel : ObservableObject
             if (e.PropertyName is nameof(CamViewModel.HasBoard) or nameof(CamViewModel.Summary)) RefreshSteps();
         };
 
-        CurrentStep = "import";
-        ApplyStep("import");
+        CurrentStep = "home";
+        ApplyStep("home");
         RefreshSteps();
     }
 
@@ -200,17 +209,61 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private bool hasNextStep = true;
 
+    /// <summary>The header's steps for each path.</summary>
+    public static IReadOnlyList<(string Key, string Label)> StepsFor(AppMode mode) => mode switch
+    {
+        AppMode.Pcb => new[]
+        {
+            ("import", "Importar"), ("layers", "Camadas"), ("cam", "CAM"), ("plate", "Placa & mapa"), ("mill", "Fresar"),
+        },
+        AppMode.Sender => new[]
+        {
+            ("connect", "Máquina"), ("files", "Arquivo"), ("origin", "Origem"), ("level", "Mapa (opcional)"), ("mill", "Executar"),
+        },
+        AppMode.Cam => new[] { ("import", "Importar"), ("layers", "Camadas"), ("cam", "CAM") },
+        _ => Array.Empty<(string, string)>(),
+    };
+
+    partial void OnModeChanged(AppMode value)
+    {
+        AppServices.Machine.MapRequired = value != AppMode.Sender;
+
+        Steps.Clear();
+        int number = 1;
+        foreach (var (key, label) in StepsFor(value))
+        {
+            Steps.Add(new StepItem { Key = key, Label = label, Number = number++ });
+        }
+
+        ApplyStep(CurrentStep);
+        RefreshSteps();
+    }
+
+    [RelayCommand]
+    private void StartPath(string path)
+    {
+        Mode = path switch
+        {
+            "sender" => AppMode.Sender,
+            "cam" => AppMode.Cam,
+            _ => AppMode.Pcb,
+        };
+        CurrentStep = Steps[0].Key;
+    }
+
     [RelayCommand]
     private void NextStep()
     {
         int index = Steps.ToList().FindIndex(s => s.Key == CurrentStep);
-        if (index >= 0 && index < Steps.Count - 1) CurrentStep = Steps[index + 1].Key;
+        if (Steps.Count == 0) Navigate("home");
+        else if (index >= 0 && index < Steps.Count - 1) CurrentStep = Steps[index + 1].Key;
         else if (index < 0) CurrentStep = Steps[0].Key;
     }
 
     [RelayCommand]
     private void Navigate(string key)
     {
+        if (key == "home") Mode = AppMode.Home;
         CurrentStep = key;
     }
 
@@ -228,12 +281,14 @@ public partial class MainViewModel : ObservableObject
             text = ("Máquina", "");
         }
 
-        CurrentStepTitle = text.Title;
+        int index = Steps.ToList().FindIndex(s => s.Key == key);
+        CurrentStepTitle = index >= 0 ? Steps[index].Label : text.Title;
         CurrentStepHint = text.Hint;
 
-        int index = Steps.ToList().FindIndex(s => s.Key == key);
         HasNextStep = index < Steps.Count - 1;
-        NextStepLabel = index < 0
+        NextStepLabel = Steps.Count == 0
+            ? (key == "home" ? "" : "Voltar ao início")
+            : index < 0
             ? "Voltar ao fluxo: " + Steps[0].Label
             : HasNextStep ? "Avançar: " + Steps[index + 1].Label : "";
     }
@@ -249,8 +304,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>O5: reagrupa a rajada de PropertyChanged/Changed num único refresh a cada 200 ms.</summary>
     private void ScheduleShellRefresh()
     {
-        _shellRefresh.Stop();
-        _shellRefresh.Start();
+        // Não reiniciar um timer já armado: conectado, os status chegam mais rápido que o intervalo
+        // e o refresh nunca disparava (o topo ficava em "Desconectado" e o espaço não pausava).
+        if (!_shellRefresh.IsEnabled) _shellRefresh.Start();
     }
 
     private void RefreshMachineState()
@@ -310,6 +366,11 @@ public partial class MainViewModel : ObservableObject
                     step.Reason = !connected
                         ? "Conecte a máquina (cabeçalho → Máquina)."
                         : !homed ? "Faça homing." : "";
+                    break;
+
+                case "level":
+                    step.IsDone = Machine.HasHeightMap || Level.CanSave;
+                    step.Reason = "";
                     break;
 
                 case "connect":

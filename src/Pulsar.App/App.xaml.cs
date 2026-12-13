@@ -91,6 +91,9 @@ public partial class App : Application
         string? view = null;
         int? toolStop = null;
         bool programPause = false;
+        string? startPath = null;
+        string? levelMap = null;
+        bool simulate = false;
 
         for (int i = 0; i < e.Args.Length; i++)
         {
@@ -114,6 +117,18 @@ public partial class App : Application
             {
                 if (int.TryParse(e.Args[++i], out int index)) toolStop = index;
             }
+            else if (e.Args[i] == "--mode" && i + 1 < e.Args.Length)
+            {
+                startPath = e.Args[++i];
+            }
+            else if (e.Args[i] == "--level-map" && i + 1 < e.Args.Length)
+            {
+                levelMap = e.Args[++i];
+            }
+            else if (e.Args[i] == "--sim")
+            {
+                simulate = true;
+            }
             else if (e.Args[i] == "--progpause")
             {
                 programPause = true;
@@ -132,7 +147,11 @@ public partial class App : Application
             }
         }
 
-        page ??= file is not null ? "plate" : "import";
+        // Sem argumentos o app abre na tela inicial; os ganchos caem no caminho PCB.
+        page ??= file is not null ? "plate" : camImport is not null || pgrid is not null ? "import" : null;
+        if (startPath is not null) viewModel.StartPathCommand.Execute(startPath);
+        else if (page is not null and not "home") viewModel.StartPathCommand.Execute("pcb");
+
         page = page switch
         {
             "probe" => "plate",
@@ -145,7 +164,13 @@ public partial class App : Application
         if (file is not null) viewModel.File.LoadPath(file);
         if (pgrid is not null) viewModel.Probe.LoadMapPath(pgrid);
         if (camImport is not null) viewModel.Cam.Import(new[] { camImport });
-        viewModel.NavigateCommand.Execute(page);
+        if (levelMap is not null)
+        {
+            viewModel.Level.UseMap(levelMap);
+            if (file is not null) viewModel.Level.ApplyCommand.Execute(null);
+        }
+        if (simulate) viewModel.Machine.SimulateCommand.Execute(null);
+        if (page is not null) viewModel.NavigateCommand.Execute(page);
 
         // Gancho de captura: mostra o banner de troca de ferramenta sem máquina conectada.
         if (toolStop is int stopIndex)
@@ -267,7 +292,16 @@ public partial class App : Application
         bitmap.Render(window);
 
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        // O tamanho da janela inclui a moldura do Windows, que o render não desenha: recorta a área útil.
+        BitmapSource image = bitmap;
+        if (window.Content is FrameworkElement content)
+        {
+            image = new CroppedBitmap(bitmap, new Int32Rect(0, 0,
+                Math.Min(width, (int)Math.Round(content.ActualWidth * dpi.DpiScaleX)),
+                Math.Min(height, (int)Math.Round(content.ActualHeight * dpi.DpiScaleY))));
+        }
+
+        encoder.Frames.Add(BitmapFrame.Create(image));
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         await using (var stream = File.Create(path))
