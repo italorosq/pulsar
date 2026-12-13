@@ -302,4 +302,13 @@ public partial class CamViewModel : ObservableObject
     {
         if (item is not null) OpenRequested?.Invoke(item.Path);
     }
+
+    [RelayCommand]
+    private void OpenOutputFolder()
+    {
+        if (System.IO.Directory.Exists(OutputFolder))
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OutputFolder) { UseShellExecute = true });
+        }
+    }
 }

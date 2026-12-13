@@ -253,6 +253,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Button Content="Abrir a pasta dos arquivos" Style="{StaticResource BtnSecondary}" Margin="0,10,0,0"
+                        Command="{Binding OpenOutputFolderCommand}" />
                 <TextBlock Text="{Binding OutputFolder}" Style="{StaticResource Mono}" FontSize="10.5"
                            Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" Margin="0,6,0,0" />
             </StackPanel>
