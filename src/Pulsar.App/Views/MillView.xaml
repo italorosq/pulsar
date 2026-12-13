@@ -3,18 +3,114 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
 
-        <!-- ============================ Job ============================ -->
-        <TextBlock Text="JOB" Style="{StaticResource Micro}" />
-
-        <Border Style="{StaticResource Card}">
-            <TextBlock Text="{Binding JobInfo}" FontSize="12" Foreground="{StaticResource Brush.Text}"
-                       TextWrapping="Wrap" />
+        <!-- ============================ Estado ============================ -->
+        <!-- Uma faixa de estado e UMA ação principal por estado: pronto → fresando → evento. -->
+        <Border Padding="12,10" Background="{StaticResource Brush.Bg2}" BorderThickness="3,0,0,0">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.LineHi}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="ready"><Setter Property="BorderBrush" Value="{StaticResource Brush.Ok}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="running"><Setter Property="BorderBrush" Value="{StaticResource Brush.Accent}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="hold"><Setter Property="BorderBrush" Value="{StaticResource Brush.Warn}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="tool"><Setter Property="BorderBrush" Value="{StaticResource Brush.Warn}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="pause"><Setter Property="BorderBrush" Value="{StaticResource Brush.Warn}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="blocked"><Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="done"><Setter Property="BorderBrush" Value="{StaticResource Brush.Ok}" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <TextBlock Text="{Binding JobStateLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="15"
+                           FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" />
+                <TextBlock Text="{Binding JobStateHint}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
         </Border>
 
-        <!-- Bloqueios do preflight: so existem quando ha mensagem. -->
-        <Border BorderBrush="{StaticResource Brush.Warn}" Margin="0,8,0,0">
+        <!-- Ação principal: Executar (pronto/concluído/bloqueado), Pausar ou Retomar + Parar (fresando). -->
+        <Button Content="Executar" Height="40" Margin="0,10,0,0" Command="{Binding RunCommand}" HorizontalAlignment="Stretch">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource BtnPrimary}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="ready"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="done"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="blocked"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+        </Button>
+        <Grid Margin="0,10,0,0">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="running"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="hold"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="Pausar (espaço)" Height="40" Command="{Binding PauseCommand}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource BtnPrimary}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding JobStateKind}" Value="hold"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button Grid.Column="0" Content="Retomar (espaço)" Height="40" Command="{Binding ResumeCommand}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource BtnPrimary}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding JobStateKind}" Value="hold"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button Grid.Column="2" Content="Parar (Esc)" Height="40" Style="{StaticResource BtnDanger}" Command="{Binding StopCommand}" />
+        </Grid>
+
+        <!-- Progresso: só existe com arquivo. -->
+        <StackPanel Margin="0,12,0,0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding JobStateKind}" Value="empty"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <ProgressBar Value="{Binding JobProgress}" Maximum="1" />
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Style="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource Brush.TextDim}">
+                    <TextBlock.Text>
+                        <MultiBinding StringFormat="Linha {0} de {1}">
+                            <Binding Path="DisplayLine" />
+                            <Binding Path="LineTotal" />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
+                <TextBlock Grid.Column="1" Text="{Binding EtaText, StringFormat='resta {0}'}" Style="{StaticResource Label}"
+                           HorizontalAlignment="Right" />
+            </Grid>
+            <TextBlock Text="{Binding JobInfo}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <!-- Bloqueios do preflight: só existem quando há mensagem. -->
+        <Border Margin="0,10,0,0" Padding="10,8" Background="{StaticResource Brush.Bg2}"
+                BorderBrush="{StaticResource Brush.Danger}" BorderThickness="2,0,0,0">
             <Border.Style>
-                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                <Style TargetType="Border">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding PreflightMessage}" Value="">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -22,8 +118,7 @@
                     </Style.Triggers>
                 </Style>
             </Border.Style>
-            <TextBlock Text="{Binding PreflightMessage}" FontSize="12"
-                       Foreground="{StaticResource Brush.Warn}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding PreflightMessage}" FontSize="12" Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap" />
         </Border>
 
         <!-- Troca de ferramenta: o core para no M6 e o job espera aqui. -->
@@ -53,7 +148,7 @@
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0" Content="Ir para troca" Style="{StaticResource BtnSecondary}"
                             Command="{Binding GoToToolChangeCommand}" Height="32" />
-                    <Button Grid.Column="2" Content="Zerar com a bolacha" Style="{StaticResource BtnSecondary}"
+                    <Button Grid.Column="2" Content="Zerar (bolacha)" Style="{StaticResource BtnSecondary}"
                             Command="{Binding PlateZeroCommand}" Height="32" />
                 </Grid>
                 <CheckBox Content="Exigir zero de Z antes de retomar"
@@ -73,7 +168,7 @@
         </Border>
 
         <!-- Pausa de programa: M0/M1/M2 param o stream e o operador decide. -->
-        <Border Margin="0,8,0,0" BorderBrush="{StaticResource Brush.Cyan}" BorderThickness="1">
+        <Border Margin="0,8,0,0" BorderBrush="{StaticResource Brush.Warn}" BorderThickness="1">
             <Border.Style>
                 <Style TargetType="Border" BasedOn="{StaticResource Card}">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -86,7 +181,7 @@
             </Border.Style>
             <StackPanel>
                 <TextBlock Text="PAUSA NO PROGRAMA" Style="{StaticResource Micro}"
-                           Foreground="{StaticResource Brush.Cyan}" />
+                           Foreground="{StaticResource Brush.Warn}" />
                 <TextBlock Text="{Binding ProgramPauseMessage}" FontSize="12" FontWeight="SemiBold"
                            Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 <TextBlock Text="Confira a máquina e continue; a ferramenta e o zero continuam válidos."
@@ -103,102 +198,6 @@
                 </Grid>
             </StackPanel>
         </Border>
-
-        <!-- ============================ Execucao ============================ -->
-        <TextBlock Text="EXECUÇÃO" Style="{StaticResource Micro}" Margin="0,16,0,8" />
-
-        <!-- Um primario por momento (auditoria 11, P1-3): com banner de troca ou de pausa no ar,
-             o botao do banner e o unico primario e o Executar vira secondary. Dois botoes
-             sobrepostos, porque um trigger nao pode trocar o Style dentro do proprio Style. -->
-        <Grid>
-            <Button Content="Executar" Height="32" Command="{Binding RunCommand}" HorizontalAlignment="Stretch">
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource BtnPrimary}">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ToolChangePending}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding ProgramPausePending}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-            <Button Content="Executar" Height="32" Command="{Binding RunCommand}" HorizontalAlignment="Stretch">
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource BtnSecondary}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ToolChangePending}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding ProgramPausePending}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-        </Grid>
-
-        <Grid Margin="0,8,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Button Grid.Column="0" Content="Pausar" Height="32" Margin="0,0,4,0"
-                    Style="{StaticResource BtnSecondary}" Command="{Binding PauseCommand}" />
-            <Button Grid.Column="1" Content="Retomar" Height="32" Margin="0,0,4,0"
-                    Style="{StaticResource BtnSecondary}" Command="{Binding ResumeCommand}" />
-            <Button Grid.Column="2" Content="Parar" Height="32"
-                    Style="{StaticResource BtnDanger}" Command="{Binding StopCommand}" />
-        </Grid>
-
-        <Grid Margin="0,10,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                <TextBlock Text="Linha inicial" Style="{StaticResource Label}" Margin="0,0,0,3" />
-                <TextBox Text="{Binding RunFromStartLine, UpdateSourceTrigger=PropertyChanged}"
-                         Width="72" Language="en-US" />
-            </StackPanel>
-            <Button Grid.Column="1" Content="Executar daqui" Style="{StaticResource BtnSecondary}"
-                    Command="{Binding RunFromLineCommand}" Height="32" VerticalAlignment="Bottom" />
-            <TextBlock Grid.Column="2" Text="Sobe em Z seguro e vai ao ponto da linha anterior antes de cortar."
-                       Style="{StaticResource Label}" TextWrapping="Wrap" VerticalAlignment="Bottom"
-                       Margin="8,0,0,4" />
-        </Grid>
-
-        <ProgressBar Value="{Binding JobProgress}" Maximum="1" Margin="0,14,0,0" />
-
-        <Grid Margin="0,6,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Style="{StaticResource Mono}" FontSize="11"
-                       Foreground="{StaticResource Brush.TextDim}">
-                <TextBlock.Text>
-                    <MultiBinding StringFormat="Linha {0} de {1}">
-                        <Binding Path="DisplayLine" />
-                        <Binding Path="LineTotal" />
-                    </MultiBinding>
-                </TextBlock.Text>
-            </TextBlock>
-            <TextBlock Grid.Column="1" Text="{Binding EtaText, StringFormat='resta {0}'}"
-                       Style="{StaticResource Label}" Margin="8,0,0,0"
-                       HorizontalAlignment="Right" />
-        </Grid>
-
-        <!-- ============================ Spindle (manual) ============================ -->
-        <TextBlock Text="SPINDLE" Style="{StaticResource Micro}" Margin="0,16,0,8" />
-        <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap"
-                   Text="Ligado e desligado à mão. O Pulsar pede a confirmação antes de cortar e lembra de desligar na troca, na pausa, no fim e na parada; M3/M5 do arquivo não são enviados." />
 
         <!-- ============================ Previa ============================ -->
         <TextBlock Text="PRÉVIA" Style="{StaticResource Micro}" Margin="0,16,0,8" />
@@ -293,7 +292,7 @@
                    Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
 
         <!-- ============================ Re-fresagem ============================ -->
-        <TextBlock Text="RE-FRESAGEM" Style="{StaticResource Micro}" Margin="0,16,0,8" />
+        <TextBlock Text="RE-FRESAR UMA ÁREA" Style="{StaticResource Micro}" Margin="0,16,0,8" />
 
         <TextBlock Text="Repete só os cortes que passam dentro do retângulo — para corrigir um trecho sem refazer a placa inteira."
                    Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -359,5 +358,23 @@
 
         <TextBlock Text="{Binding RemillSummary}" Style="{StaticResource Mono}" FontSize="10.5"
                    Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+        <!-- ============================ Executar daqui ============================ -->
+        <TextBlock Text="EXECUTAR A PARTIR DE UMA LINHA" Style="{StaticResource Micro}" Margin="0,16,0,8" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                <TextBlock Text="Linha" Style="{StaticResource Label}" Margin="0,0,0,3" />
+                <TextBox Text="{Binding RunFromStartLine, UpdateSourceTrigger=PropertyChanged}" Width="72" Language="en-US" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Executar daqui" Style="{StaticResource BtnSecondary}"
+                    Command="{Binding RunFromLineCommand}" Height="32" VerticalAlignment="Bottom" />
+            <TextBlock Grid.Column="2" Text="Sobe em Z seguro e vai ao ponto da linha anterior antes de cortar."
+                       Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+        </Grid>
     </StackPanel>
 </UserControl>

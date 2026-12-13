@@ -94,7 +94,63 @@ public partial class MachineViewModel : ObservableObject
 
     public bool IsZeroAll => IsZeroX && IsZeroY && IsZeroZ;
 
-    partial void OnPreflightMessageChanged(string value) => OnPropertyChanged(nameof(PreflightBlocked));
+    partial void OnPreflightMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(PreflightBlocked));
+        NotifyJobState();
+    }
+
+    // ============================ Estado do job (tela Fresar) ============================
+
+    /// <summary>
+    /// What the mill screen is about right now: empty, blocked, ready, running, hold, tool, pause or done.
+    /// The screen shows one primary action per state.
+    /// </summary>
+    public string JobStateKind =>
+        ToolChangePending ? "tool"
+        : ProgramPausePending ? "pause"
+        : _service.IsStreaming && Status.StartsWith("Hold", StringComparison.Ordinal) ? "hold"
+        : _service.IsStreaming ? "running"
+        : _file is null ? "empty"
+        : PreflightBlocked ? "blocked"
+        : _jobCompleted ? "done"
+        : "ready";
+
+    public string JobStateLabel => JobStateKind switch
+    {
+        "tool" => "TROCA DE FERRAMENTA",
+        "pause" => "PAUSA NO PROGRAMA",
+        "hold" => "PAUSADO",
+        "running" => "FRESANDO",
+        "empty" => "SEM ARQUIVO",
+        "blocked" => "BLOQUEADO",
+        "done" => "CONCLUÍDO",
+        _ => "PRONTO",
+    };
+
+    public string JobStateHint => JobStateKind switch
+    {
+        "tool" => "Siga os passos do aviso abaixo; o job espera.",
+        "pause" => "O programa parou num M0/M1. Confira e continue.",
+        "hold" => "Movimento suspenso. Retome ou pare.",
+        "running" => "Espaço pausa · Esc para. Desligue o spindle ao terminar.",
+        "empty" => "Nenhum G-code aberto — gere na etapa CAM ou abra em Arquivo.",
+        "blocked" => "O preflight bloqueou o job; o motivo está abaixo.",
+        "done" => "Job concluído. Desligue o spindle. Próximo arquivo: troca → bolacha.",
+        _ => "Ligue o spindle à mão quando o Pulsar pedir e clique em Executar.",
+    };
+
+    private void NotifyJobState()
+    {
+        OnPropertyChanged(nameof(JobStateKind));
+        OnPropertyChanged(nameof(JobStateLabel));
+        OnPropertyChanged(nameof(JobStateHint));
+    }
+
+    partial void OnToolChangePendingChanged(bool value) => NotifyJobState();
+    partial void OnProgramPausePendingChanged(bool value) => NotifyJobState();
+    partial void OnStatusChanged(string value) => NotifyJobState();
+    partial void OnJobInfoChanged(string value) => NotifyJobState();
 
     partial void OnConnectedChanged(bool value)
     {
@@ -148,7 +204,11 @@ public partial class MachineViewModel : ObservableObject
         UpdateEstimate();
     }
 
-    partial void OnProgressActiveChanged(bool value) => OnPropertyChanged(nameof(VisualLine));
+    partial void OnProgressActiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(VisualLine));
+        NotifyJobState();
+    }
 
     partial void OnIsZeroXChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));
     partial void OnIsZeroYChanged(bool value) => OnPropertyChanged(nameof(IsZeroAll));

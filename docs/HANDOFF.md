@@ -79,6 +79,12 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   `ProbeViewModel.RefreshSubSteps`, a dica da subetapa atual em destaque, lembretes em âmbar antes de
   cada ação e a bolacha/aplicar no fim (o `ProbeViewModel.Machine` expõe os comandos da máquina).
   Captura `artifacts/shots/etapa7/s7-plate-v2.png` — AGUARDANDO APROVAÇÃO.
+- **Placa & mapa aprovada.** Tela Fresar refeita por estado (`MachineViewModel.JobStateKind`: empty,
+  blocked, ready, running, hold, tool, pause, done): faixa de estado com a cor do estado e uma dica,
+  UMA ação principal (Executar; Pausar/Retomar + Parar; ou o aviso de troca/pausa), progresso e
+  bloqueios do preflight, depois prévia, overrides, refresar mais fundo, re-fresar área e executar
+  daqui. Gancho `--file` não força mais a página (`--page` vence; padrão "plate"). Capturas
+  `s7-mill-empty/ready/tool.png` — AGUARDANDO APROVAÇÃO.
 - **Depois:** refinar tela a tela (Placa & mapa em sub-etapas com lembretes,
   Fresar por estado, estados vazios/erro), sempre com captura antes da próxima.
 - **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir

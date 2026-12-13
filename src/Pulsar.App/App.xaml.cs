@@ -83,7 +83,7 @@ public partial class App : Application
         window.Show();
 
         string? file = null;
-        string page = "connect";
+        string? page = null;
         string? screenshot = null;
         string? size = null;
         string? pgrid = null;
@@ -97,7 +97,6 @@ public partial class App : Application
             if (e.Args[i] == "--file" && i + 1 < e.Args.Length)
             {
                 file = e.Args[++i];
-                page = "probe";
             }
             else if (e.Args[i] == "--cam" && i + 1 < e.Args.Length)
             {
@@ -133,8 +132,10 @@ public partial class App : Application
             }
         }
 
+        page ??= file is not null ? "plate" : "import";
         page = page switch
         {
+            "probe" => "plate",
             "file" => "files",
             "machine" => "mill",
             _ => page,
