@@ -9,7 +9,7 @@ contour G-code, previews it in 3D, probes the board, and runs the job.
 - **UI:** WPF, `net10.0-windows`. 3D with `HelixToolkit.Wpf` 3.1.2. Theme with `WPF-UI` 4.x. MVVM with `CommunityToolkit.Mvvm`.
 - **Machine control:** `coppercli.Core` is vendored at `src/coppercli.Core`, pinned to commit `609e8ee`, targeting `net8.0`.
   It is referenced by the app and **never edited in place** — upstream fixes come through `scripts/sync-upstream.ps1`.
-- **New repository, not a fork.** There is no git remote yet; work locally.
+- **New repository, not a fork.** The remote is `origin` (GitHub); push only when the user asks.
 - **Scope: single- and double-sided boards** (mirrored bottom + alignment holes). Solder mask, silkscreen and
   copper clearing are out of scope.
 - **CAM:** our own, in `src/Pulsar.Cam` (Clipper2), behind task profiles (ADR 0003). Gerber/Excellon parsers are
@@ -35,7 +35,7 @@ SDK is pinned by `global.json` (.NET 10.0.403).
 - Never end a session with a red build. If work is incomplete, leave the failing test named in `docs/HANDOFF.md`.
 - Small commits. The subject says what changed; the body says what is next.
 - Update `docs/HANDOFF.md` at the end of every phase and before any long-running task.
-- Machine safety is the top priority: no job may start without homing, work zero, a valid height map and a bounds check.
+- Machine safety is the top priority: no job may start without homing, work zero, a valid height map and a bounds check. The "sender" path may run without a map only after an explicit confirmation (ADR 0004).
   Validate G-code before it reaches the machine.
 - G-code numeric formatting is culture-invariant (see `coppercli.Core/Util/GCodeFormat.cs`).
 - Generated output (`bin/`, `obj/`, `artifacts/`, `*.nc`, reports) stays out of git.

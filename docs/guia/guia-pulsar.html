@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pulsar — guia de uso</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  body { font: 10.5pt/1.5 "Segoe UI", sans-serif; color: #1c1d1f; margin: 0; }
+  h1 { font-size: 30pt; margin: 0 0 4mm; }
+  h2 { font-size: 15pt; border-bottom: 2px solid #c8783e; padding-bottom: 2mm; margin: 0 0 4mm; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 6mm 0 2mm; break-after: avoid; }
+  section { break-before: auto; }
+  section:has(> h2) { break-before: page; }
+  section.cover { break-before: auto; }
+  section > h2:first-child { margin-top: 0; }
+  figure { margin: 3mm 0 5mm; break-inside: avoid; }
+  figure img { display: block; max-width: 100%; max-height: 78mm; border: 1px solid #bbb; }
+  figcaption { font-size: 9pt; color: #555; }
+  ol, ul { padding-left: 6mm; margin: 2mm 0; }
+  li { margin-bottom: 1.2mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; }
+  th, td { border: 1px solid #ccc; padding: 1.6mm 2.4mm; text-align: left; vertical-align: top; }
+  th { background: #f2ede8; }
+  .warn { border-left: 3px solid #c8783e; background: #f7f3ef; padding: 2.5mm 4mm; margin: 3mm 0; break-inside: avoid; }
+  code, kbd { font-family: Consolas, monospace; font-size: 9.5pt; background: #eee; padding: 0 1.2mm; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <h1>Pulsar</h1>
+  <p>Guia de uso: fresagem de placas de circuito na TwoTrees TTC450 Pro (GRBL).</p>
+  <figure><img src="img/inicio.png" alt="Tela inicial"><figcaption>A tela inicial. O nome “Pulsar”, no canto, volta para ela.</figcaption></figure>
+  <p>O Pulsar faz três coisas. Escolha o caminho na tela inicial:</p>
+  <table>
+    <tr><th>Caminho</th><th>Para quê</th><th>Etapas</th></tr>
+    <tr><td><b>Fazer uma PCB</b></td><td>Dos Gerbers à placa pronta</td><td>Importar → Camadas → CAM → Placa &amp; mapa → Fresar</td></tr>
+    <tr><td><b>Só enviar G-code</b></td><td>Já tem o arquivo (sender)</td><td>Máquina → Arquivo → Origem → Mapa (opcional) → Executar</td></tr>
+    <tr><td><b>Só gerar G-code</b></td><td>CAM sem máquina</td><td>Importar → Camadas → CAM</td></tr>
+  </table>
+  <div class="warn"><b>Estado desta versão:</b> testada com o simulador de GRBL do próprio Pulsar. Ainda não foi validada na TTC450 real. Faça a lista da última seção antes de fresar uma placa que importa.</div>
+</section>
+
+<section>
+  <h2>1. Antes de começar</h2>
+  <h3>Abrir</h3>
+  <p>Execute <code>Pulsar.App.exe</code>. Não precisa instalar nada. Para atualizar, feche o programa e troque o arquivo.</p>
+  <h3>Acessórios</h3>
+  <table>
+    <tr><th>Acessório</th><th>Uso</th></tr>
+    <tr><td>Apalpador lateral</td><td>Localizar a placa e medir o mapa de altura. Usado <b>sem fresa na pinça</b>.</td></tr>
+    <tr><td>Bolacha (placa de toque) com garra</td><td>Zerar o Z de cada fresa. A garra vai presa na ferramenta.</td></tr>
+  </table>
+  <p>Os dois usam a mesma entrada de probe. Com a fresa presa, a ponta dela precisa ficar abaixo da ponta do apalpador, senão o apalpador toca primeiro.</p>
+  <h3>Segurança</h3>
+  <ul>
+    <li>O Pulsar <b>não liga nem desliga o spindle</b>. Ele lembra e pede confirmação; comandos M3, M4, M5 e S são retirados do arquivo.</li>
+    <li>Nada se move sozinho antes do homing.</li>
+    <li>O botão <b>Parar</b> (ou <kbd>Esc</kbd>) fica sempre no topo. Depois de parar, faça homing e zere de novo.</li>
+    <li>Mantenha a mão perto do botão físico de emergência da máquina. Ele é mais confiável que qualquer software.</li>
+  </ul>
+  <h3>Configurações (uma vez)</h3>
+  <p>Na engrenagem do topo, confira o curso da máquina em coordenadas de máquina (MPos), o offset X/Y do apalpador em relação ao spindle, a espessura da bolacha e a posição de troca de ferramenta. Clique em <b>Salvar configurações</b>. No fim da tela há o teste de repetibilidade e a calibração do offset.</p>
+  <figure><img src="img/config.png" alt="Configurações" style="max-height:62mm"><figcaption>Configurações.</figcaption></figure>
+</section>
+
+<section>
+  <h2>2. Fazer uma PCB</h2>
+  <h3>2.1 Importar</h3>
+  <p>Exporte do KiCad, EasyEDA ou Altium os Gerbers (cobre e contorno) e a furação (Excellon). Clique em <b>Abrir arquivos ou .zip</b> ou <b>Abrir pasta</b>.</p>
+  <figure><img src="img/pcb-importar.png" alt="Importar"></figure>
+  <h3>2.2 Camadas</h3>
+  <p>O Pulsar sugere a função de cada arquivo pelo nome. Confira na prévia e corrija o que estiver errado. Para placa de dois lados, marque <b>Dupla face</b>.</p>
+  <figure><img src="img/pcb-camadas.png" alt="Camadas"></figure>
+</section>
+
+<section>
+  <h3>2.3 CAM</h3>
+  <p>Escolha o perfil de cada operação e a espessura da placa. A <b>largura do corte</b> precisa ser menor que o <b>menor espaçamento</b> entre trilhas; a conta é <code>ponta + 2 · profundidade · tan(ângulo/2)</code>. Clique em <b>Gerar G-code da sequência</b>. Os arquivos vão para <code>Documentos\Pulsar\&lt;placa&gt;\</code>, numerados na ordem de fresagem.</p>
+  <figure><img src="img/pcb-cam.png" alt="CAM"></figure>
+  <h3>2.4 Placa &amp; mapa</h3>
+  <p>Conecte pelo indicador de estado no topo (<b>Desconectado</b>) e siga as cinco subetapas:</p>
+  <ol>
+    <li><b>Homing.</b></li>
+    <li><b>Localizar a placa</b> (spindle desligado, sem fresa): deixe o apalpador 2 a 4 mm acima do cobre, perto do centro, e clique em <b>Localizar</b>. Depois, <b>Posicionar</b> coloca o desenho sobre a placa com a margem escolhida.</li>
+    <li><b>Ponto de referência:</b> onde a bolacha vai ser apoiada. O padrão é o canto inferior esquerdo.</li>
+    <li><b>Mapear</b> (sem fresa): o apalpador mede a grade em zigue-zague. Se quiser reaproveitar, clique em <b>Salvar</b>.</li>
+    <li><b>Fresa + bolacha:</b> prenda a fresa, apoie a bolacha no ponto de referência, prenda a garra, <b>Zerar com a bolacha</b>, retire a bolacha e <b>Aplicar o mapa ao G-code</b>.</li>
+  </ol>
+  <figure><img src="img/pcb-placa.png" alt="Placa e mapa"></figure>
+</section>
+
+<section>
+  <h3>2.5 Fresar</h3>
+  <p>Clique em <b>Executar</b> e ligue o spindle quando for pedido. Na troca de ferramenta (M6) ou entre os arquivos: desligue o spindle, <b>Ir para troca</b>, troque, <b>Zerar com a bolacha</b> no ponto de referência, retire a bolacha e <b>Trocar e continuar</b>. O mapa continua valendo.</p>
+  <figure><img src="img/pcb-fresar.png" alt="Fresar"></figure>
+  <h3>Ficou cobre? Refresar mais fundo</h3>
+  <p>Sem tirar a placa, use <b>−0,02</b> ou <b>−0,04</b> e <b>Refresar mais fundo</b>. Só os cortes descem; zero e mapa são mantidos.</p>
+  <h3>Placa de dois lados</h3>
+  <p>Frese a face superior e os furos de alinhamento, vire a placa e, em <b>Duas faces</b>, confirme a virada e meça os dois fiduciais.</p>
+  <figure><img src="img/duas-faces.png" alt="Duas faces"></figure>
+</section>
+
+<section>
+  <h2>3. Só enviar G-code</h2>
+  <p>Funciona como um sender comum (no estilo do UGS): qualquer arquivo <code>.nc</code>, <code>.ngc</code>, <code>.tap</code> ou <code>.gcode</code> em modo absoluto.</p>
+  <h3>3.1 Máquina</h3>
+  <p>Escolha a porta, <b>Conectar</b> e faça homing (em <b>Origem</b>). O console mostra as respostas do GRBL e aceita comandos digitados, como <code>$$</code>, <code>$G</code> ou <code>G0 X10</code>. Comandos que mudam o zero (<code>G10</code>, <code>G92</code>, <code>G54</code>–<code>G59</code>) obrigam a zerar de novo.</p>
+  <figure><img src="img/sender-maquina.png" alt="Máquina"></figure>
+  <h3>3.2 Arquivo</h3>
+  <p>Abra o G-code. O Pulsar mostra limites, profundidade e a prévia. Arquivos com <code>G91</code> e outros comandos inseguros são recusados, com o motivo.</p>
+  <figure><img src="img/sender-arquivo.png" alt="Arquivo"></figure>
+</section>
+
+<section>
+  <h3>3.3 Origem</h3>
+  <p>Leve a ferramenta ao ponto X0 Y0 da peça com o jog e use <b>Zero X/Y</b>. Para o Z, encoste a ferramenta e use <b>Zero Z</b>, ou use a bolacha.</p>
+  <figure><img src="img/sender-origem.png" alt="Origem"></figure>
+  <h3>3.4 Executar</h3>
+  <p>Sem mapa aplicado, este caminho pede confirmação antes de executar: a profundidade vai variar com o empenamento da placa. Homing, zeros e limites continuam obrigatórios. Dá para ajustar o avanço, pausar, retomar e executar a partir de uma linha.</p>
+  <figure><img src="img/sender-executar.png" alt="Executar"></figure>
+</section>
+
+<section>
+  <h2>4. Corrigir um G-code com o mapa, sem máquina</h2>
+  <p>No caminho <b>Só enviar G-code</b>, etapa <b>Mapa (opcional)</b>. Serve para gerar um arquivo nivelado e executá-lo depois, até em outro sender.</p>
+  <ol>
+    <li><b>Escolher G-code</b> e <b>Escolher mapa</b> (<code>.pmap</code> salvo pelo Pulsar, ou <code>.pgrid</code>).</li>
+    <li>Diga onde fica o X0 Y0 do G-code em relação ao mapa: o zero que estava ativo quando o mapa foi medido (o mais comum), o ponto de referência (informe o X e o Y dele no G-code) ou o canto inferior esquerdo.</li>
+    <li><b>Corrigir</b>. Leia o resumo: se houver pontos fora da grade, o mapa é menor que o desenho.</li>
+    <li><b>Salvar G-code corrigido</b> (sugere <code>nome-nivelado.nc</code>).</li>
+  </ol>
+  <figure><img src="img/sender-mapa.png" alt="Correção com mapa"></figure>
+  <div class="warn"><b>O Z0 tem de ser zerado no ponto de referência do mapa</b>, e a placa não pode ter saído do lugar desde a medição. A correção é relativa a esse ponto. Ao abrir o arquivo corrigido no Pulsar, ele ainda pedirá a confirmação de “sem mapa”: não aplique o mapa outra vez.</div>
+</section>
+
+<section>
+  <h2>5. Só gerar G-code</h2>
+  <p>Mesmas telas de Importar, Camadas e CAM, sem nada de máquina. Depois de gerar, use <b>Abrir a pasta dos arquivos</b> para levar o G-code, ou <b>Abrir</b> em um arquivo para passar ao envio.</p>
+  <figure><img src="img/cam-cam.png" alt="CAM sem máquina"></figure>
+  <h2 style="margin-top:8mm">6. Atalhos</h2>
+  <table>
+    <tr><th>Tecla</th><th>Ação</th></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Parar (pede confirmação)</td></tr>
+    <tr><td><kbd>Espaço</kbd></td><td>Pausar ou retomar</td></tr>
+    <tr><td><kbd>W A S D</kbd> ou setas</td><td>Jog em X/Y (telas Origem, Placa &amp; mapa e Fresar/Executar)</td></tr>
+    <tr><td><kbd>Q</kbd> / <kbd>E</kbd>, <kbd>PgUp</kbd> / <kbd>PgDn</kbd></td><td>Jog em Z</td></tr>
+    <tr><td><kbd>1</kbd> a <kbd>9</kbd></td><td>Passo do jog: 0,01 · 0,05 · 0,1 · 0,5 · 1 · 5 · 10 · 20 · 50 mm</td></tr>
+    <tr><td><kbd>P</kbd></td><td>Zerar com a bolacha</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>7. Problemas comuns</h2>
+  <table>
+    <tr><th>Sintoma</th><th>O que fazer</th></tr>
+    <tr><td>Estado “Alarme” ao conectar</td><td>Faça homing. Se não for possível, <b>Destravar ($X)</b> e depois homing.</td></tr>
+    <tr><td>A porta não abre</td><td>Feche outros programas que usem a serial (UGS, Candle) e clique em <b>Atualizar</b>.</td></tr>
+    <tr><td>“Probe: fechado” sem tocar em nada</td><td>Cabo em curto ou pino invertido (<code>$6</code>). Não mapeie até resolver.</td></tr>
+    <tr><td>Executar bloqueado</td><td>Leia o motivo na própria tela: homing, zero, mapa ou limites.</td></tr>
+    <tr><td>Ficou cobre em parte da placa</td><td>Refresar mais fundo. Se o desnível for grande, mapeie com mais pontos.</td></tr>
+    <tr><td>Trilhas comidas</td><td>Corte largo demais: diminua a profundidade ou use uma V mais fina.</td></tr>
+  </table>
+  <h2 style="margin-top:8mm">8. Primeira vez na máquina real</h2>
+  <ol>
+    <li>No console, envie <code>$$</code> e guarde a saída.</li>
+    <li>Faça homing e confira se o MPos está dentro do curso configurado.</li>
+    <li>Aperte o apalpador e encoste a garra na bolacha: o indicador de probe deve mudar nos dois casos.</li>
+    <li>Teste <b>Parar</b> durante um movimento, no ar e sem ferramenta.</li>
+    <li>Rode o teste de repetibilidade (10 toques): menos de 0,02 mm.</li>
+    <li>Rode um arquivo no ar, com o spindle desligado, antes de cortar cobre.</li>
+  </ol>
+</section>
+</body>
+</html>
