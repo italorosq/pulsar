@@ -1,9 +1,22 @@
-﻿# Pulsar — Handoff
+# Pulsar — Handoff
 
 Atualize este arquivo ao fim de cada fase e antes de qualquer tarefa longa.
 Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo e o `AGENTS.md`.
 
 ## Fase atual
+
+**Três caminhos + mapa sem máquina + guia (2026-12-12, ADR 0004).** Tela inicial (PCB, só enviar,
+só gerar); `OfflineLeveling` e tela "Mapa (opcional)"; `.pmap` guarda o zero X/Y; job sem mapa vira
+confirmação só no caminho de envio; comando manual em Máquina e Executar; refresh do topo corrigido
+(não disparava com a máquina conectada). Guia: `docs/guia/Pulsar-guia.pdf`, gerado de
+`guia-pulsar.html` pelo Edge headless; capturas com `--mode`, `--sim` e `--level-map`.
+
+- Teste instável: `SimulatedGrblTests.Reset_While_Moving_Raises_Alarm_3` falhou uma vez com a suíte
+  inteira em paralelo e passou 3/3 sozinho e na rodada seguinte.
+- Testar na TTC450: respostas do `$$` no console; corrigir um arquivo com um mapa real e executar;
+  job sem mapa pelo caminho de envio (conferir a confirmação).
+
+### Histórico da fase anterior
 
 **Apalpador lateral + bolacha + mapa relativo + CAM próprio + nova identidade** (branch
 `feat/apalpador`, a partir de `feat/double-sided-boards`; plano aprovado em 2026-12-12).
