@@ -85,6 +85,12 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   bloqueios do preflight, depois prévia, overrides, refresar mais fundo, re-fresar área e executar
   daqui. Gancho `--file` não força mais a página (`--page` vence; padrão "plate"). Capturas
   `s7-mill-empty/ready/tool.png` — AGUARDANDO APROVAÇÃO.
+- **Fresar aprovada.** Importar/Camadas/CAM refeitas: área de soltar com ação principal e o
+  resultado da importação (nome, tamanho, avisos) só quando há placa; camadas com faixa de cor da
+  função, tipo não reconhecido em âmbar e prévia maior; CAM com métricas grandes "largura do corte"
+  × "menor espaçamento", fórmula visível, aviso em vermelho quando o corte come cobre, perfis em
+  largura inteira e a saída como SEQUÊNCIA numerada com "Abrir". Capturas
+  `s7-import-empty.png`, `s7-import-v2.png`, `s7-layers-v2.png`, `s7-cam-v2.png` — AGUARDANDO APROVAÇÃO.
 - **Depois:** refinar tela a tela (Placa & mapa em sub-etapas com lembretes,
   Fresar por estado, estados vazios/erro), sempre com captura antes da próxima.
 - **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir

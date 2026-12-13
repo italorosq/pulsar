@@ -60,11 +60,24 @@ public partial class LayerItem : ObservableObject
     partial void OnSelectedRoleChanged(RoleOption value)
     {
         File.Role = value.Role;
+        OnPropertyChanged(nameof(RoleTag));
         _changed();
     }
+
+    /// <summary>Short tag the list uses to colour the row (isolar, baixo, furar, recortar, ignorar).</summary>
+    public string RoleTag => SelectedRole.Role switch
+    {
+        LayerRole.Isolation => "iso",
+        LayerRole.IsolationBottom => "bottom",
+        LayerRole.Drilling => "drill",
+        LayerRole.Cutout => "cut",
+        _ => "ignore",
+    };
+
+    public bool Unrecognised => File.Layer == BoardLayer.Unknown;
 }
 
-public sealed record CamFileItem(string Name, string Path, string Summary);
+public sealed record CamFileItem(int Step, string Name, string Path, string Summary);
 
 /// <summary>
 /// Import → layers → CAM in one screen: Gerber/Excellon files (loose, a folder or a .zip) are
@@ -113,6 +126,13 @@ public partial class CamViewModel : ObservableObject
     [ObservableProperty] private string isolationInfo = "";
     [ObservableProperty] private string warnings = "";
     [ObservableProperty] private bool hasBoard;
+    [ObservableProperty] private string cutWidthText = "—";
+    [ObservableProperty] private string minGapText = "—";
+    [ObservableProperty] private string isolationWarning = "";
+    [ObservableProperty] private string boardSizeText = "";
+    [ObservableProperty] private string outputFolder = "";
+
+    public bool HasOutputs => Outputs.Count > 0;
 
     /// <summary>The 2D preview must redraw (layers or roles changed).</summary>
     public event Action? PreviewChanged;
@@ -175,6 +195,8 @@ public partial class CamViewModel : ObservableObject
             DoubleSided = board.Layers.Any(l => l.Role == LayerRole.IsolationBottom);
             HasBoard = board.Layers.Count > 0;
             Outputs.Clear();
+            BoardSizeText = board.Layers.Count == 0 ? "" : string.Format(PtBr, "{0:0.0} × {1:0.0} mm", board.BoardBounds.Width, board.BoardBounds.Height);
+            OnPropertyChanged(nameof(HasOutputs));
             Summary = board.Layers.Count == 0
                 ? "Nenhum Gerber ou Excellon reconhecido nesses arquivos."
                 : string.Format(PtBr, "{0}: {1} arquivo(s), placa {2:0.0} × {3:0.0} mm. Confira a função de cada arquivo.",
@@ -198,6 +220,8 @@ public partial class CamViewModel : ObservableObject
 
     private void UpdateIsolationInfo()
     {
+        CutWidthText = MinGapText = "—";
+        IsolationWarning = "";
         if (Board is null || IsolationProfile is null)
         {
             IsolationInfo = "";
@@ -214,10 +238,11 @@ public partial class CamViewModel : ObservableObject
 
         var copper = Pulsar.Core.Gerber.GerberGeometryBuilder.Build(layer.Gerber);
         var report = IsolationCheck.Check(copper, tool, IsolationProfile.DepthMm);
-        IsolationInfo = string.Format(PtBr, "{0}: corte de {1:0.000} mm a {2:0.000} mm de profundidade · menor espaçamento entre trilhas {3}",
-            tool.Name, report.CutWidthMm, IsolationProfile.DepthMm,
-            report.MinGapMm is double g ? g.ToString("0.000 'mm'", PtBr) : "—")
-            + (report.Warning is null ? "" : Environment.NewLine + "ATENÇÃO: " + report.Warning);
+        CutWidthText = report.CutWidthMm.ToString("0.000", PtBr);
+        MinGapText = report.MinGapMm is double gap ? gap.ToString("0.000", PtBr) : "—";
+        IsolationWarning = report.Warning ?? "";
+        IsolationInfo = string.Format(PtBr, "{0} · {1:0.000} mm de profundidade · {2} passada(s)",
+            tool.Name, IsolationProfile.DepthMm, IsolationProfile.Passes);
     }
 
     [RelayCommand]
@@ -248,8 +273,11 @@ public partial class CamViewModel : ObservableObject
             Outputs.Clear();
             for (int i = 0; i < paths.Count; i++)
             {
-                Outputs.Add(new CamFileItem(System.IO.Path.GetFileName(paths[i]), paths[i], plan.Outputs[i].Summary));
+                Outputs.Add(new CamFileItem(i + 1, System.IO.Path.GetFileName(paths[i]), paths[i], plan.Outputs[i].Summary));
             }
+
+            OutputFolder = folder;
+            OnPropertyChanged(nameof(HasOutputs));
 
             DrillGroups.Clear();
             foreach (var g in plan.DrillGroups)

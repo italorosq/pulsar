@@ -1,139 +1,261 @@
 <UserControl x:Class="Pulsar.App.Views.CamView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Pulsar.App.Controls"
              AllowDrop="True">
+    <UserControl.Resources>
+        <Style x:Key="Metric" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+        </Style>
+        <Style x:Key="Callout" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Brush.Bg2}" />
+            <Setter Property="BorderThickness" Value="2,0,0,0" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+    </UserControl.Resources>
+
     <StackPanel>
 
         <!-- ============================ Importar ============================ -->
         <StackPanel x:Name="ImportSection">
-        <TextBlock Text="IMPORTAR" Style="{StaticResource Micro}" />
-        <TextBlock Text="{Binding Summary}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,2,0,0" />
-        <Grid Margin="0,8,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Button Grid.Column="0" Content="Arquivos ou .zip" Style="{StaticResource BtnPrimary}" Height="32"
-                    Command="{Binding ImportFilesCommand}" />
-            <Button Grid.Column="2" Content="Pasta" Style="{StaticResource BtnSecondary}" Height="32"
-                    Command="{Binding ImportFolderCommand}" />
-        </Grid>
+            <!-- Área de soltar: o estado vazio já diz o que fazer. -->
+            <Border Padding="16,22" Background="{StaticResource Brush.Bg0}" BorderBrush="{StaticResource Brush.LineHi}"
+                    BorderThickness="1">
+                <StackPanel HorizontalAlignment="Center">
+                    <controls:PulsarIcon Icon="camadas" Size="32" HorizontalAlignment="Center" />
+                    <TextBlock Text="Solte aqui os Gerbers e a furação" HorizontalAlignment="Center" Margin="0,10,0,0"
+                               FontSize="{StaticResource Size.Section}" FontWeight="SemiBold" />
+                    <TextBlock Text="arquivos soltos, uma pasta ou o .zip do fabricante" HorizontalAlignment="Center"
+                               Style="{StaticResource Label}" Margin="0,2,0,12" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="Abrir arquivos ou .zip" Style="{StaticResource BtnPrimary}" Height="34" Padding="14,0"
+                                Command="{Binding ImportFilesCommand}" Margin="0,0,8,0" />
+                        <Button Content="Abrir pasta" Style="{StaticResource BtnSecondary}" Height="34" Padding="14,0"
+                                Command="{Binding ImportFolderCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-            <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,10,0,0"
-                       Text="Arraste os arquivos para cá. Reconhece KiCad (F_Cu, Edge_Cuts, PTH), EasyEDA (Gerber_TopLayer, Drill_PTH) e Altium (.GTL, .GKO, .GM1, NC drill .TXT)." />
+            <!-- Resultado da importação -->
+            <Border Margin="0,12,0,0">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Callout}">
+                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Ok}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasBoard}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding BoardName}" FontWeight="SemiBold" FontSize="{StaticResource Size.Section}" />
+                    <TextBlock Text="{Binding BoardSizeText}" Style="{StaticResource Mono}" FontSize="12" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="{Binding Warnings}" Foreground="{StaticResource Brush.Warn}" FontSize="11.5"
+                       TextWrapping="Wrap" Margin="0,8,0,0" />
+
+            <TextBlock Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0"
+                       Text="Reconhece KiCad (F_Cu, B_Cu, Edge_Cuts, PTH/NPTH), EasyEDA (Gerber_TopLayer, Gerber_BoardOutlineLayer, Drill_PTH) e Altium (.GTL .GBL .GKO .GM1 e NC drill .TXT)." />
         </StackPanel>
 
         <!-- ============================ Camadas ============================ -->
         <StackPanel x:Name="LayersSection">
-        <TextBlock Text="CAMADAS" Style="{StaticResource Micro}" Margin="0,16,0,6" />
-        <ItemsControl ItemsSource="{Binding Layers}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Grid Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="132" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding FileName}" Style="{StaticResource Mono}" FontSize="11"
-                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" />
-                            <TextBlock Text="{Binding Detected}" Style="{StaticResource Label}" FontSize="11" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"
-                                  AutomationProperties.Name="Função da camada" />
-                    </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,10"
+                       Text="A função sugerida vem do nome e do atributo do arquivo. Corrija só o que estiver errado." />
 
-        <!-- Prévia 2D: cada função com sua cor. -->
-        <Border Margin="0,6,0,0" Height="190" Background="{StaticResource Brush.Bg0}"
-                BorderBrush="{StaticResource Brush.Line}" BorderThickness="1" ClipToBounds="True">
-            <Grid>
-                <TextBlock x:Name="PreviewEmpty" Text="A prévia das camadas aparece aqui."
-                           Style="{StaticResource Label}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <Canvas x:Name="Preview" />
-            </Grid>
-        </Border>
-        <WrapPanel Margin="0,4,0,0">
-            <TextBlock Text="■ isolar cima  " Foreground="{StaticResource Brush.Isolation}" FontSize="11" />
-            <TextBlock Text="■ isolar baixo  " Foreground="{StaticResource Brush.Violet}" FontSize="11" />
-            <TextBlock Text="— recorte  " Foreground="{StaticResource Brush.Contour}" FontSize="11" />
-            <TextBlock Text="● furos" Foreground="{StaticResource Brush.Drill}" FontSize="11" />
-        </WrapPanel>
+            <TextBlock Text="Nenhuma camada ainda — importe os Gerbers na etapa anterior."
+                       Foreground="{StaticResource Brush.TextDim}" Margin="0,0,0,8">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Label}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasBoard}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
 
+            <ItemsControl ItemsSource="{Binding Layers}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1" Padding="0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="4" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="138" />
+                                </Grid.ColumnDefinitions>
+                                <Rectangle x:Name="Swatch" Grid.Column="0" Fill="{StaticResource Brush.LineHi}" />
+                                <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding FileName}" Style="{StaticResource Mono}" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" />
+                                    <TextBlock x:Name="Detected" Text="{Binding Detected}" Style="{StaticResource Label}" FontSize="11" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Função da camada" />
+                            </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding RoleTag}" Value="iso">
+                                <Setter TargetName="Swatch" Property="Fill" Value="{StaticResource Brush.Isolation}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding RoleTag}" Value="bottom">
+                                <Setter TargetName="Swatch" Property="Fill" Value="{StaticResource Brush.Violet}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding RoleTag}" Value="drill">
+                                <Setter TargetName="Swatch" Property="Fill" Value="{StaticResource Brush.Drill}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding RoleTag}" Value="cut">
+                                <Setter TargetName="Swatch" Property="Fill" Value="{StaticResource Brush.Contour}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Unrecognised}" Value="True">
+                                <Setter TargetName="Detected" Property="Foreground" Value="{StaticResource Brush.Warn}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Prévia 2D: cada função com sua cor. -->
+            <Border Margin="0,10,0,0" Height="220" Background="{StaticResource Brush.Bg0}"
+                    BorderBrush="{StaticResource Brush.Line}" BorderThickness="1" ClipToBounds="True">
+                <Grid>
+                    <TextBlock x:Name="PreviewEmpty" Text="A prévia das camadas aparece aqui."
+                               Style="{StaticResource Label}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Canvas x:Name="Preview" />
+                </Grid>
+            </Border>
+            <WrapPanel Margin="0,6,0,0">
+                <TextBlock Text="■ isolar cima   " Foreground="{StaticResource Brush.Isolation}" FontSize="11" />
+                <TextBlock Text="■ isolar baixo   " Foreground="{StaticResource Brush.Violet}" FontSize="11" />
+                <TextBlock Text="— recorte   " Foreground="{StaticResource Brush.Contour}" FontSize="11" />
+                <TextBlock Text="● furos" Foreground="{StaticResource Brush.Drill}" FontSize="11" />
+            </WrapPanel>
+
+            <CheckBox Content="Dupla face" IsChecked="{Binding DoubleSided}" Margin="0,14,0,0" />
+            <TextBlock Text="Espelha o cobre de baixo no eixo vertical da placa e fura 2 furos de alinhamento de 3 mm nesse eixo."
+                       Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" />
         </StackPanel>
 
         <!-- ============================ CAM ============================ -->
         <StackPanel x:Name="ProfilesSection">
-        <TextBlock Text="PERFIS" Style="{StaticResource Micro}" Margin="0,16,0,6" />
-        <TextBlock Text="Isolamento" Style="{StaticResource Label}" />
-        <ComboBox ItemsSource="{Binding IsolationProfiles}" SelectedItem="{Binding IsolationProfile}" />
-        <TextBlock Text="{Binding IsolationInfo}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            <TextBlock Text="ISOLAMENTO" Style="{StaticResource Micro}" Margin="0,0,0,6" />
+            <ComboBox ItemsSource="{Binding IsolationProfiles}" SelectedItem="{Binding IsolationProfile}" />
+            <TextBlock Text="{Binding IsolationInfo}" Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
 
-        <CheckBox Content="Dupla face" IsChecked="{Binding DoubleSided}" Margin="0,8,0,0" />
-        <TextBlock Text="Espelha o cobre de baixo no eixo vertical da placa e fura 2 furos de alinhamento de 3 mm nesse eixo."
-                   Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" />
-        <TextBlock Text="Isolamento de baixo" Style="{StaticResource Label}" Margin="0,6,0,0" />
-        <ComboBox ItemsSource="{Binding BottomProfiles}" SelectedItem="{Binding BottomProfile}"
-                  IsEnabled="{Binding DoubleSided}" />
+            <!-- Largura real do corte contra o menor espaçamento entre trilhas. -->
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="LARGURA DO CORTE" Style="{StaticResource Micro}" Margin="0" />
+                    <TextBlock Style="{StaticResource Metric}"><Run Text="{Binding CutWidthText, Mode=OneWay}" /><Run Text=" mm" FontSize="11" Foreground="{StaticResource Brush.TextDim}" /></TextBlock>
+                </StackPanel>
+                <Rectangle Grid.Column="1" Fill="{StaticResource Brush.Line}" />
+                <StackPanel Grid.Column="2" Margin="12,0,0,0">
+                    <TextBlock Text="MENOR ESPAÇAMENTO" Style="{StaticResource Micro}" Margin="0" />
+                    <TextBlock Style="{StaticResource Metric}"><Run Text="{Binding MinGapText, Mode=OneWay}" /><Run Text=" mm" FontSize="11" Foreground="{StaticResource Brush.TextDim}" /></TextBlock>
+                </StackPanel>
+            </Grid>
+            <TextBlock Style="{StaticResource Label}" FontSize="11" Margin="0,4,0,0"
+                       Text="largura = ponta + 2 · profundidade · tan(ângulo / 2)" />
+            <Border BorderBrush="{StaticResource Brush.Danger}" Margin="0,8,0,0">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Callout}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsolationWarning}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding IsolationWarning}" FontSize="11.5" Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap" />
+            </Border>
 
-        <Grid Margin="0,6,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Furação" Style="{StaticResource Label}" />
-                <ComboBox ItemsSource="{Binding DrillingProfiles}" SelectedItem="{Binding DrillingProfile}" />
+            <TextBlock Text="ISOLAMENTO DE BAIXO" Style="{StaticResource Micro}" Margin="0,14,0,6" />
+            <ComboBox ItemsSource="{Binding BottomProfiles}" SelectedItem="{Binding BottomProfile}" IsEnabled="{Binding DoubleSided}" />
+
+            <TextBlock Text="FURAÇÃO" Style="{StaticResource Micro}" Margin="0,14,0,6" />
+            <ComboBox ItemsSource="{Binding DrillingProfiles}" SelectedItem="{Binding DrillingProfile}" />
+            <TextBlock Text="RECORTE" Style="{StaticResource Micro}" Margin="0,14,0,6" />
+            <ComboBox ItemsSource="{Binding CutoutProfiles}" SelectedItem="{Binding CutoutProfile}" />
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Placa (mm)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding BoardThicknessMm, UpdateSourceTrigger=LostFocus}" Language="en-US" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="A espessura define a profundidade da furação e do recorte."
+                           Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="10,0,0,4" />
+            </Grid>
+
+            <Button Content="Gerar G-code da sequência" Style="{StaticResource BtnPrimary}" Height="38" Margin="0,16,0,0"
+                    Command="{Binding GenerateCommand}" IsEnabled="{Binding HasBoard}" />
+
+            <TextBlock Text="{Binding Warnings}" Foreground="{StaticResource Brush.Warn}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+            <!-- Sequência gerada: na ordem em que se fresa. -->
+            <StackPanel Margin="0,12,0,0">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasOutputs}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Text="SEQUÊNCIA" Style="{StaticResource Micro}" Margin="0,0,0,6" />
+                <ItemsControl ItemsSource="{Binding Outputs}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1" Padding="0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="18" Height="18" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
+                                            VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,1,0,0">
+                                        <TextBlock Text="{Binding Step}" FontFamily="{StaticResource Font.Mono}" FontSize="10"
+                                                   Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Mono}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="Abrir" Style="{StaticResource BtnSecondary}" Height="32"
+                                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding DrillGroups}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding StringFormat='• {0}'}" Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding OutputFolder}" Style="{StaticResource Mono}" FontSize="10.5"
+                           Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" Margin="0,6,0,0" />
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Recorte" Style="{StaticResource Label}" />
-                <ComboBox ItemsSource="{Binding CutoutProfiles}" SelectedItem="{Binding CutoutProfile}" />
-            </StackPanel>
-        </Grid>
-        <StackPanel Margin="0,6,0,0" HorizontalAlignment="Left" Width="120">
-            <TextBlock Text="Espessura (mm)" Style="{StaticResource Label}" />
-            <TextBox Text="{Binding BoardThicknessMm, UpdateSourceTrigger=LostFocus}" Language="en-US" />
-        </StackPanel>
-
-        <Button Content="Gerar G-code da sequência" Style="{StaticResource BtnPrimary}" Height="36" Margin="0,12,0,0"
-                Command="{Binding GenerateCommand}" IsEnabled="{Binding HasBoard}" />
-
-        <TextBlock Text="{Binding Warnings}" Foreground="{StaticResource Brush.Warn}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-        <ItemsControl ItemsSource="{Binding DrillGroups}" Margin="0,6,0,0">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding}" Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" />
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-
-        <!-- ============================ Saída ============================ -->
-        <ItemsControl ItemsSource="{Binding Outputs}" Margin="0,8,0,0">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,6">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding Name}" Style="{StaticResource Mono}" FontSize="11" />
-                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Label}" FontSize="11" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="Abrir" Style="{StaticResource BtnSecondary}" Height="32"
-                                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    CommandParameter="{Binding}" VerticalAlignment="Center" />
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
         </StackPanel>
     </StackPanel>
 </UserControl>
