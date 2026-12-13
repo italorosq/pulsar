@@ -56,6 +56,11 @@ public sealed class HeightMap
 
     public string? Note { get; set; }
 
+    /// <summary>Work zero (G54, machine XY) active when the map was measured; lets the map be applied
+    /// to a G-code later, with no machine connected.</summary>
+    public double? WorkOffsetX { get; set; }
+    public double? WorkOffsetY { get; set; }
+
     public int MeasuredCount
     {
         get
@@ -234,7 +239,7 @@ public sealed class HeightMap
     private sealed record Dto(
         int Version, double MinX, double MinY, double Step, int Columns, int Rows,
         double ReferenceX, double ReferenceY, double? ReferenceZ, double? ReferenceZAfter,
-        string? Note, double?[][] Z);
+        string? Note, double?[][] Z, double? WorkOffsetX = null, double? WorkOffsetY = null);
 
     public void Save(string path)
     {
@@ -245,7 +250,7 @@ public sealed class HeightMap
             for (int j = 0; j < Rows; j++) z[i][j] = _z[i, j];
         }
 
-        var dto = new Dto(1, MinX, MinY, Step, Columns, Rows, ReferenceX, ReferenceY, ReferenceZ, ReferenceZAfter, Note, z);
+        var dto = new Dto(1, MinX, MinY, Step, Columns, Rows, ReferenceX, ReferenceY, ReferenceZ, ReferenceZAfter, Note, z, WorkOffsetX, WorkOffsetY);
         File.WriteAllText(path, JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -274,6 +279,8 @@ public sealed class HeightMap
         if (dto.ReferenceZ is double rz) map.RecordReference(rz);
         if (dto.ReferenceZAfter is double rza) map.RecordReferenceAfter(rza);
         map.Note = dto.Note;
+        map.WorkOffsetX = dto.WorkOffsetX;
+        map.WorkOffsetY = dto.WorkOffsetY;
         for (int i = 0; i < dto.Columns; i++)
             for (int j = 0; j < dto.Rows; j++)
                 if (dto.Z[i][j] is double v && double.IsFinite(v)) map.Record(i, j, v);

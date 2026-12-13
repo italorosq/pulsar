@@ -13,7 +13,8 @@ public sealed record MachineFacts(
     bool ZeroZ,
     bool HeightMapApplied,
     bool HeightMapComplete,
-    bool StoppedWhileCutting = false);
+    bool StoppedWhileCutting = false,
+    bool MapRequired = true);
 
 /// <summary>What the job will do, measured from the file that is about to be sent.</summary>
 public sealed record JobExtents(
@@ -93,7 +94,13 @@ public static class JobPreflight
             result.Blocks.Add($"Defina o zero de trabalho em {string.Join(", ", missing)} (aba Origem).");
         }
 
-        if (!machine.HeightMapApplied)
+        if (!machine.HeightMapApplied && !machine.MapRequired)
+        {
+            // Caminho "só enviar": o operador decide, mas decide explicitamente (ADR 0004).
+            result.Confirmations.Add(
+                "Nenhum mapa de altura aplicado: a profundidade vai variar com o empenamento da placa.");
+        }
+        else if (!machine.HeightMapApplied)
         {
             result.Blocks.Add("Nenhum mapa de altura aplicado. Faça o probe e aplique o mapa antes de executar.");
         }

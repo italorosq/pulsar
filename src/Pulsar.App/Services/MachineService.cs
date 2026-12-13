@@ -535,10 +535,36 @@ public sealed class MachineService : IDisposable
             ZeroZ: _zeroZ,
             HeightMapApplied: heightMapApplied,
             HeightMapComplete: heightMapComplete,
-            StoppedWhileCutting: connected && machine!.StoppedWhileCutting);
+            StoppedWhileCutting: connected && machine!.StoppedWhileCutting,
+            MapRequired: MapRequired);
     }
 
     public void Send(string line) => _machine?.SendLine(line);
+
+    /// <summary>False only in the "sender" path, where running without a height map is a confirmation
+    /// instead of a block (ADR 0004).</summary>
+    public bool MapRequired { get; set; } = true;
+
+    /// <summary>
+    /// A command typed by the operator. Refused while a job is streaming. A command that can move the
+    /// work zero drops the zeros the app knows about.
+    /// </summary>
+    /// <returns>Why it was not sent, or null.</returns>
+    public string? SendManual(string text)
+    {
+        var machine = _machine;
+        string line = text.Trim();
+
+        if (line.Length == 0) return "Digite um comando.";
+        if (line.Contains('\n') || line.Contains('\r')) return "Envie um comando por vez.";
+        if (machine?.Connected != true) return "Conecte a máquina antes de enviar.";
+        if (IsStreaming) return "Há um job em curso: pare ou espere terminar.";
+
+        machine.SendLine(line);
+
+        if (ManualCommand.ChangesZero(line)) ClearZero();
+        return null;
+    }
 
     public void Jog(char axis, double distance, double feed) => _machine?.Jog(axis, distance, feed);
 

@@ -480,6 +480,8 @@ public partial class ProbeViewModel : ObservableObject
 
         if (!ConfirmNoTool()) return;
 
+        map.WorkOffsetX = g54.X;
+        map.WorkOffsetY = g54.Y;
         Map = map;
         Grid = map.ToProbeGrid(g54.X, g54.Y);
         HasMap = false;
