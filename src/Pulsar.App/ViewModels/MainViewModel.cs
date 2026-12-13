@@ -123,6 +123,7 @@ public partial class MainViewModel : ObservableObject
         Steps.Add(new StepItem { Key = "plate", Label = "Placa & mapa", Number = 4 });
         Steps.Add(new StepItem { Key = "mill", Label = "Fresar", Number = 5 });
 
+        Probe.Machine = Machine;
         Machine.OriginalLines = () => File.File?.GetGCode();
         Machine.Relevel = lines => Probe.Relevel(lines);
         Machine.DeepenedFileReady += file => File.SetLevelled(file);

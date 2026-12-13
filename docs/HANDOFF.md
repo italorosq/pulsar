@@ -74,7 +74,12 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   MPos embaixo, sempre os dois; jog também em Placa & mapa; atalho P = zerar com a bolacha.
   A tela de CAM foi partida em três seções (Importar, Camadas, CAM). Capturas em
   `artifacts/shots/etapa7/s7-*.png`.
-- **Depois da aprovação:** refinar tela a tela (Placa & mapa em sub-etapas com lembretes,
+- **Shell aprovado (2026-12-12).** Tela Placa & mapa refeita: cinco subetapas (Homing → Localizar →
+  Referência → Mapear sem fresa → Fresa + bolacha) com estado feito/atual/pendente calculado em
+  `ProbeViewModel.RefreshSubSteps`, a dica da subetapa atual em destaque, lembretes em âmbar antes de
+  cada ação e a bolacha/aplicar no fim (o `ProbeViewModel.Machine` expõe os comandos da máquina).
+  Captura `artifacts/shots/etapa7/s7-plate-v2.png` — AGUARDANDO APROVAÇÃO.
+- **Depois:** refinar tela a tela (Placa & mapa em sub-etapas com lembretes,
   Fresar por estado, estados vazios/erro), sempre com captura antes da próxima.
 - **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir
   que a fresa repete o caminho sem refazer zero/mapa e que só os cortes descem.

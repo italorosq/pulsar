@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -18,6 +19,17 @@ namespace Pulsar.App.ViewModels;
 /// relative to a reference point the operator chooses on spare copper. The tool is later zeroed
 /// with the touch plate on that same point, so the map holds for every tool.
 /// </summary>
+/// <summary>One sub-step of "Placa &amp; mapa", shown as done / current / pending.</summary>
+public partial class SubStepItem : ObservableObject
+{
+    public required int Number { get; init; }
+    public required string Title { get; init; }
+    public required string Hint { get; init; }
+
+    [ObservableProperty] private bool isDone;
+    [ObservableProperty] private bool isCurrent;
+}
+
 public partial class ProbeViewModel : ObservableObject
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -104,14 +116,77 @@ public partial class ProbeViewModel : ObservableObject
     {
         _service.StopRequested += OnStopRequested;
         _service.Changed += OnMachineChanged;
+        SubSteps.Add(new SubStepItem { Number = 1, Title = "Homing", Hint = "Máquina → Homing. As posições são guardadas em coordenadas de máquina." });
+        SubSteps.Add(new SubStepItem { Number = 2, Title = "Localizar a placa", Hint = "Sem fresa, apalpador 2–4 mm acima do cobre perto do centro → Localizar. Ou zere X/Y à mão em Origem." });
+        SubSteps.Add(new SubStepItem { Number = 3, Title = "Ponto de referência", Hint = "Uma sobra de cobre dentro da área: é ali que a bolacha vai ficar." });
+        SubSteps.Add(new SubStepItem { Number = 4, Title = "Mapear (sem fresa)", Hint = "Spindle desligado, sem fresa na pinça → Mapear." });
+        SubSteps.Add(new SubStepItem { Number = 5, Title = "Fresa + bolacha", Hint = "Prenda a fresa, bolacha na referência, garra conectada → Zerar com a bolacha → Aplicar." });
         UpdateWorkflowStatus();
+    }
+
+    public ObservableCollection<SubStepItem> SubSteps { get; } = new();
+
+    /// <summary>The machine commands this screen uses (homing, plate zero, go to reference).</summary>
+    public MachineViewModel? Machine
+    {
+        get => _machine;
+        set
+        {
+            if (_machine is not null) _machine.PropertyChanged -= OnMachinePropertyChanged;
+            _machine = value;
+            if (_machine is not null) _machine.PropertyChanged += OnMachinePropertyChanged;
+            OnPropertyChanged();
+            RefreshSubSteps();
+        }
+    }
+
+    private MachineViewModel? _machine;
+
+    private void OnMachinePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MachineViewModel.IsZeroZ) or nameof(MachineViewModel.HasHeightMap)
+            or nameof(MachineViewModel.IsHomed) or nameof(MachineViewModel.IsZeroX))
+        {
+            RefreshSubSteps();
+        }
+    }
+
+    [ObservableProperty] private string currentSubStepHint = "";
+
+    private void RefreshSubSteps()
+    {
+        if (SubSteps.Count < 5) return;
+        var facts = _service.Facts(false, false);
+        bool[] done =
+        {
+            facts.Homed,
+            HasBoard || (facts.ZeroX && facts.ZeroY),
+            ReferenceX is not null || Map is not null,
+            HasMap,
+            HasMap && facts.ZeroZ && (_machine?.HasHeightMap ?? false),
+        };
+
+        int current = Array.FindIndex(done, d => !d);
+        for (int i = 0; i < SubSteps.Count; i++)
+        {
+            SubSteps[i].IsDone = done[i];
+            SubSteps[i].IsCurrent = i == current;
+        }
+
+        CurrentSubStepHint = current < 0
+            ? "Pronto para fresar: avance para Fresar."
+            : $"{current + 1}. {SubSteps[current].Hint}";
     }
 
     partial void OnColumnsChanged(int value) => UpdateGridSummary();
     partial void OnRowsChanged(int value) => UpdateGridSummary();
     partial void OnMarginChanged(double value) => UpdateGridSummary();
     partial void OnMapOverBoardChanged(bool value) => UpdateGridSummary();
-    partial void OnReferenceXChanged(double? value) => OnPropertyChanged(nameof(ReferenceText));
+    partial void OnReferenceXChanged(double? value)
+    {
+        OnPropertyChanged(nameof(ReferenceText));
+        RefreshSubSteps();
+    }
     partial void OnReferenceYChanged(double? value) => OnPropertyChanged(nameof(ReferenceText));
 
     partial void OnHasMapChanged(bool value)
@@ -205,8 +280,11 @@ public partial class ProbeViewModel : ObservableObject
         }
     }
 
+    partial void OnHasBoardChanged(bool value) => RefreshSubSteps();
+
     private void UpdateWorkflowStatus()
     {
+        RefreshSubSteps();
         OnPropertyChanged(nameof(IsProbeReady));
         ProbeCommand.NotifyCanExecuteChanged();
 
