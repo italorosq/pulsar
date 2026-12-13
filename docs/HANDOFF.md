@@ -91,8 +91,15 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   × "menor espaçamento", fórmula visível, aviso em vermelho quando o corte come cobre, perfis em
   largura inteira e a saída como SEQUÊNCIA numerada com "Abrir". Capturas
   `s7-import-empty.png`, `s7-import-v2.png`, `s7-layers-v2.png`, `s7-cam-v2.png` — AGUARDANDO APROVAÇÃO.
-- **Depois:** refinar tela a tela (Placa & mapa em sub-etapas com lembretes,
-  Fresar por estado, estados vazios/erro), sempre com captura antes da próxima.
+- **Importar/Camadas/CAM aprovadas.** Telas de ferramenta refeitas: Máquina (Conectar/Simular só
+  desconectado, Desconectar só conectado, "Atualizar" portas, probe "sem leitura"), Origem (sem o DRO
+  repetido; aviso quando desconectada), Arquivo (sem menção ao FlatCAM), Duas faces (face em
+  português, virar só na inferior, colunas dos fiduciais rotuladas) e Configurações (um só bloco
+  Apalpador e bolacha com o teto de busca; Salvar fixo no rodapé, erro em âmbar). Capturas
+  `tools-{connect,origin,files,board,settings}.png` — AGUARDANDO APROVAÇÃO. Estados conectados
+  dessas telas não foram capturados.
+- **Testar na TTC450 (etapa 7):** nada novo de movimento; conectar, conferir que os botões trocam
+  (Conectar → Desconectar), que "Probe" muda ao apertar a D2F, e salvar as configurações.
 - **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir
   que a fresa repete o caminho sem refazer zero/mapa e que só os cortes descem.
 - **Testar na TTC450 (etapa 5):** importar o .zip de uma placa real do KiCad/EasyEDA, gerar a sequência

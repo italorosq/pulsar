@@ -49,7 +49,7 @@ public partial class MainViewModel : ObservableObject
         ["plate"] = ("Placa & mapa", "Homing → localizar a placa → referência → mapear sem fresa → zerar com a bolacha."),
         ["connect"] = ("Máquina", "Porta, velocidade ou o simulador. Faça homing antes de qualquer rotina."),
         ["cam"] = ("CAM", "Um perfil por tarefa gera o G-code de cada etapa da sequência."),
-        ["files"] = ("Arquivos", "Abra o G-code da etapa (gerado aqui ou externo)."),
+        ["files"] = ("Arquivo", "Abra o G-code da etapa (gerado aqui ou externo)."),
         ["origin"] = ("Origem", "Zere X, Y e Z na posição da placa."),
         ["board"] = ("Duas faces", "Prepare, vire e alinhe a face da placa."),
         ["probe"] = ("Probe", "Sonde a superfície e aplique o mapa de altura."),

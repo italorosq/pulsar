@@ -3,50 +3,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
 
-        <!-- ============================ Posicao ============================ -->
-        <TextBlock Text="POSIÇÃO" Style="{StaticResource Micro}" />
-
-        <Border Style="{StaticResource Card}">
-            <StackPanel>
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="X" Style="{StaticResource Label}"
-                               Margin="0" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding PosX, StringFormat={}{0:0.000}}"
-                               Style="{StaticResource Value}" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource Unit}" />
-                </Grid>
-
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Y" Style="{StaticResource Label}"
-                               Margin="0" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding PosY, StringFormat={}{0:0.000}}"
-                               Style="{StaticResource Value}" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource Unit}" />
-                </Grid>
-
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Z" Style="{StaticResource Label}"
-                               Margin="0" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding PosZ, StringFormat={}{0:0.000}}"
-                               Style="{StaticResource Value}" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource Unit}" />
-                </Grid>
-            </StackPanel>
+        <Border Margin="0,0,0,16">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Connected}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="Máquina desconectada. Conecte em Máquina (no topo) para mover e zerar."
+                       Style="{StaticResource Label}" Margin="0" TextWrapping="Wrap"
+                       Foreground="{StaticResource Brush.Warn}" />
         </Border>
 
         <!-- ============================ Jog ============================ -->

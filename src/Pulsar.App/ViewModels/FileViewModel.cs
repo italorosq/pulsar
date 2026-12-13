@@ -37,7 +37,7 @@ public partial class FileViewModel : ObservableObject
     public event EventHandler<GCodeFile>? FileChanged;
 
     [ObservableProperty] private string fileName = "Nenhum arquivo aberto.";
-    [ObservableProperty] private string info = "Abra um .nc gerado pelo FlatCAM.";
+    [ObservableProperty] private string info = "Gere os caminhos no CAM ou abra um .nc de outro programa.";
     [ObservableProperty] private string warnings = "";
     [ObservableProperty] private bool hasFile;
     [ObservableProperty] private IReadOnlyList<MotionSegment> segments = Array.Empty<MotionSegment>();

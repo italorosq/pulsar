@@ -238,6 +238,38 @@
                                        FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
+                    <!-- Configurações rolam; o Salvar fica sempre à vista. -->
+                    <Border DockPanel.Dock="Bottom" Padding="20,10" BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,1,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CurrentStep}" Value="settings">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel DataContext="{Binding Settings}">
+                            <TextBlock Text="{Binding SavedMessage}" TextWrapping="Wrap" MaxHeight="64" Margin="0,0,0,6">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Label}">
+                                        <Setter Property="Foreground" Value="{StaticResource Brush.Warn}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SavedOk}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.Ok}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding SavedMessage}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button Content="Salvar configurações" Style="{StaticResource BtnPrimary}" Height="34"
+                                    Command="{Binding SaveCommand}" AutomationProperties.Name="Salvar configurações" />
+                        </StackPanel>
+                    </Border>
                     <!-- Cada etapa termina num avanço explícito para a próxima da linha de produção. -->
                     <Border DockPanel.Dock="Bottom" Padding="20,10" BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,1,0,0">
                         <Border.Style>
@@ -295,7 +327,7 @@
                             </StackPanel.Style>
                             <TextBlock Text="Nenhum job na fila" FontSize="{StaticResource Size.Nav}" Foreground="{StaticResource Brush.TextDim}"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="Abra um G-code em Arquivos para começar." FontSize="11.5"
+                            <TextBlock Text="Abra um G-code em Arquivo para começar." FontSize="11.5"
                                        Foreground="{StaticResource Brush.TextDim}" TextAlignment="Center"
                                        TextWrapping="Wrap" Margin="0,6,0,0" HorizontalAlignment="Center" />
                             <Button Content="Abrir G-code" Style="{StaticResource BtnSecondary}"

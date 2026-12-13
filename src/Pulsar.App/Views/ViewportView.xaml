@@ -54,7 +54,7 @@
             </StackPanel.Style>
             <TextBlock Text="Nenhum G-code aberto" FontSize="15" FontWeight="SemiBold"
                        Foreground="{StaticResource Brush.TextDim}" HorizontalAlignment="Center" />
-            <TextBlock Text="Abra o arquivo do isolamento, da furação ou do contorno em Arquivos, e a peça aparece aqui."
+            <TextBlock Text="Gere os caminhos no CAM ou abra um arquivo em Arquivo, e a peça aparece aqui."
                        FontSize="12" Foreground="{StaticResource Brush.TextLow}" TextAlignment="Center"
                        TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>

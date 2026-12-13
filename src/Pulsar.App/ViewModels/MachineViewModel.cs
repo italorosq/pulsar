@@ -42,7 +42,7 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private double probeThickness = 0;
     [ObservableProperty] private string log = "";
     [ObservableProperty] private string jobInfo = "Nenhum G-code carregado.";
-    [ObservableProperty] private string probeState = "Probe: aberto";
+    [ObservableProperty] private string probeState = "Probe: sem leitura";
     [ObservableProperty] private string preflightMessage = "";
 
     /// <summary>Linhas recusadas pelo sanitizador (G91, G18, M98, ...): o job não pode rodar.</summary>
@@ -249,6 +249,7 @@ public partial class MachineViewModel : ObservableObject
             if (!_service.IsConnected)
             {
                 Status = "Desconectado";
+                ProbeState = "Probe: sem leitura";
                 IsHomed = false;
                 ProgressActive = false;
                 UpdateEstimate();

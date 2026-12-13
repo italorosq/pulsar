@@ -83,6 +83,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string renderMode = "auto";
 
     [ObservableProperty] private string savedMessage = "";
+    [ObservableProperty] private bool savedOk;
+
+    partial void OnSavedMessageChanged(string value) => SavedOk = value.StartsWith("Salvo ", StringComparison.Ordinal);
 
     public event Action? Saved;
 
@@ -224,7 +227,7 @@ public partial class SettingsViewModel : ObservableObject
 
         if (ProbeMaxDepthMm <= MachineLimits.MinimumProbeDepthMm || ProbeMaxDepthMm > 50 || ProbeMaxDepthMm > ZMm)
         {
-            SavedMessage = "A busca do probe deve ser maior que " + $"{MachineLimits.MinimumProbeDepthMm:0.###} mm e ficar abaixo de {Math.Min(50, ZMm):0.###} mm.";
+            SavedMessage = "O teto de busca deve ser maior que " + $"{MachineLimits.MinimumProbeDepthMm:0.###} mm e ficar abaixo de {Math.Min(50, ZMm):0.###} mm.";
             return;
         }
 
