@@ -7,7 +7,7 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 **Apalpador lateral + bolacha + mapa relativo + CAM próprio + nova identidade** (branch
 `feat/apalpador`, a partir de `feat/double-sided-boards`; plano aprovado em 2026-12-12).
-Decisões: CAM próprio volta (`legacy/Pulsar.Cam` → `src/Pulsar.Cam`, ADR 0003 pendente);
+Decisões: CAM próprio volta (`legacy/Pulsar.Cam` → `src/Pulsar.Cam`, ADR 0003);
 spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
 `Downloads\visual` com acento cobre sobre grafite; dupla face entra no escopo.
 
@@ -64,7 +64,7 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   (0,05 → 0,07 → 0,09 mm). Fresar → "REFRESAR MAIS FUNDO": atalhos −0,02/−0,04, passo livre, ponta e
   ângulo da V, prévia da profundidade acumulada e da largura nova, confirmação e o mesmo preflight do
   job. Região: a re-fresagem por área existente com profundidade extra. Testes: Core 342+1.
-- **Etapa 7 em andamento (identidade e shell) — AGUARDANDO APROVAÇÃO DAS CAPTURAS:**
+- **Etapa 7 concluída (identidade, shell e telas; todas aprovadas em 2026-12-12):**
   `Themes/Tokens.xaml` reescrito (grafite quase preto, acento cobre #C8783E, verde só OK, âmbar pausa,
   vermelho só alarme, mapa de altura aço → osso → cobre, cantos 2/0; o antigo gradiente virou cobre
   sólido; cores literais das telas trocadas por tokens). Shell: barra fixa Importar → Camadas → CAM →
@@ -78,26 +78,28 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   Referência → Mapear sem fresa → Fresa + bolacha) com estado feito/atual/pendente calculado em
   `ProbeViewModel.RefreshSubSteps`, a dica da subetapa atual em destaque, lembretes em âmbar antes de
   cada ação e a bolacha/aplicar no fim (o `ProbeViewModel.Machine` expõe os comandos da máquina).
-  Captura `artifacts/shots/etapa7/s7-plate-v2.png` — AGUARDANDO APROVAÇÃO.
+  Captura `artifacts/shots/etapa7/s7-plate-v2.png` — aprovada.
 - **Placa & mapa aprovada.** Tela Fresar refeita por estado (`MachineViewModel.JobStateKind`: empty,
   blocked, ready, running, hold, tool, pause, done): faixa de estado com a cor do estado e uma dica,
   UMA ação principal (Executar; Pausar/Retomar + Parar; ou o aviso de troca/pausa), progresso e
   bloqueios do preflight, depois prévia, overrides, refresar mais fundo, re-fresar área e executar
   daqui. Gancho `--file` não força mais a página (`--page` vence; padrão "plate"). Capturas
-  `s7-mill-empty/ready/tool.png` — AGUARDANDO APROVAÇÃO.
+  `s7-mill-empty/ready/tool.png` — aprovada.
 - **Fresar aprovada.** Importar/Camadas/CAM refeitas: área de soltar com ação principal e o
   resultado da importação (nome, tamanho, avisos) só quando há placa; camadas com faixa de cor da
   função, tipo não reconhecido em âmbar e prévia maior; CAM com métricas grandes "largura do corte"
   × "menor espaçamento", fórmula visível, aviso em vermelho quando o corte come cobre, perfis em
   largura inteira e a saída como SEQUÊNCIA numerada com "Abrir". Capturas
-  `s7-import-empty.png`, `s7-import-v2.png`, `s7-layers-v2.png`, `s7-cam-v2.png` — AGUARDANDO APROVAÇÃO.
+  `s7-import-empty.png`, `s7-import-v2.png`, `s7-layers-v2.png`, `s7-cam-v2.png` — aprovada.
 - **Importar/Camadas/CAM aprovadas.** Telas de ferramenta refeitas: Máquina (Conectar/Simular só
   desconectado, Desconectar só conectado, "Atualizar" portas, probe "sem leitura"), Origem (sem o DRO
   repetido; aviso quando desconectada), Arquivo (sem menção ao FlatCAM), Duas faces (face em
   português, virar só na inferior, colunas dos fiduciais rotuladas) e Configurações (um só bloco
   Apalpador e bolacha com o teto de busca; Salvar fixo no rodapé, erro em âmbar). Capturas
-  `tools-{connect,origin,files,board,settings}.png` — AGUARDANDO APROVAÇÃO. Estados conectados
+  `tools-{connect,origin,files,board,settings}.png` — aprovada. Estados conectados
   dessas telas não foram capturados.
+- **Plano das sete etapas completo.** Falta só a validação na máquina real (listas abaixo, na ordem
+  etapa 1 → 7). Nada foi enviado (não há remoto).
 - **Testar na TTC450 (etapa 7):** nada novo de movimento; conectar, conferir que os botões trocam
   (Conectar → Desconectar), que "Probe" muda ao apertar a D2F, e salvar as configurações.
 - **Testar na TTC450 (etapa 6):** depois de um isolamento raso, "Refresar mais fundo" −0,02 e conferir
