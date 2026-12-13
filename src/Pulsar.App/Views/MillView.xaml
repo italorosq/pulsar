@@ -359,6 +359,21 @@
         <TextBlock Text="{Binding RemillSummary}" Style="{StaticResource Mono}" FontSize="10.5"
                    Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
+        <TextBlock Text="COMANDO MANUAL" Style="{StaticResource Micro}" Margin="0,16,0,8" />
+        <Grid Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Text="{Binding ConsoleInput, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Comando manual">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding SendConsoleCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <Button Grid.Column="2" Content="Enviar" Style="{StaticResource BtnSecondary}" Command="{Binding SendConsoleCommand}" />
+        </Grid>
+
         <!-- ============================ Executar daqui ============================ -->
         <TextBlock Text="EXECUTAR A PARTIR DE UMA LINHA" Style="{StaticResource Micro}" Margin="0,16,0,8" />
         <Grid>

@@ -11,6 +11,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Porta e velocidade: dois campos na mesma linha, rotulo acima. -->
@@ -147,7 +148,7 @@
         <Border Grid.Row="6" Background="{StaticResource Brush.Bg0}"
                 BorderBrush="{StaticResource Brush.Line}" BorderThickness="1"
                 CornerRadius="{StaticResource Corner.Control}"
-                MinHeight="120">
+                Height="200">
             <Grid>
                 <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                          TextWrapping="NoWrap" FontFamily="{StaticResource Font.Mono}" FontSize="11"
@@ -175,5 +176,19 @@
                 </TextBlock>
             </Grid>
         </Border>
+
+        <Grid Grid.Row="7" Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Text="{Binding ConsoleInput, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Comando manual">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding SendConsoleCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <Button Grid.Column="2" Content="Enviar" Style="{StaticResource BtnSecondary}" Command="{Binding SendConsoleCommand}" />
+        </Grid>
     </Grid>
 </UserControl>

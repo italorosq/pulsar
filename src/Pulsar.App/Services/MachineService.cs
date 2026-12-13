@@ -354,6 +354,11 @@ public sealed class MachineService : IDisposable
             machine.ConnectionStateChanged += OnLinkChanged;
             machine.NonFatalException += m => Message?.Invoke("Grbl: " + m);
             machine.Info += m => Message?.Invoke(m);
+            // Respostas do GRBL a comandos digitados ($$, $G, $#). Durante um job o fluxo de "ok" é ruído.
+            machine.LineReceived += reply =>
+            {
+                if (!IsStreaming && reply.Length > 0 && reply[0] != '<' && reply != "ok") Message?.Invoke(reply);
+            };
             machine.OverrideChanged += () => Changed?.Invoke();
             machine.FilePositionChanged += OnFilePositionChanged;
             machine.PinStateChanged += () => Changed?.Invoke();

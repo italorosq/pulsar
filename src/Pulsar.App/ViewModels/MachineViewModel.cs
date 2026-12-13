@@ -417,6 +417,26 @@ public partial class MachineViewModel : ObservableObject
 
     [RelayCommand] private void Unlock() => _service.Send("$X");
 
+    /// <summary>A command typed by the operator, as in any G-code sender.</summary>
+    [ObservableProperty] private string consoleInput = "";
+
+    [RelayCommand]
+    private void SendConsole()
+    {
+        string line = ConsoleInput.Trim();
+        string? refused = _service.SendManual(line);
+        if (refused is not null)
+        {
+            _status(refused);
+            return;
+        }
+
+        AppendLog("> " + line);
+        ConsoleInput = "";
+        if (ManualCommand.ChangesZero(line)) InvalidateHeightMap("O comando muda o zero de trabalho");
+        _status("Enviado: " + line);
+    }
+
     [RelayCommand] private Task ZeroAll() => ZeroAxes(true, true, true);
     [RelayCommand] private Task ZeroXY() => ZeroAxes(true, true, false);
     [RelayCommand] private Task ZeroZ() => ZeroAxes(false, false, true);
