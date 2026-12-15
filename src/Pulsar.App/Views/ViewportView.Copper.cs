@@ -39,7 +39,7 @@ public partial class ViewportView
             ? Flat(Copper)
             : new DiffuseMaterial(new SolidColorBrush(ThemeColor("Color.Bg0", Color.FromRgb(0x0E, 0x0F, 0x10))));
 
-    private void AddKerfVisual()
+    private void AddKerfVisual(Color color)
     {
         var mesh = new MeshGeometry3D();
         Point3D? last = null;
@@ -53,7 +53,7 @@ public partial class ViewportView
 
             if (Math.Abs(segment.Start.X - segment.End.X) < 1e-7 && Math.Abs(segment.Start.Y - segment.End.Y) < 1e-7)
             {
-                AddDisc(mesh, a, HoleRadiusMm, 20);
+                if (IsHole(segment)) AddDisc(mesh, a, HoleRadiusMm, 20);
                 continue;
             }
 
@@ -76,12 +76,22 @@ public partial class ViewportView
         if (mesh.Positions.Count == 0) return;
 
         mesh.Freeze();
-        var material = Flat(Laminate);
+
+        // Difuso, não emissivo: o emissivo é somado, e onde os discos das juntas se sobrepõem (curvas)
+        // o sulco acumulava até ficar branco. O difuso vence pelo teste de profundidade.
+        var material = new DiffuseMaterial(new SolidColorBrush(color));
         AddVisual("cuts", new ModelVisual3D
         {
             Content = new GeometryModel3D(mesh, material) { BackMaterial = material },
         });
     }
+
+    /// <summary>
+    /// Um mergulho só é furo se passa do cobre; no isolamento cada entrada da fresa também é um
+    /// movimento só em Z, e desenhá-las como furos enchia a placa de quadradinhos.
+    /// </summary>
+    private static bool IsHole(MotionSegment segment) =>
+        -Math.Min(segment.Start.Z, segment.End.Z) > ThroughDepthMm; // o mergulho vem de cima: conta o fundo
 
     /// <summary>Na superfície da placa (ou do mapa), logo abaixo das linhas do percurso.</summary>
     private Point3D OnSurface(Point3D point)

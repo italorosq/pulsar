@@ -265,6 +265,7 @@ public partial class ViewportView : UserControl
             _sceneRebuildPending = false;
             _segments = _viewModel?.File.DisplaySegments ?? Array.Empty<MotionSegment>();
             BuildScene();
+            Dispatcher.BeginInvoke(RequestFit, DispatcherPriority.ContextIdle);
         }, DispatcherPriority.Background);
     }
 
@@ -1084,9 +1085,9 @@ public partial class ViewportView : UserControl
         if (_segments.Count == 0) return;
 
         RefreshMapMetrics();
-        AddKerfVisual();
 
         var process = ProcessColor();
+        if (HasStock) AddKerfVisual(Blend(Laminate, ThemeColor("Color.Cyan", PaletteLowFallback), 0.55));
         var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
         rapidColor.A = 125;
         if (HasStock) rapidColor = Color.FromRgb(0x6E, 0x3E, 0x1E); // no cobre os deslocamentos recuam
@@ -1122,7 +1123,7 @@ public partial class ViewportView : UserControl
             if (Math.Abs(segment.Start.X - segment.End.X) < 1e-7
                 && Math.Abs(segment.Start.Y - segment.End.Y) < 1e-7)
             {
-                drillPoints.Add(DisplayPoint(new Point3D(segment.Start.X, segment.Start.Y, 0.04)));
+                if (IsHole(segment)) drillPoints.Add(DisplayPoint(new Point3D(segment.Start.X, segment.Start.Y, 0.04)));
                 continue;
             }
 
@@ -1134,6 +1135,9 @@ public partial class ViewportView : UserControl
 
         for (int band = 0; band < depthBands.Length; band++)
         {
+            // Sobre o cobre, de topo, o sulco (uma forma só, em ciano escuro) já é o percurso: linhas
+            // por cima viravam listras.
+            if (HasStock && _topView) break;
             Color depthColor = ShadeProcessColor(process, 0.52 + 0.12 * band);
             AddVisual("cuts", CreateLines(depthBands[band], depthColor, 2.25));
         }
@@ -1184,7 +1188,7 @@ public partial class ViewportView : UserControl
         }
 
         RefreshMapMetrics();
-        AddKerfVisual();
+        if (HasStock) AddKerfVisual(Laminate);
 
         var pendingColor = ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F));
         var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
@@ -1215,7 +1219,7 @@ public partial class ViewportView : UserControl
             if (Math.Abs(segment.Start.X - segment.End.X) < 1e-7
                 && Math.Abs(segment.Start.Y - segment.End.Y) < 1e-7)
             {
-                drillPoints.Add(DisplayPoint(new Point3D(segment.Start.X, segment.Start.Y, 0.04)));
+                if (IsHole(segment)) drillPoints.Add(DisplayPoint(new Point3D(segment.Start.X, segment.Start.Y, 0.04)));
                 continue;
             }
 
@@ -1230,7 +1234,7 @@ public partial class ViewportView : UserControl
 
         _progressLines = lines.ToArray();
 
-        AddVisual("cuts", CreateLines(pending, pendingColor, 1.6));
+        if (!(HasStock && _topView)) AddVisual("cuts", CreateLines(pending, pendingColor, 1.6));
 
         if (drillPoints.Count > 0)
         {
@@ -1499,6 +1503,7 @@ public partial class ViewportView : UserControl
         Viewport.Camera = new OrthographicCamera(
             new Point3D(_width / 2, _height / 2, span * 1.8),
             new Vector3D(0, 0, -span * 1.8), new Vector3D(0, 1, 0), span * 1.1);
+        InvalidatePathLayers();
         UpdatePathLayers();
         UpdateToolMarker();
         RequestFit();
@@ -1515,6 +1520,7 @@ public partial class ViewportView : UserControl
             new Point3D(_width / 2, -Math.Max(_width, _height) * 1.6, _height / 2),
             new Vector3D(0, Math.Max(_width, _height) * 1.6, -_height / 2),
             new Vector3D(0, 0, 1), 45);
+        InvalidatePathLayers();
         UpdatePathLayers();
         UpdateToolMarker();
         RequestFit();
@@ -1547,6 +1553,7 @@ public partial class ViewportView : UserControl
             new Point3D(_width / 2 - span * 0.9, _height / 2 - span * 1.2, span * 1.3),
             new Vector3D(span * 0.9, span * 1.2, -span * 1.3),
             new Vector3D(0, 0, 1), 45);
+        InvalidatePathLayers();
         UpdatePathLayers();
         UpdateToolMarker();
         RequestFit();
