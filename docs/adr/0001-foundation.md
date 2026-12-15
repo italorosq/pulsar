@@ -12,7 +12,7 @@ controlar a máquina com segurança fica concentrada no núcleo de comunicação
 ## Decisão
 
 1. **Projeto novo e independente** em `C:\Users\italo\source\repos\pulsar`.
-2. **Núcleo de comunicação** em `src/Pulsar.Grbl`.
+2. **Núcleo de comunicação** embarcado (hoje `src/Pulsar.Engine`, ADR 0006).
 3. **WPF** (`net10.0-windows`) com HelixToolkit para 3D, WPF-UI para tema e
    CommunityToolkit.Mvvm para MVVM.
 4. **Pulsar.Core** (`net8.0`) concentra o CAM: geometria (Clipper2), Gerber, Excellon,

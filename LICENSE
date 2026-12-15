@@ -5,10 +5,7 @@ copiar, modificar, mesclar, publicar, distribuir, sublicenciar ou vender qualque
 deste software sem autorização prévia e por escrito do autor.
 
 A disponibilidade do código-fonte em um repositório público não concede nenhuma licença.
-
-Exceção: os arquivos em src/Pulsar.Grbl/ incluem código distribuído sob a Licença MIT,
-cujo aviso de copyright e de permissão está em src/Pulsar.Grbl/LICENSE e continua valendo
-para esse código. Veja THIRD_PARTY_NOTICES.md.
+Componentes de terceiros (fontes e pacotes) estão listados em THIRD_PARTY_NOTICES.md.
 
 ---
 
@@ -17,5 +14,4 @@ Copyright (c) 2026 Ítalo Rosa Gonçalves. All rights reserved.
 This software and its source code are the exclusive property of the author. No part of it
 may be used, copied, modified, merged, published, distributed, sublicensed or sold without
 the author's prior written permission. Public availability of the source code grants no
-license. Files under src/Pulsar.Grbl/ include code distributed under the MIT License; its
-copyright and permission notice is in src/Pulsar.Grbl/LICENSE and still applies to that code.
+license. Third-party components (fonts and packages) are listed in THIRD_PARTY_NOTICES.md.

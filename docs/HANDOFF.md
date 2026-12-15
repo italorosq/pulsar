@@ -5,22 +5,58 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
-**Motor próprio `Pulsar.Engine` (2026-12-15, em andamento).** Escrito do zero a partir do protocolo
-público da GRBL 1.1, sem código de outros projetos nem do `Pulsar.Grbl`. Fases:
-1. Feita (b38c612): enlace serial síncrono/TCP, `GrblEngine` com máquina de estados (`EngineState`),
-   contagem de caracteres, pausas M0/M1/M2/M6, hold nativo numa recusa ou alarme, jog travado no envio,
-   teto de override e `MachineSnapshot` imutável. O `Pulsar.Sim` ganhou buffer RX contado, `Ov:` e
-   `ResetAfterAlarm`.
-2. Feita (f5d3242): `GCodeProgram` (parser rigoroso + lista normalizada), `Move`, `JobTimeline`, `ProbeGrid`.
-3. Em andamento: migrar Core, App, Cli e testes.
-4. Depois: remover `src/Pulsar.Grbl`, `tests/Pulsar.Grbl.Tests`, a licença MIT e o aviso.
+**Motor próprio `Pulsar.Engine` (2026-12-15, ADR 0006).** O núcleo de controle da GRBL foi reescrito
+do zero a partir do protocolo público da GRBL 1.1, e o núcleo antigo (derivado de código MIT) saiu,
+com a licença e o aviso. Commits: b38c612 (motor e máquina de estados), f5d3242 (parser, timeline e
+grade), 4cc73d7 (migração de Core, App, Sim e testes) e o da remoção.
+- `GrblEngine`: enlace serial síncrono/TCP, `EngineState`, contagem de caracteres no buffer de 128
+  bytes, pausas M0/M1/M2/M6 anunciadas só com a máquina parada, hold nativo numa recusa ou alarme com a
+  retomada travada até o Stop, jog e comandos manuais recusados no envio, teto de override (120%),
+  Stop = hold → Hold:0 → reset, `MachineSnapshot` imutável.
+- `GCodeProgram` recusa com o motivo o que a GRBL recusaria; o `FileViewModel` recusa o arquivo com o
+  primeiro problema. Comentários com parênteses aninhados são aceitos (saem antes do envio).
+- O `MachineService` guarda só as regras do Pulsar; `OnNonFatal`, `BenignCoreMessages` e o controle
+  de pausa pela posição do arquivo saíram (o motor faz isso). `ToolChangeMap.PausedAt` recebe a linha
+  da pausa (`JobPause.LineIndex`).
+- `Pulsar.Sim`: buffer RX contado (`RxOverflows`, `RxPeakBytes`), `Ov:` e override de avanço,
+  `ResetAfterAlarm` (ligado no "Simular CNC" e nos testes do motor e do App), `RealtimeLog`.
+- Testes: Engine 81, Core 331, Sim 36, App 20, Cam 29. Saíram os 593 do núcleo antigo e os 44 do Core
+  que auditavam o parser antigo (o parser novo tem os seus).
+- Não houve chave para alternar os dois núcleos: a remoção veio na mesma rodada da migração (ADR 0006).
+- Não validado na máquina. Riscos: o banner do ESP32 ao abrir a porta (os comandos esperam o banner ou
+  o primeiro status), o buffer RX real da TTC450 (128 é o valor conservador) e se a GRBL dela manda o
+  banner depois de um alarme de limite (o motor trata os dois casos).
 
-**Pulsar independente (2026-12-15).** O núcleo de controle da GRBL virou `src/Pulsar.Grbl` (testes em
-`tests/Pulsar.Grbl.Tests`) e é editado como qualquer projeto daqui; saiu o script de sincronização e as
-menções a outros projetos. `LICENSE`: todos os direitos reservados. Parte do `Pulsar.Grbl` é MIT: o
-`src/Pulsar.Grbl/LICENSE` e a linha no `THIRD_PARTY_NOTICES.md` são obrigatórios enquanto esse código existir.
-- Próximo: motor próprio para substituir o `Pulsar.Grbl` (escrito a partir do protocolo da GRBL e dos
-  requisitos do Pulsar, testado no `Pulsar.Sim` e na TTC450); só então saem a pasta, a licença MIT e o aviso.
+### Checklist de validação na TTC450 (motor novo)
+
+Faça na ordem, com a fresa fora da pinça até o passo 6. Pare em qualquer passo que divergir.
+1. **Conexão:** Conectar na COM7; a barra mostra "Alarme" (partida travada) ou "Parado"; "Probe" muda
+   ao apertar a D2F; `$$` no console lista $110–$112; desconectar e reconectar 3× sem "porta em uso";
+   fechar o app com a máquina conectada libera a COM7.
+2. **Homing:** `$H` pelo botão termina em "Parado" com MPos no canto de home; um alarme de limite
+   (tocar a chave durante um jog lento) desmarca o homing e exige `$H` de novo.
+3. **Jog e override:** jog nos três eixos com passos 0,1/1/10; override +10% duas vezes chega a 120% e a
+   terceira é recusada; começar um job volta o override a 100%.
+4. **Zero:** zerar X/Y/Z no cobre; `$#` mostra o G54; reconectar e fazer homing restaura os zeros
+   (cartão ZERO SALVO).
+5. **Probe:** um G38.3 de 2 mm sem contato não alarma; com contato a garra ou a bolacha para e o Z bate
+   com a medida manual; Parar no meio de um probe faz hold e reset sem ALARM.
+6. **Mapa:** mapa 3×3 com a fresa na garra a 60/10 mm/min; a ponta não marca o cobre; "Aplicar" muda só
+   os cortes.
+7. **Job e Esc:** isolamento curto numa sobra; no meio, Esc → a máquina segura NA HORA e o diálogo abre;
+   "Não" retoma; Esc de novo → "Sim" para (hold, depois reset, sem ALARM) e o próximo job exige homing
+   ("parou cortando").
+8. **Erro forçado:** um arquivo com uma linha que a GRBL recusa no meio (passe-a pelo console antes para
+   conferir o `error:N`, ou use o "Simular CNC"): ao chegar nela a máquina fica em hold, a tela mostra
+   "Erro" com a linha e o motivo, e Retomar/Espaço não fazem nada até o Stop.
+9. **Troca de ferramenta:** arquivo com `T2`/`M6` no meio: a pausa só aparece com a máquina parada e o
+   M6 nunca vai para a GRBL; jog até a troca, trocar, "Zerar no cobre", "Trocar e continuar" sobe, volta
+   ao XY e segue cortando na profundidade certa.
+10. **Fluidez:** um job longo (mais de 2000 linhas) sem a tela travar; progresso e tempo restante andam.
+
+**Pulsar independente (2026-12-15).** Saíram o script de sincronização e as menções a outros projetos;
+`LICENSE`: todos os direitos reservados. O núcleo antigo, que ainda trazia código MIT, foi substituído
+pelo `Pulsar.Engine` no mesmo dia (acima).
 
 **Desempenho e proteção da fresa (2026-12-14).** `UiCoalescer` em 4005d23; o resto num commit
 próprio, separado do commit do mapa com a fresa (abaixo):
@@ -234,8 +270,8 @@ direção visual: aprofundar o retrowave existente).
   as duas caches · `31615b4` **SP2**: carga assíncrona — `ParseFile` é puro e roda no pool,
   `LoadPathAsync` aplica tudo na UI; `LoadPath` sincrono fica para captura/testes.
 - **Fase 2 fechada — verificação final executada:** build sem erros; 229+1 Core, 12 App,
-  593 do núcleo Grbl, 9 legacy; capturas "depois" completas (20, espelhando o "antes") em
-  `artifacts/shots/after/`. Pendências no núcleo Grbl: S3 error:N
+  593 do núcleo antigo, 9 legacy; capturas "depois" completas (20, espelhando o "antes") em
+  `artifacts/shots/after/`. Pendências no núcleo antigo (resolvidas pelo motor novo): S3 error:N
   silencioso, S4 linha ≥126, O7 cache de MinHeight/MaxHeight.
 - **Próximo — Fase 3 (visual por telas, refinamento; não é defeito):** MillView por estado
   (pronto → executando → evento), barra de status com severidade (o canal `_status` precisa
@@ -256,7 +292,7 @@ direção visual: aprofundar o retrowave existente).
 
 ### Fases 0 e 1 — fundação e ingestão (histórico)
 
-- SDK .NET 10.0.403 (`global.json`), solução com Core/App/Cli, suíte do núcleo Grbl (593 testes).
+- SDK .NET 10.0.403 (`global.json`), solução com Core/App/Cli, suíte do núcleo de comunicação (593 testes, removida com ele).
 - Parsers Gerber/Excellon, geometria sobre Clipper2, `BoardImport`, `KiCadCli`, `.pulsar`, CLI de import.
 - Perfil da máquina em `docs/machine/ttc450-pro.json`.
 
@@ -444,12 +480,12 @@ direção visual: aprofundar o retrowave existente).
 - **CH340 × `System.IO.Ports` (causa raiz dos `Fatal Error`).** O driver CH340 3.9.2024.9 responde
   leituras assíncronas pendentes com 0 bytes e o `SerialStream` traduz isso em
   `IOException: The I/O operation has been aborted...`; a sessão abria e caía logo depois (o
-  loop de reconexão só mascarava o sintoma). O núcleo Grbl agora abre a serial com
+  loop de reconexão só mascarava o sintoma). O núcleo de comunicação passou a abrir a serial com
   `ReadTimeout` finito (100 ms) e lê por um `LineReader` **síncrono** numa thread própria, que
   entrega linhas completas ao work loop por `Channel`. Validado na TTC450 real: 114 status reports
   em 12 s sem queda, `Idle` na UI, sem `Fatal`/`Porta reaberta`; fechar o app com a máquina
   conectada encerra o processo com código 0 e libera COM7. Referência: dotnet/runtime#113296
-  (driver 3.9.2024.9). Correção em `src/Pulsar.Grbl/Communication/Machine.cs`. Alternativa de
+  (driver 3.9.2024.9). O `Pulsar.Engine` mantém a leitura síncrona (`Transport/Links.cs`). Alternativa de
   bancada: driver CH340 3.7.2022.1.
 - Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
   falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
@@ -489,14 +525,14 @@ direção visual: aprofundar o retrowave existente).
   (sanitizador + preflight); gate "parou cortando ⇒ homing" armado no Stop; re-mill valida o
   movimento emitido, não só a área. P1s fechados: simulador não vaza para a conexão real,
   spindle funciona no sim, app sobrevive a exceção de comando (DRO/emergência vivas).
-- `tests/Pulsar.App.Tests` entra no `Pulsar.sln` (fakes do Pulsar.Grbl.Tests por link de fonte).
+- `tests/Pulsar.App.Tests` entra no `Pulsar.sln` (hoje contra o `Pulsar.Sim`).
 
 ## Testes
 
 - `Pulsar.Core.Tests`: 229 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 12 verdes — gates
   de Stop (T6 + M5 best-effort), simulador (T2/T5), ciclo de vida do arquivo (T3/S12/V2),
   pausa fantasma do SetFile (V4, provada vermelha sem o fix) e a carga assíncrona (SP2);
-  FakeGrbl do Pulsar.Grbl.Tests ligado por fonte, conecta por `MachineService.Connect(MachineSettings)`
+  um GRBL falso de loopback (hoje o `Pulsar.Sim`), conectado por `MachineService.Connect`
   no loopback TCP (esperar `Status == Idle` após conectar, senão o banner assíncrono abandona
   o `$H`). Testes do núcleo de comunicação: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
@@ -510,7 +546,7 @@ direção visual: aprofundar o retrowave existente).
    ferramenta e restaurar sessão.
 5. **Auditoria de layout**: 1280×800, 1920×1080 e 4K; DPI 100/125/150/200%; texto cortado,
    sobreposição, alvos < 32px, ordem de tab, `AutomationProperties.Name`, contraste e textos +30%.
-6. Migrar o `MachineService` para os controladores do núcleo de comunicação (probe/fresa/troca) —
+6. (Feito com o `Pulsar.Engine`, ADR 0006.) Antes: migrar o `MachineService` para os controladores do núcleo —
    hoje ele usa `Machine` direto e reimplementa parte do probe.
 7. Gerber opcional para desenhar o cobre e o contorno real da placa no viewport (hoje é o envelope
    do G-code, não a silhueta da PCB).
@@ -546,7 +582,7 @@ $p = Start-Process -FilePath src\Pulsar.App\bin\Debug\net10.0-windows\Pulsar.App
 
 - Nenhum. GitHub/`gh` não é necessário (trabalho local).
 - TTC450 conectada em COM7; conexão e ciclo abrir/fechar validados. Testes de máquina sem hardware
-  continuam usando `FakeGrbl`.
+  usam o `Pulsar.Sim`.
 
 ## Origem dos arquivos
 

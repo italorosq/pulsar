@@ -1,11 +1,5 @@
 # Avisos de terceiros
 
-## Código sob a Licença MIT
-
-Parte do código em `src/Pulsar.Grbl` é distribuída sob a Licença MIT,
-Copyright (c) 2018 Martin Pittermann e Copyright (c) 2026 Thomer Gil.
-O texto completo da licença está em `src/Pulsar.Grbl/LICENSE`.
-
 ## Fontes (SIL Open Font License 1.1)
 
 - **Instrument Sans** — © Instrument, SIL OFL 1.1. `src/Pulsar.App/Assets/Fonts/InstrumentSans-OFL.txt`.
