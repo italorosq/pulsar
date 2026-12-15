@@ -192,7 +192,8 @@ public partial class MainViewModel : ObservableObject
         // novo, ~100-200 chamadas/s. Coalescido num timer de 200 ms.
         Machine.PropertyChanged += (_, _) => ScheduleShellRefresh();
 
-        AppServices.Machine.Changed += OnServiceChanged;
+        _serviceChanged = new UiCoalescer(ScheduleShellRefresh);
+        AppServices.Machine.Changed += _serviceChanged.Request;
 
         Cam.PropertyChanged += (_, e) =>
         {
@@ -293,13 +294,8 @@ public partial class MainViewModel : ObservableObject
             : HasNextStep ? "Avançar: " + Steps[index + 1].Label : "";
     }
 
-    private void OnServiceChanged()
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null) return;
-
-        dispatcher.BeginInvoke(ScheduleShellRefresh);
-    }
+    /// <summary>O Changed do serviço chega a cada "ok" do stream: um pedido pendente por vez.</summary>
+    private readonly UiCoalescer _serviceChanged;
 
     /// <summary>O5: reagrupa a rajada de PropertyChanged/Changed num único refresh a cada 200 ms.</summary>
     private void ScheduleShellRefresh()

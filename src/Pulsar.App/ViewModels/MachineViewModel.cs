@@ -217,7 +217,8 @@ public partial class MachineViewModel : ObservableObject
     public MachineViewModel(Action<string> status)
     {
         _status = status;
-        _service.Changed += OnChanged;
+        _refresh = new UiCoalescer(RefreshFromMachine);
+        _service.Changed += _refresh.Request;
         _service.Message += AppendLog;
         _service.ToolChangePaused += OnToolChangePaused;
         _service.ProgramPauseDetected += OnProgramPause;
@@ -225,91 +226,88 @@ public partial class MachineViewModel : ObservableObject
         RefreshPorts();
     }
 
-    private void OnChanged()
+    /// <summary>Um refresh pendente por vez: o serviço ergue Changed a cada "ok" durante o stream.</summary>
+    private readonly UiCoalescer _refresh;
+
+    private void RefreshFromMachine()
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
+        var machine = _service.Machine;
+        Connected = _service.IsConnected;
 
-        dispatcher.BeginInvoke(() =>
+        IsZeroX = _service.ZeroXSet;
+        IsZeroY = _service.ZeroYSet;
+        IsZeroZ = _service.ZeroZSet;
+        OnPropertyChanged(nameof(HasSavedZero));
+        OnPropertyChanged(nameof(SavedZeroX));
+        OnPropertyChanged(nameof(SavedZeroY));
+        OnPropertyChanged(nameof(SavedZeroZ));
+        OnPropertyChanged(nameof(SavedZeroStatus));
+        FeedOverride = _service.FeedOverride;
+        RapidOverride = _service.RapidOverride;
+
+        if (!_service.IsConnected)
         {
-            var machine = _service.Machine;
-            Connected = _service.IsConnected;
-
-            IsZeroX = _service.ZeroXSet;
-            IsZeroY = _service.ZeroYSet;
-            IsZeroZ = _service.ZeroZSet;
-            OnPropertyChanged(nameof(HasSavedZero));
-            OnPropertyChanged(nameof(SavedZeroX));
-            OnPropertyChanged(nameof(SavedZeroY));
-            OnPropertyChanged(nameof(SavedZeroZ));
-            OnPropertyChanged(nameof(SavedZeroStatus));
-            FeedOverride = _service.FeedOverride;
-            RapidOverride = _service.RapidOverride;
-
-            if (!_service.IsConnected)
-            {
-                Status = "Desconectado";
-                ProbeState = "Probe: sem leitura";
-                IsHomed = false;
-                ProgressActive = false;
-                UpdateEstimate();
-                return;
-            }
-
-            Status = _service.IsSimulation ? _service.Status + " (simulador)" : _service.Status;
-            if (machine is null) return;
-            var p = machine.WorkPosition;
-            PosX = p.X;
-            PosY = p.Y;
-            PosZ = p.Z;
-            var m = machine.MachinePosition;
-            MachinePosX = m.X;
-            MachinePosY = m.Y;
-            MachinePosZ = m.Z;
-            FeedRate = machine.FeedRateRealtime;
-            LineTotal = _lines?.Count ?? machine.File.Count;
-            ProgressActive = MachineWait.GetActivity(machine) is MachineActivity.Running or MachineActivity.Hold
-                || machine.FilePosition > 0;
-
-            if (_lines is not null && _timeline is not null)
-            {
-                if (machine.TopSpeeds != _timelineTopSpeeds)
-                {
-                    _timelineTopSpeeds = machine.TopSpeeds;
-                    _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
-                }
-
-                _jobPosition = _timeline.Locate(new GrblVector3(p.X, p.Y, p.Z), _jobPosition, machine.FilePosition);
-                LineCurrent = Math.Clamp(_jobPosition.Line, 0, LineTotal);
-                JobProgress = _timeline.FractionDone(_jobPosition);
-            }
-            else
-            {
-                LineCurrent = machine.FilePosition;
-                JobProgress = machine.File.Count == 0
-                    ? 0
-                    : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
-            }
-
-            IsHomed = machine.IsHomed;
-            ProbeState = machine.PinStateProbe ? "Probe: fechado (encostado)" : "Probe: aberto";
-
-            // Fim do arquivo: sem isso o app fica para sempre em "executando", com a barra cheia e a
-            // ferramenta marcada como atual.
-            if (!_jobCompleted && ProgressActive && machine.File.Count > 0
-                && machine.FilePosition >= machine.File.Count
-                && MachineWait.GetActivity(machine) == MachineActivity.Idle)
-            {
-                _jobCompleted = true;
-                ProgressActive = false;
-                JobProgress = 1;
-                // O spindle é ligado à mão: o fim do job não o desliga, então o lembrete é obrigatório.
-                ToolZeroRequiredForNextJob = true;
-                _status("Job concluído. Desligue o spindle. Próximo arquivo: Ir para troca → trocar a fresa → Zerar com a bolacha.");
-            }
-
+            Status = "Desconectado";
+            ProbeState = "Probe: sem leitura";
+            IsHomed = false;
+            ProgressActive = false;
             UpdateEstimate();
-        });
+            return;
+        }
+
+        Status = _service.IsSimulation ? _service.Status + " (simulador)" : _service.Status;
+        if (machine is null) return;
+        var p = machine.WorkPosition;
+        PosX = p.X;
+        PosY = p.Y;
+        PosZ = p.Z;
+        var m = machine.MachinePosition;
+        MachinePosX = m.X;
+        MachinePosY = m.Y;
+        MachinePosZ = m.Z;
+        FeedRate = machine.FeedRateRealtime;
+        LineTotal = _lines?.Count ?? machine.File.Count;
+        ProgressActive = MachineWait.GetActivity(machine) is MachineActivity.Running or MachineActivity.Hold
+            || machine.FilePosition > 0;
+
+        if (_lines is not null && _timeline is not null)
+        {
+            if (machine.TopSpeeds != _timelineTopSpeeds)
+            {
+                _timelineTopSpeeds = machine.TopSpeeds;
+                _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
+            }
+
+            _jobPosition = _timeline.Locate(new GrblVector3(p.X, p.Y, p.Z), _jobPosition, machine.FilePosition);
+            LineCurrent = Math.Clamp(_jobPosition.Line, 0, LineTotal);
+            JobProgress = _timeline.FractionDone(_jobPosition);
+        }
+        else
+        {
+            LineCurrent = machine.FilePosition;
+            JobProgress = machine.File.Count == 0
+                ? 0
+                : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
+        }
+
+        IsHomed = machine.IsHomed;
+        ProbeState = machine.PinStateProbe ? "Probe: fechado (encostado)" : "Probe: aberto";
+
+        // Fim do arquivo: sem isso o app fica para sempre em "executando", com a barra cheia e a
+        // ferramenta marcada como atual.
+        if (!_jobCompleted && ProgressActive && machine.File.Count > 0
+            && machine.FilePosition >= machine.File.Count
+            && MachineWait.GetActivity(machine) == MachineActivity.Idle)
+        {
+            _jobCompleted = true;
+            ProgressActive = false;
+            JobProgress = 1;
+            // O spindle é ligado à mão: o fim do job não o desliga, então o lembrete é obrigatório.
+            ToolZeroRequiredForNextJob = true;
+            _status("Job concluído. Desligue o spindle. Próximo arquivo: Ir para troca → trocar a fresa → Zerar com a bolacha.");
+        }
+
+        UpdateEstimate();
     }
 
     private void AppendLog(string message)

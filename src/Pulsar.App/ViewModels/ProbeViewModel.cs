@@ -115,7 +115,8 @@ public partial class ProbeViewModel : ObservableObject
     public ProbeViewModel()
     {
         _service.StopRequested += OnStopRequested;
-        _service.Changed += OnMachineChanged;
+        _machineChanged = new UiCoalescer(UpdateWorkflowStatus);
+        _service.Changed += _machineChanged.Request;
         SubSteps.Add(new SubStepItem { Number = 1, Title = "Homing", Hint = "Máquina → Homing. As posições são guardadas em coordenadas de máquina." });
         SubSteps.Add(new SubStepItem { Number = 2, Title = "Localizar a placa", Hint = "Sem fresa, apalpador 2–4 mm acima do cobre perto do centro → Localizar. Ou zere X/Y à mão em Origem." });
         SubSteps.Add(new SubStepItem { Number = 3, Title = "Ponto de referência", Hint = "Uma sobra de cobre dentro da área: é ali que a bolacha vai ficar." });
@@ -202,17 +203,8 @@ public partial class ProbeViewModel : ObservableObject
         UpdateWorkflowStatus();
     }
 
-    private void OnMachineChanged()
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
-        {
-            UpdateWorkflowStatus();
-            return;
-        }
-
-        dispatcher.BeginInvoke(UpdateWorkflowStatus);
-    }
+    /// <summary>O Changed do serviço chega a cada "ok" do stream: um refresh pendente por vez.</summary>
+    private readonly UiCoalescer _machineChanged;
 
     private void OnStopRequested()
     {
