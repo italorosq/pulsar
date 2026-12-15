@@ -98,7 +98,8 @@ public sealed class PulsarIcon : FrameworkElement
             LineJoin = PenLineJoin.Round,
         };
 
-        pen.Freeze();
+        // O pincel do tema é ligado à paleta: não congela.
+        if (pen.CanFreeze) pen.Freeze();
         dc.DrawGeometry(null, pen, geometry);
     }
 

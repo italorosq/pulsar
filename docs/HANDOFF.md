@@ -3,6 +3,27 @@
 Atualize este arquivo ao fim de cada fase e antes de qualquer tarefa longa.
 Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo e o `AGENTS.md`.
 
+## Visual Cometa / cyberpunk (2026-12-14, branch `feat/visual-pulsar`)
+
+Só interface; nada de máquina, CAM ou `coppercli.Core`. Desenho aprovado:
+<https://claude.ai/artifact/UMHYWXzjwLH87SVPLP6faz> (página "Final").
+
+- Temas Sódio (padrão), Neon, Cometa e Claro em `Themes/ThemePalette.cs`; os pincéis são ligados à
+  paleta, o botão no topo troca na hora e grava em `%APPDATA%\Pulsar\theme.txt`
+  (`PULSAR_THEME` força um tema nas capturas). Desenho por código ouve `ThemePalette.Changed`.
+- Marca "estrela de pulso" (`Pulsar.Mark.xaml`, `scripts/make-icon.py`); fontes Chakra Petch,
+  Share Tech Mono e Pulsar Display (instâncias da Orbitron), todas OFL.
+- Controles novos: `ChamferBorder`, `NightScene` (tela inicial), `PulsarDial` (Executar).
+  Perfis em ondas sob a matriz do mapa; linha de pulso em batimentos.
+- Viewport: placa de cobre com o sulco por onde a fresa passa (`ViewportView.Copper.cs`), estrela de
+  pulso como fresa. Largura do sulco é aproximada (0,45 mm; 1,6 mm abaixo de 0,5 mm de fundo).
+- Faltam do desenho: cantos cortados nos painéis, ondas na fila do job, névoa/grade em perspectiva.
+- **Junta com o ADR 0005 (mapa com a fresa), feito em paralelo no `main`:** espere conflito em
+  `PulseLine.cs` (ficar com os batimentos daqui) e confira `ViewportView.xaml.cs`, `MillView.xaml`,
+  `MainWindow.xaml.cs` e este arquivo.
+- Falta: conferir na tela os caminhos com máquina ligada (o mostrador só foi visto a 0 %, na troca
+  de ferramenta) e decidir se os painéis laterais também ganham cantos cortados.
+
 ## Fase atual
 
 **Pulsar independente (2026-12-15).** O núcleo de controle da GRBL virou `src/Pulsar.Grbl` (testes em

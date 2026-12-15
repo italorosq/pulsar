@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Pulsar.App.Controls"
         xmlns:views="clr-namespace:Pulsar.App.Views"
+        xmlns:theme="clr-namespace:Pulsar.App.Themes"
         Title="Pulsar"
         Height="900" Width="1440"
         MinHeight="760" MinWidth="1180"
@@ -15,7 +16,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="46" />
-            <RowDefinition Height="3" />
+            <RowDefinition Height="18" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition x:Name="ReadoutRow" Height="64" />
@@ -35,9 +36,9 @@
                         Command="{Binding NavigateCommand}" CommandParameter="home" ToolTip="Tela inicial"
                         AutomationProperties.Name="Tela inicial">
                     <StackPanel Orientation="Horizontal">
-                        <controls:PulsarIcon Icon="pulso" Size="20" />
-                        <TextBlock Text="Pulsar" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"
-                                   VerticalAlignment="Center" />
+                        <Image Source="{StaticResource Brand.Mark}" Width="24" Height="24" />
+                        <TextBlock Text="PULSAR" FontFamily="{StaticResource Font.Display}" FontWeight="Bold" FontSize="13"
+                                   Margin="9,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
 
@@ -73,15 +74,19 @@
                                     </ControlTemplate>
                                 </Button.Template>
                                 <StackPanel Orientation="Horizontal">
-                                    <Border x:Name="Index" Width="18" Height="18" CornerRadius="{StaticResource Corner.Control}"
-                                            Background="Transparent"
-                                            BorderBrush="{StaticResource Brush.LineHi}" BorderThickness="1"
-                                            VerticalAlignment="Center">
+                                    <Grid Width="20" Height="17" VerticalAlignment="Center">
+                                        <Border x:Name="Index" Background="Transparent"
+                                                BorderBrush="{StaticResource Brush.LineHi}" BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5">
+                                            <Border.RenderTransform>
+                                                <SkewTransform AngleX="-18" />
+                                            </Border.RenderTransform>
+                                        </Border>
                                         <TextBlock x:Name="Number" Text="{Binding Number}"
                                                    FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource Size.Micro}"
                                                    Foreground="{StaticResource Brush.TextDim}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
+                                    </Grid>
                                     <TextBlock x:Name="Label" Text="{Binding Label}" Margin="7,0,0,0"
                                                VerticalAlignment="Center" FontSize="{StaticResource Size.Nav}"
                                                Foreground="{StaticResource Brush.TextDim}" />
@@ -208,6 +213,19 @@
                             </TextBlock>
                         </StackPanel>
                     </Border>
+                    </Button>
+
+                    <Button Style="{StaticResource BtnIcon}" Margin="0,0,2,0"
+                            Command="{Binding CycleCommand, Source={x:Static theme:ThemePalette.Current}}"
+                            AutomationProperties.Name="Trocar tema">
+                        <Button.ToolTip>
+                            <TextBlock Text="{Binding Name, Source={x:Static theme:ThemePalette.Current}, StringFormat=Tema {0}. Clique para trocar.}"
+                                       Foreground="Black" />
+                        </Button.ToolTip>
+                        <Grid Width="14" Height="14">
+                            <Path Data="M7,0 L14,7 L7,7 L0,7 Z" Fill="{StaticResource Brush.Accent}" />
+                            <Path Data="M0,7 L14,7 L7,14 Z" Fill="{StaticResource Brush.Cyan}" />
+                        </Grid>
                     </Button>
 
                     <Button Style="{StaticResource BtnIcon}" Margin="0,0,6,0" ToolTip="Configurações"

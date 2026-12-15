@@ -1,100 +1,103 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                    xmlns:theme="clr-namespace:Pulsar.App.Themes">
 
-    <!-- Identidade Pulsar — instrumento de bancada.
-         Grafite quase preto, acento COBRE (o material que a máquina corta). Verde só para estado OK,
-         âmbar para pausa, vermelho reservado a alarme e parada. Logo, fontes e ícones vêm da folha de
-         identidade (Downloads\visual); o ouro da folha virou cobre. Um só lugar para cor, tipo,
-         espaçamento e raio: as telas não escrevem cor literal. -->
+    <!-- Identidade Pulsar: o segundo app da Cometa. Âmbar e azul da casa, a noite de sódio e neon
+         (cyberpunk) e o pulsar como assinatura. A marca é a "estrela de pulso". Quatro temas trocam
+         só cores (ThemePalette); os valores abaixo são o tema padrão, Sódio, e os pincéis ficam
+         ligados à paleta para a troca valer na hora. Verde só para OK, âmbar/laranja para atenção,
+         vermelho reservado a alarme e parada. As telas não escrevem cor literal. -->
 
-    <!-- Neutros (grafite, levemente quente) -->
-    <Color x:Key="Color.Bg0">#0E0F10</Color>
-    <Color x:Key="Color.Bg1">#141618</Color>
-    <Color x:Key="Color.Bg2">#1B1E21</Color>
-    <Color x:Key="Color.Line">#2A2E33</Color>
-    <Color x:Key="Color.LineHi">#3D434A</Color>
-    <Color x:Key="Color.Text">#ECE8E1</Color>
-    <Color x:Key="Color.TextDim">#9A9893</Color>
-    <!-- ≥ 4,5:1 sobre o Bg2 para os rótulos pequenos (AA). -->
-    <Color x:Key="Color.TextLow">#A3A09A</Color>
+    <Color x:Key="Color.Bg0">#0B0E18</Color>
+    <Color x:Key="Color.Bg1">#121728</Color>
+    <Color x:Key="Color.Bg2">#1A2036</Color>
+    <Color x:Key="Color.Rail">#070912</Color>
+    <Color x:Key="Color.Line">#27304A</Color>
+    <Color x:Key="Color.LineHi">#3E5A80</Color>
+    <Color x:Key="Color.Text">#E8E4DA</Color>
+    <Color x:Key="Color.Strong">#FAF6EC</Color>
+    <Color x:Key="Color.TextDim">#9AA6C0</Color>
+    <Color x:Key="Color.TextLow">#A6B0C6</Color>
+    <Color x:Key="Color.Accent">#F7B22B</Color>
+    <Color x:Key="Color.AccentHi">#FFC65C</Color>
+    <Color x:Key="Color.AccentLo">#6B4E12</Color>
+    <Color x:Key="Color.OnAccent">#14100A</Color>
+    <Color x:Key="Color.Cyan">#2DE2E6</Color>
+    <Color x:Key="Color.Violet">#8FA3C8</Color>
+    <Color x:Key="Color.Ok">#5CD68D</Color>
+    <Color x:Key="Color.Warn">#FFA92E</Color>
+    <Color x:Key="Color.Danger">#FF4D4D</Color>
+    <Color x:Key="Color.DangerHi">#FF7070</Color>
+    <Color x:Key="Color.DangerLo">#C93434</Color>
+    <Color x:Key="Color.Isolation">#F7B22B</Color>
+    <Color x:Key="Color.Drill">#FAF6EC</Color>
+    <Color x:Key="Color.Contour">#2DE2E6</Color>
+    <Color x:Key="Color.Map.Low">#2DE2E6</Color>
+    <Color x:Key="Color.Map.Mid">#FAF6EC</Color>
+    <Color x:Key="Color.Map.High">#F7B22B</Color>
+    <Color x:Key="Color.State.Idle">#5CD68D</Color>
+    <Color x:Key="Color.State.Running">#2DE2E6</Color>
+    <Color x:Key="Color.State.Hold">#FFA92E</Color>
+    <Color x:Key="Color.State.Alarm">#FF4D4D</Color>
+    <Color x:Key="Color.State.Disconnected">#3E5A80</Color>
+    <Color x:Key="Color.Neon">#FF4FA8</Color>
+    <Color x:Key="Color.Haze">#FF7A29</Color>
+    <Color x:Key="Color.Sky0">#05060D</Color>
+    <Color x:Key="Color.Sky1">#141226</Color>
+    <Color x:Key="Color.Sky2">#5A2A2E</Color>
+    <Color x:Key="Color.Sky3">#8A3D22</Color>
+    <Color x:Key="Color.City1">#1B1526</Color>
+    <Color x:Key="Color.City2">#0A0C16</Color>
+    <Color x:Key="Color.Wave">#CFE9F5</Color>
+    <Color x:Key="Color.Rain">#BFE6FF</Color>
 
-    <!-- Acento cobre -->
-    <Color x:Key="Color.Accent">#C8783E</Color>
-    <Color x:Key="Color.AccentHi">#E0935C</Color>
-    <Color x:Key="Color.AccentLo">#8E522A</Color>
-    <Color x:Key="Color.OnAccent">#1A0F07</Color>
+    <SolidColorBrush x:Key="Brush.Bg0" Color="{Binding Path=[Bg0], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Bg1" Color="{Binding Path=[Bg1], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Bg2" Color="{Binding Path=[Bg2], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Rail" Color="{Binding Path=[Rail], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Line" Color="{Binding Path=[Line], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.LineHi" Color="{Binding Path=[LineHi], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Text" Color="{Binding Path=[Text], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Strong" Color="{Binding Path=[Strong], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.TextDim" Color="{Binding Path=[TextDim], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.TextLow" Color="{Binding Path=[TextLow], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Accent" Color="{Binding Path=[Accent], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.AccentHi" Color="{Binding Path=[AccentHi], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.AccentLo" Color="{Binding Path=[AccentLo], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="{Binding Path=[OnAccent], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Cyan" Color="{Binding Path=[Cyan], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Violet" Color="{Binding Path=[Violet], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Ok" Color="{Binding Path=[Ok], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Warn" Color="{Binding Path=[Warn], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Danger" Color="{Binding Path=[Danger], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.DangerHi" Color="{Binding Path=[DangerHi], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.DangerLo" Color="{Binding Path=[DangerLo], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Isolation" Color="{Binding Path=[Isolation], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Drill" Color="{Binding Path=[Drill], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Contour" Color="{Binding Path=[Contour], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.State.Idle" Color="{Binding Path=[State.Idle], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.State.Running" Color="{Binding Path=[State.Running], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.State.Hold" Color="{Binding Path=[State.Hold], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.State.Alarm" Color="{Binding Path=[State.Alarm], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.State.Disconnected" Color="{Binding Path=[State.Disconnected], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Neon" Color="{Binding Path=[Neon], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Haze" Color="{Binding Path=[Haze], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Wave" Color="{Binding Path=[Wave], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Brush.Rain" Color="{Binding Path=[Rain], Source={x:Static theme:ThemePalette.Current}}" />
 
-    <!-- Tons de apoio (sem neon): cobre claro e aço. Mantêm as chaves antigas Cyan/Violet. -->
-    <Color x:Key="Color.Cyan">#E3B07F</Color>
-    <Color x:Key="Color.Violet">#8FA3B8</Color>
-
-    <!-- Estado -->
-    <Color x:Key="Color.Ok">#4CB86A</Color>
-    <Color x:Key="Color.Warn">#D9A13A</Color>
-    <Color x:Key="Color.Danger">#E5483E</Color>
-    <Color x:Key="Color.DangerHi">#F2675E</Color>
-    <Color x:Key="Color.DangerLo">#B8322A</Color>
-
-    <!-- Processo: cobre (isolamento), osso (furação), aço (contorno) -->
-    <Color x:Key="Color.Isolation">#C8783E</Color>
-    <Color x:Key="Color.Drill">#D9D2C5</Color>
-    <Color x:Key="Color.Contour">#8FA3B8</Color>
-
-    <!-- Mapa de altura: aço (baixo) → osso → cobre (alto) -->
-    <Color x:Key="Color.Map.Low">#4F7A99</Color>
-    <Color x:Key="Color.Map.Mid">#D9D2C5</Color>
-    <Color x:Key="Color.Map.High">#C8783E</Color>
-
-    <!-- Estado da máquina: um mapa só, lido pelo chip, pela PulseLine e pelos cards de evento. -->
-    <Color x:Key="Color.State.Idle">#4CB86A</Color>
-    <Color x:Key="Color.State.Running">#C8783E</Color>
-    <Color x:Key="Color.State.Hold">#D9A13A</Color>
-    <Color x:Key="Color.State.Alarm">#E5483E</Color>
-    <Color x:Key="Color.State.Disconnected">#3D434A</Color>
-
-    <SolidColorBrush x:Key="Brush.Bg0" Color="{StaticResource Color.Bg0}" />
-    <SolidColorBrush x:Key="Brush.Bg1" Color="{StaticResource Color.Bg1}" />
-    <SolidColorBrush x:Key="Brush.Bg2" Color="{StaticResource Color.Bg2}" />
-    <SolidColorBrush x:Key="Brush.Line" Color="{StaticResource Color.Line}" />
-    <SolidColorBrush x:Key="Brush.LineHi" Color="{StaticResource Color.LineHi}" />
-    <SolidColorBrush x:Key="Brush.Text" Color="{StaticResource Color.Text}" />
-    <SolidColorBrush x:Key="Brush.TextDim" Color="{StaticResource Color.TextDim}" />
-    <SolidColorBrush x:Key="Brush.TextLow" Color="{StaticResource Color.TextLow}" />
-    <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
-    <SolidColorBrush x:Key="Brush.AccentHi" Color="{StaticResource Color.AccentHi}" />
-    <SolidColorBrush x:Key="Brush.AccentLo" Color="{StaticResource Color.AccentLo}" />
-    <SolidColorBrush x:Key="Brush.Cyan" Color="{StaticResource Color.Cyan}" />
-    <SolidColorBrush x:Key="Brush.Violet" Color="{StaticResource Color.Violet}" />
-    <SolidColorBrush x:Key="Brush.Ok" Color="{StaticResource Color.Ok}" />
-    <SolidColorBrush x:Key="Brush.Warn" Color="{StaticResource Color.Warn}" />
-    <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
-
-    <SolidColorBrush x:Key="Brush.Isolation" Color="{StaticResource Color.Isolation}" />
-    <SolidColorBrush x:Key="Brush.Drill" Color="{StaticResource Color.Drill}" />
-    <SolidColorBrush x:Key="Brush.Contour" Color="{StaticResource Color.Contour}" />
-
-    <SolidColorBrush x:Key="Brush.DangerHi" Color="{StaticResource Color.DangerHi}" />
-    <SolidColorBrush x:Key="Brush.DangerLo" Color="{StaticResource Color.DangerLo}" />
-
-    <SolidColorBrush x:Key="Brush.State.Idle" Color="{StaticResource Color.State.Idle}" />
-    <SolidColorBrush x:Key="Brush.State.Running" Color="{StaticResource Color.State.Running}" />
-    <SolidColorBrush x:Key="Brush.State.Hold" Color="{StaticResource Color.State.Hold}" />
-    <SolidColorBrush x:Key="Brush.State.Alarm" Color="{StaticResource Color.State.Alarm}" />
-    <SolidColorBrush x:Key="Brush.State.Disconnected" Color="{StaticResource Color.State.Disconnected}" />
-
-    <!-- Antigo gradiente de destaque: agora é cobre sólido (nada de faixa colorida). -->
-    <SolidColorBrush x:Key="Brush.AccentGradient" Color="{StaticResource Color.Accent}" />
+    <!-- Antigo gradiente de destaque: agora é o acento sólido. -->
+    <SolidColorBrush x:Key="Brush.AccentGradient" Color="{Binding Path=[Accent], Source={x:Static theme:ThemePalette.Current}}" />
 
     <SolidColorBrush x:Key="Brush.Transparent" Color="Transparent" />
-    <SolidColorBrush x:Key="Brush.OnAccent" Color="{StaticResource Color.OnAccent}" />
 
-    <!-- Ícones de traço da folha: Primary usa o texto, Accent usa o cobre. -->
-    <SolidColorBrush x:Key="Icon.Primary" Color="{StaticResource Color.Text}" />
-    <SolidColorBrush x:Key="Icon.Accent" Color="{StaticResource Color.Accent}" />
+    <!-- Ícones de traço: Primary usa o texto, Accent usa o acento. -->
+    <SolidColorBrush x:Key="Icon.Primary" Color="{Binding Path=[Text], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Icon.Accent" Color="{Binding Path=[Accent], Source={x:Static theme:ThemePalette.Current}}" />
 
-    <FontFamily x:Key="Font.Ui">/Assets/Fonts/#Instrument Sans</FontFamily>
-    <FontFamily x:Key="Font.Mono">/Assets/Fonts/#Martian Mono</FontFamily>
+    <FontFamily x:Key="Font.Ui">/Assets/Fonts/#Chakra Petch</FontFamily>
+    <FontFamily x:Key="Font.Mono">/Assets/Fonts/#Share Tech Mono</FontFamily>
+    <FontFamily x:Key="Font.Display">/Assets/Fonts/#Pulsar Display</FontFamily>
 
     <!-- Escala tipográfica: micro (rótulo de seção), label, corpo, seção, título, métrica, DRO. -->
     <sys:Double x:Key="Size.Micro">10.5</sys:Double>

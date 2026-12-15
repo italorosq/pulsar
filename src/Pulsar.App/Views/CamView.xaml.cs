@@ -36,9 +36,12 @@ public partial class CamView : UserControl
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) => { Attach(); Draw(); };
         Unloaded += (_, _) => Detach();
+        WeakEventManager<Themes.ThemePalette, EventArgs>.AddHandler(Themes.ThemePalette.Current, nameof(Themes.ThemePalette.Changed), OnThemeChanged);
         Preview.SizeChanged += (_, _) => Draw();
         Drop += OnDrop;
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => Draw();
 
     private void Attach()
     {

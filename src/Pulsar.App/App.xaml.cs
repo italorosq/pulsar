@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Pulsar.App.Services;
+using Pulsar.App.Themes;
 using Pulsar.App.ViewModels;
 
 namespace Pulsar.App;
@@ -76,6 +77,8 @@ public partial class App : Application
         };
 
         RenderOptions.ProcessRenderMode = gpu ? RenderMode.Default : RenderMode.SoftwareOnly;
+
+        ThemePalette.Current.Apply(ThemePalette.LoadSaved());
 
         var viewModel = new MainViewModel();
         var window = new MainWindow(viewModel);

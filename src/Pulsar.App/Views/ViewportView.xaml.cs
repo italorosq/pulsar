@@ -108,6 +108,8 @@ public partial class ViewportView : UserControl
     {
         InitializeComponent();
 
+        Themes.ThemePalette.Current.Changed += OnThemeChanged;
+
         _progressTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
             Interval = TimeSpan.FromMilliseconds(180),
@@ -191,7 +193,7 @@ public partial class ViewportView : UserControl
 
         AddVisual("probe", lines);
 
-        var points = NewLines(Colors.White, 1.6);
+        var points = NewLines(ThemeColor("Color.Strong", Colors.White), 1.6);
         double radius = Math.Clamp(Math.Max(_width, _height) * 0.008, 0.45, 1.2);
         for (int x = 0; x < grid.SizeX; x++)
         {
@@ -329,6 +331,8 @@ public partial class ViewportView : UserControl
 
         _toolMarker = ToolMarker();
         AddVisual("tool", _toolMarker);
+        _toolStar = ToolStar();
+        AddVisual("tool", _toolStar);
 
         UpdatePathLayers();
         UpdateToolMarker();
@@ -480,7 +484,7 @@ public partial class ViewportView : UserControl
             Length = _width,
             Width = _height,
             Height = BoardThicknessMm,
-            Material = new DiffuseMaterial(new SolidColorBrush(ThemeColor("Color.Bg0", Color.FromRgb(0x0E, 0x0F, 0x10)))),
+            Material = BoardMaterial(),
         };
     }
 
@@ -488,6 +492,7 @@ public partial class ViewportView : UserControl
     {
         var gridColor = ThemeColor("Color.Line", Color.FromRgb(0x30, 0x36, 0x3D));
         gridColor.A = 105;
+        if (HasStock) gridColor = Color.FromRgb(0x94, 0x58, 0x2E); // sobre o cobre, quase some (a linha ignora alfa)
         var lines = NewLines(gridColor, 0.65);
 
         for (double x = 0; x <= _width + 1e-6; x += _gridStep)
@@ -564,7 +569,7 @@ public partial class ViewportView : UserControl
 
         if (originX >= 0 && originX <= _width && originY >= 0 && originY <= _height)
         {
-            var origin = NewLines(Colors.White, 1.8);
+            var origin = NewLines(ThemeColor("Color.Strong", Colors.White), 1.8);
             double size = Math.Clamp(Math.Max(_width, _height) * 0.012, 0.8, 2.2);
             origin.Points.Add(new Point3D(originX - size, originY, 0.024));
             origin.Points.Add(new Point3D(originX + size, originY, 0.024));
@@ -1079,6 +1084,7 @@ public partial class ViewportView : UserControl
         if (_segments.Count == 0) return;
 
         RefreshMapMetrics();
+        AddKerfVisual();
 
         var process = ProcessColor();
         var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
@@ -1177,11 +1183,12 @@ public partial class ViewportView : UserControl
         }
 
         RefreshMapMetrics();
+        AddKerfVisual();
 
         var pendingColor = ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F));
         var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
         rapidColor.A = 125;
-        Color doneColor = Color.FromArgb(132, 0xFF, 0x3D, 0x9A);
+        Color doneColor = ThemeColor("Color.Cyan", PaletteLowFallback);
 
         var pending = new List<Point3D>();
         var feedLinks = new List<Point3D>();
@@ -1366,6 +1373,7 @@ public partial class ViewportView : UserControl
         _toolMarkerVisual = _toolMarker;
 
         var points = new Point3DCollection(52);
+        if (_toolStar is not null) _toolStar.Transform = new ScaleTransform3D(0, 0, 0);
         if (!visible || position is not Point3D tool)
         {
             _toolMarker.Points = points;
@@ -1392,14 +1400,10 @@ public partial class ViewportView : UserControl
             points.Add(new Point3D(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle), ringZ));
         }
 
-        // Crosshair makes the current XY position readable in Top view without a giant cone.
-        if (_topView)
+        // De topo, a estrela marca o XY atual (braços finos cruzam no ponto exato).
+        if (_topView && _toolStar is not null)
         {
-            double cross = radius * 1.8;
-            points.Add(new Point3D(center.X - cross, center.Y, ringZ));
-            points.Add(new Point3D(center.X + cross, center.Y, ringZ));
-            points.Add(new Point3D(center.X, center.Y - cross, ringZ));
-            points.Add(new Point3D(center.X, center.Y + cross, ringZ));
+            _toolStar.Transform = new TranslateTransform3D(center.X, center.Y, ringZ + 0.02);
         }
         _toolMarker.Points = points;
     }
@@ -1425,8 +1429,25 @@ public partial class ViewportView : UserControl
         (byte)Math.Clamp(color.G * factor, 0, 255),
         (byte)Math.Clamp(color.B * factor, 0, 255));
 
-    private Color ThemeColor(string key, Color fallback) =>
-        TryFindResource(key) is SolidColorBrush brush ? brush.Color : fallback;
+    private Color ThemeColor(string key, Color fallback) => TryFindResource(key) switch
+    {
+        Color color => color,
+        SolidColorBrush brush => brush.Color,
+        _ => fallback,
+    };
+
+    /// <summary>Troca de tema: descarta o que foi pintado com as cores antigas e remonta a cena.</summary>
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        _heightPalette = null;
+        _heightGradient = null;
+        _chipActive = null;
+
+        if (_viewModel is null) return;
+
+        BuildScene();
+        if (_mapMode) BuildMap2D();
+    }
 
     private SolidColorBrush ThemeBrush(string key, Color fallback)
     {

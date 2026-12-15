@@ -22,7 +22,10 @@ public partial class ProbeView : UserControl
         };
         SizeChanged += (_, _) => DrawMap();
         Unloaded += (_, _) => Detach();
+        WeakEventManager<Themes.ThemePalette, EventArgs>.AddHandler(Themes.ThemePalette.Current, nameof(Themes.ThemePalette.Changed), OnThemeChanged);
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => DrawMap();
 
     private void Attach()
     {
@@ -119,6 +122,64 @@ public partial class ProbeView : UserControl
                 Map.Children.Add(label);
             }
         }
+
+        if (hasHeights) DrawProfiles(_viewModel!, grid.SizeY * cell, grid.SizeX * cell, min, span);
+    }
+
+    /// <summary>
+    /// Os mesmos pontos vistos de lado: uma onda por fileira em Y, empilhadas de trás para a frente,
+    /// como o registro de um pulsar. Só as fileiras completas entram; é leitura, não substitui a matriz.
+    /// </summary>
+    private void DrawProfiles(ProbeViewModel viewModel, double top, double width, double min, double span)
+    {
+        var grid = viewModel.Grid!;
+        const double gap = 13, amplitude = 26;
+        if (grid.SizeX < 2 || grid.SizeY < 2) return;
+
+        var background = ThemeBrush("Brush.Bg0", Color.FromRgb(0x0B, 0x0E, 0x18));
+        double baseY = top + amplitude + 22;
+        int drawn = 0;
+
+        for (int y = grid.SizeY - 1; y >= 0; y--)
+        {
+            var points = new PointCollection();
+            double sum = 0;
+            for (int x = 0; x < grid.SizeX; x++)
+            {
+                double? height = grid.Points[x, y];
+                if (height is null) break;
+                double ratio = (height.Value - min) / span;
+                sum += ratio;
+                points.Add(new Point((x + 0.5) * width / grid.SizeX, baseY + drawn * gap - ratio * amplitude));
+            }
+
+            if (points.Count < grid.SizeX) continue;
+
+            double floor = baseY + drawn * gap;
+            var area = new PointCollection(points) { new(points[^1].X, floor + 2), new(points[0].X, floor + 2) };
+            Map.Children.Add(new Polygon { Points = area, Fill = background, IsHitTestVisible = false });
+            Map.Children.Add(new Polyline
+            {
+                Points = points,
+                Stroke = new SolidColorBrush(HeightColor(sum / grid.SizeX)),
+                StrokeThickness = 1.5,
+                StrokeLineJoin = PenLineJoin.Round,
+                IsHitTestVisible = false,
+            });
+            drawn++;
+        }
+
+        if (drawn == 0) return;
+
+        var title = new TextBlock
+        {
+            Text = "Perfis por fileira",
+            FontSize = 11,
+            Foreground = ThemeBrush("Brush.TextDim", Colors.Gray),
+        };
+        System.Windows.Controls.Canvas.SetTop(title, top + 6);
+        Map.Children.Add(title);
+        Map.Height = baseY + (drawn - 1) * gap + 6;
     }
 
     private Brush ThemeBrush(string key, Color fallback) =>

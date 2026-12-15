@@ -1,21 +1,23 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:theme="clr-namespace:Pulsar.App.Themes"
+                    xmlns:controls="clr-namespace:Pulsar.App.Controls">
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Tokens.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Aliases para as telas antigas, que ainda usam as chaves antigas. -->
-    <SolidColorBrush x:Key="Bg" Color="{StaticResource Color.Bg0}" />
-    <SolidColorBrush x:Key="Panel" Color="{StaticResource Color.Bg1}" />
-    <SolidColorBrush x:Key="PanelAlt" Color="{StaticResource Color.Bg2}" />
-    <SolidColorBrush x:Key="Border" Color="{StaticResource Color.Line}" />
-    <SolidColorBrush x:Key="Text" Color="{StaticResource Color.Text}" />
-    <SolidColorBrush x:Key="Dim" Color="{StaticResource Color.TextDim}" />
-    <SolidColorBrush x:Key="Accent" Color="{StaticResource Color.Accent}" />
-    <SolidColorBrush x:Key="Success" Color="{StaticResource Color.Ok}" />
-    <SolidColorBrush x:Key="Warning" Color="{StaticResource Color.Warn}" />
-    <SolidColorBrush x:Key="Error" Color="{StaticResource Color.Danger}" />
+    <SolidColorBrush x:Key="Bg" Color="{Binding Path=[Bg0], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Panel" Color="{Binding Path=[Bg1], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="PanelAlt" Color="{Binding Path=[Bg2], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Border" Color="{Binding Path=[Line], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Text" Color="{Binding Path=[Text], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Dim" Color="{Binding Path=[TextDim], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Accent" Color="{Binding Path=[Accent], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Success" Color="{Binding Path=[Ok], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Warning" Color="{Binding Path=[Warn], Source={x:Static theme:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="Error" Color="{Binding Path=[Danger], Source={x:Static theme:ThemePalette.Current}}" />
 
     <!-- ============================ Tipografia ============================ -->
 
@@ -148,7 +150,12 @@
                             SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          RecognizesAccessKey="True" />
+                                          RecognizesAccessKey="True">
+                            <ContentPresenter.Resources>
+                                <!-- O rótulo herda a cor do botão, não a do texto comum. -->
+                                <Style TargetType="TextBlock" />
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -177,19 +184,22 @@
         <Setter Property="Background" Value="{StaticResource Brush.Accent}" />
         <Setter Property="Foreground" Value="{StaticResource Brush.OnAccent}" />
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd"
+                    <controls:ChamferBorder x:Name="Bd"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="{StaticResource Corner.Control}"
                             Padding="{TemplateBinding Padding}"
                             SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <ContentPresenter.Resources>
+                                <!-- O rótulo herda a cor do botão, não a do texto comum. -->
+                                <Style TargetType="TextBlock" />
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </controls:ChamferBorder>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.AccentHi}" />
@@ -228,20 +238,24 @@
         <!-- OnAccent sobre o vermelho passa AA (o branco caia para 3,4:1 — auditoria 11, P1-2). -->
         <Setter Property="Foreground" Value="{StaticResource Brush.OnAccent}" />
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="FontSize" Value="{StaticResource Size.Body}" />
         <Setter Property="MinHeight" Value="{StaticResource Height.ControlLg}" />
         <Setter Property="Padding" Value="14,0" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd"
+                    <controls:ChamferBorder x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="{StaticResource Corner.Control}"
                             Padding="{TemplateBinding Padding}"
                             SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <ContentPresenter.Resources>
+                                <!-- O rótulo herda a cor do botão, não a do texto comum. -->
+                                <Style TargetType="TextBlock" />
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </controls:ChamferBorder>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.DangerHi}" />

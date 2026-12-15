@@ -14,9 +14,9 @@ public enum PulseState
 }
 
 /// <summary>
-/// The signature of the app: a 1 px line under the header that reads the machine state.
-/// Straight line when disconnected, green when idle, a cyan wave while running (frequency
-/// follows the feed), amber on hold and red on alarm. The job progress fills the same line
+/// The signature of the app: the pulse line under the header that reads the machine state.
+/// Straight when disconnected; connected it shows heartbeats, green when idle, moving while running
+/// (speed follows the feed), amber on hold and red on alarm. The job progress fills the same line
 /// from the left. The state colors come from the single Color.State* map (Tokens.xaml).
 /// </summary>
 public sealed class PulseLine : FrameworkElement
@@ -44,8 +44,9 @@ public sealed class PulseLine : FrameworkElement
 
     public PulseLine()
     {
-        Height = 8;
+        Height = 18;
         SnapsToDevicePixels = true;
+        ClipToBounds = true;
 
         _timer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -55,7 +56,7 @@ public sealed class PulseLine : FrameworkElement
 
         _timer.Tick += (_, _) =>
         {
-            _phase += 0.9 + 3.2 * Math.Clamp(Speed, 0, 1);
+            _phase = (_phase + 2 + 6 * Math.Clamp(Speed, 0, 1)) % Period;
             InvalidateVisual();
         };
 
@@ -92,13 +93,14 @@ public sealed class PulseLine : FrameworkElement
 
         var statePen = StatePen(State);
 
-        if (State == PulseState.Running)
+        // Sem máquina a linha é reta; conectada ela pulsa, e só anda quando o job anda.
+        if (State == PulseState.Disconnected)
         {
-            DrawWave(dc, width, mid, statePen);
+            dc.DrawLine(statePen, new Point(0, mid), new Point(width, mid));
         }
         else
         {
-            dc.DrawLine(statePen, new Point(0, mid), new Point(width, mid));
+            DrawWave(dc, width, mid, statePen);
         }
 
         double progress = Math.Clamp(Progress, 0, 1);
@@ -108,7 +110,7 @@ public sealed class PulseLine : FrameworkElement
         {
             var progressBrush = TryFindResource("Brush.AccentGradient") as Brush ?? BrushFor(State);
             _progressPen = new Pen(progressBrush, 2);
-            _progressPen.Freeze();
+            if (_progressPen.CanFreeze) _progressPen.Freeze();
         }
 
         dc.DrawLine(_progressPen,
@@ -116,36 +118,27 @@ public sealed class PulseLine : FrameworkElement
             new Point(Math.Max(0.5, width * progress), mid));
     }
 
+    // Um período do pulso: linha de base e um batimento (x, y).
+    private const double Period = 96;
+
+    private static readonly Point[] Beat =
+    [
+        new(52, 0), new(58, -3), new(63, -8), new(68, 6), new(73, -2), new(78, 0), new(Period, 0),
+    ];
+
     private void DrawWave(DrawingContext dc, double width, double mid, Pen pen)
     {
-        const double amplitude = 2.4;
-        const double wavelength = 26;
-
-        // Perf: a onda é um triângulo, então só os vértices importam. Antes era um LineTo por
-        // pixel (~1500 por quadro, 25 quadros/s durante todo o job); agora ~2 por comprimento de onda.
-        double phase = _phase % 1.0;
-        double Y(double x)
-        {
-            double t = (x / wavelength + phase) % 1.0;
-            double triangle = t < 0.5 ? t * 2 : 2 - t * 2;
-            return mid + amplitude - triangle * amplitude * 2;
-        }
-
         var geometry = new StreamGeometry();
 
         using (var ctx = geometry.Open())
         {
-            ctx.BeginFigure(new Point(0, Y(0)), false, false);
+            double start = _phase % Period - Period;
+            ctx.BeginFigure(new Point(start, mid), false, false);
 
-            // Vértices onde x/λ + fase é múltiplo de meio.
-            for (int k = (int)Math.Floor(phase * 2) + 1; ; k++)
+            for (double x = start; x < width; x += Period)
             {
-                double x = (k * 0.5 - phase) * wavelength;
-                if (x >= width) break;
-                ctx.LineTo(new Point(x, Y(x)), true, false);
+                foreach (var point in Beat) ctx.LineTo(new Point(x + point.X, mid + point.Y), true, false);
             }
-
-            ctx.LineTo(new Point(width, Y(width)), true, false);
         }
 
         geometry.Freeze();
@@ -177,8 +170,8 @@ public sealed class PulseLine : FrameworkElement
     {
         if (_statePens.TryGetValue(state, out var cached)) return cached;
 
-        var pen = new Pen(BrushFor(state), 1);
-        pen.Freeze();
+        var pen = new Pen(BrushFor(state), 1.3);
+        if (pen.CanFreeze) pen.Freeze();
         _statePens[state] = pen;
         return pen;
     }

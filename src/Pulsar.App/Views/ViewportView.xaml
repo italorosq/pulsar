@@ -132,7 +132,7 @@
                 <TextBlock Text="X" Style="{StaticResource Label}" Margin="5,0,10,0" />
                 <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Ok}" VerticalAlignment="Center" />
                 <TextBlock Text="Y" Style="{StaticResource Label}" Margin="5,0,12,0" />
-                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
+                <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.Cyan}" VerticalAlignment="Center" />
                 <TextBlock Text="concluído" Style="{StaticResource Label}" Margin="5,0,12,0" />
                 <Rectangle Width="10" Height="2" Fill="{StaticResource Brush.TextLow}" VerticalAlignment="Center" />
                 <TextBlock Text="pendente" Style="{StaticResource Label}" Margin="5,0,12,0" />
