@@ -59,6 +59,34 @@ public sealed record ProbeSettings
     /// <summary>Spindle position, in machine coordinates, where tools are changed. Null: not set.</summary>
     public MachinePoint? ToolChangePosition { get; init; }
 
+    /// <summary>
+    /// Fast feed when the TOOL is the probe (map with the tool, zero on the copper). Kept low: a V bit
+    /// tip is a few hundredths of a millimetre and breaks on the overshoot of a fast G38.
+    /// </summary>
+    public double ToolFastFeed { get; init; } = 60;
+
+    /// <summary>Slow feed when the tool is the probe; this contact is the one recorded.</summary>
+    public double ToolSlowFeed { get; init; } = 10;
+
+    /// <summary>Highest fast feed accepted with the tool as the probe (mm/min).</summary>
+    public const double ToolFeedCeiling = 100;
+
+    /// <summary>Highest slow feed with the tool: the recorded contact must stop almost dead.</summary>
+    public const double ToolSlowFeedCeiling = 25;
+
+    /// <summary>
+    /// How far below the travel height a grid point may search past the clearance. The side probe
+    /// has spring travel; with the tool <see cref="For"/> limits it to 1 mm, so a point that falls off
+    /// the board (1.6 mm of laminate) never drives the tip into the bed.
+    /// </summary>
+    public double GridOvershootMm { get; init; } = 3;
+
+    /// <summary>
+    /// What the map screen starts with (ADR 0005). The tool: the side probe is not built on the machine
+    /// yet. The operator's last choice is saved here.
+    /// </summary>
+    public MapProbe DefaultMapProbe { get; init; } = MapProbe.Tool;
+
     /// <summary>The slow descent length: back to where the fast contact was, plus a margin.</summary>
     public double SlowSearchMm => BackoffMm + 1.0;
 
@@ -88,7 +116,29 @@ public sealed record ProbeSettings
         if (!Positive(EdgeSearchMaxMm)) errors.Add("Alcance da busca de borda inválido.");
         if (!Positive(RepeatabilityLimitMm)) errors.Add("Limite de repetibilidade inválido.");
         if (ToolChangePosition is { IsFinite: false }) errors.Add("Posição de troca inválida.");
+        if (!Positive(ToolFastFeed) || ToolFastFeed > ToolFeedCeiling)
+            errors.Add($"Avanço rápido com a fresa deve estar entre 0 e {ToolFeedCeiling:0} mm/min (fresa V é frágil).");
+        if (!Positive(ToolSlowFeed) || ToolSlowFeed > ToolFastFeed || ToolSlowFeed > ToolSlowFeedCeiling)
+            errors.Add($"Avanço lento com a fresa deve estar entre 0 e {ToolSlowFeedCeiling:0} mm/min e não ser maior que o rápido com a fresa.");
+        if (!Positive(GridOvershootMm) || GridOvershootMm > 10)
+            errors.Add("A busca abaixo da altura segura deve estar entre 0 e 10 mm.");
 
         return errors;
     }
+
+    /// <summary>
+    /// The settings a routine uses when <paramref name="probe"/> touches the copper. For the tool:
+    /// no X/Y/Z offset (the tool IS the probe), the slow tool feeds, and at most 1 mm of grid overshoot.
+    /// </summary>
+    public ProbeSettings For(MapProbe probe) => probe == MapProbe.Tool
+        ? this with
+        {
+            OffsetX = 0,
+            OffsetY = 0,
+            OffsetZ = 0,
+            FastFeed = ToolFastFeed,
+            SlowFeed = ToolSlowFeed,
+            GridOvershootMm = Math.Min(GridOvershootMm, 1.0),
+        }
+        : this;
 }

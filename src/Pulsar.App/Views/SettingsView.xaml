@@ -88,7 +88,19 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,0,12">
+                <TextBlock Text="Com a fresa: rápida (mm/min)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding ProbeToolFastFeed, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
+                         AutomationProperties.Name="Avanço da busca rápida quando a fresa é o apalpador"
+                         ToolTip="Mapa com a fresa e zero no cobre. Até 100 mm/min (lenta até 25): pela inércia o Z passa do toque antes de parar, e a ponta da fresa V quebra." />
+            </StackPanel>
+            <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="Com a fresa: lenta (mm/min)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding ProbeToolSlowFeed, UpdateSourceTrigger=PropertyChanged}" Language="en-US"
+                         AutomationProperties.Name="Avanço da busca lenta quando a fresa é o apalpador" />
+            </StackPanel>
             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
                 <TextBlock Text="Offset X (mm)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding ProbeOffsetX, UpdateSourceTrigger=PropertyChanged}" Language="en-US"

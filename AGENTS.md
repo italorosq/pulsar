@@ -17,6 +17,8 @@ contour G-code, previews it in 3D, probes the board, and runs the job.
 - **Spindle is manual** (800 W, ER11): M3/M4/M5/S never reach the machine; the app only reminds and confirms.
 - **Probing:** side probe (offset from the spindle, no tool) for board location and height map; touch plate for
   each tool's Z. Both on the same probe input. Positions are stored in machine coordinates (MPos).
+  Alternatively (ADR 0005) the map is probed with the tool itself (clip on the tool, offset 0); its
+  reference touch is that tool's Z zero, and a tool change only needs a new Z zero, not a new map.
 - **UI language:** pt-BR by default.
 - **No Python, FlatCAM or Shapely at runtime.** The app is a self-contained .NET binary.
 

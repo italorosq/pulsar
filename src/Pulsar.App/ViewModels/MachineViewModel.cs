@@ -797,8 +797,8 @@ public partial class MachineViewModel : ObservableObject
 
     private bool ConfirmSpindleRunning() => Confirm(
         "O spindle é ligado à mão." + Environment.NewLine + Environment.NewLine
-        + "• Fresa certa presa na pinça e zerada com a bolacha" + Environment.NewLine
-        + "• Bolacha retirada de cima da placa" + Environment.NewLine
+        + "• Fresa certa presa na pinça e zerada (bolacha ou toque no cobre)" + Environment.NewLine
+        + "• Bolacha e garras retiradas de cima da placa" + Environment.NewLine
         + "• Spindle LIGADO e na rotação certa" + Environment.NewLine + Environment.NewLine
         + "O spindle está girando?");
 
@@ -814,16 +814,17 @@ public partial class MachineViewModel : ObservableObject
     [ObservableProperty] private bool toolZeroRequiredForNextJob;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(PlateZeroCommand), nameof(GoToToolChangeCommand), nameof(GoToReferenceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PlateZeroCommand), nameof(CopperZeroCommand), nameof(GoToToolChangeCommand), nameof(GoToReferenceCommand))]
     private bool routineBusy;
 
     private bool CanRunRoutine() => !RoutineBusy;
 
     private CancellationTokenSource? _routineCts;
 
-    private async Task<bool> RunToolRoutine(Func<ToolZeroRoutine, CancellationToken, Task<string?>> work)
+    private async Task<bool> RunToolRoutine(Func<ToolZeroRoutine, CancellationToken, Task<string?>> work,
+                                            MapProbe probe = MapProbe.SideProbe)
     {
-        var routine = _service.CreateProbeRoutine();
+        var routine = _service.CreateProbeRoutine(probe);
         if (routine is null)
         {
             _status("Conecte a máquina (ou o simulador) e faça homing.");
@@ -934,6 +935,84 @@ public partial class MachineViewModel : ObservableObject
         ToolZeroRequiredForNextJob = false;
         _status(message);
         Confirm(message + Environment.NewLine + Environment.NewLine + "Bolacha e garra retiradas?");
+    }
+
+    /// <summary>
+    /// Zero da fresa tocando o próprio cobre (sem bolacha), no fluxo "mapa com a fresa" (ADR 0005):
+    /// depois de trocar a fresa, no ponto de referência, recoloca o Z0 onde o mapa relativo espera.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRunRoutine))]
+    private async Task CopperZero()
+    {
+        var feeds = _service.ProbeSettings;
+        if (!Confirm(
+                "Zero da fresa no cobre (sem bolacha):" + Environment.NewLine + Environment.NewLine
+                + "• Fresa sobre o ponto de referência do mapa (cobre limpo)" + Environment.NewLine
+                + "• Garra/jacaré na fresa ou na pinça; placa de cobre ligada à entrada de probe" + Environment.NewLine
+                + "• Ponta da fresa 1 a 3 mm acima do cobre" + Environment.NewLine
+                + "• Spindle DESLIGADO" + Environment.NewLine
+                + $"• Descida lenta ({feeds.ToolFastFeed:0} e {feeds.ToolSlowFeed:0} mm/min): fresa V é frágil" + Environment.NewLine + Environment.NewLine
+                + "Sondar agora?"))
+        {
+            return;
+        }
+
+        if (_service.Simulator is { } sim)
+        {
+            sim.SideProbeMounted = false;
+            sim.ToolInstalled = true;
+            sim.PlateClipped = false;
+            sim.CopperClipped = true;
+        }
+
+        string message = "";
+        bool ok = await RunToolRoutine(async (tool, ct) =>
+        {
+            var zero = await tool.ZeroOnCopperAsync(ct);
+            message = zero.Message;
+            return zero.Ok ? null : zero.Message;
+        }, MapProbe.Tool);
+
+        if (_service.Simulator is { } after) after.CopperClipped = false;
+        if (!ok) return;
+
+        if (await AcceptToolZero(message))
+        {
+            Confirm(message + Environment.NewLine + Environment.NewLine + "Garra retirada?");
+        }
+    }
+
+    /// <summary>
+    /// Depois de um mapa medido com a fresa: o toque da referência vira o zero de Z desta fresa
+    /// (G10 L20 P1, sem mover). Retorna null quando deu certo, ou o motivo.
+    /// </summary>
+    public async Task<string?> ZeroFromToolMapAsync(Pulsar.Core.Leveling.HeightMap map)
+    {
+        string message = "";
+        bool ok = await RunToolRoutine(async (tool, ct) =>
+        {
+            var zero = await tool.ZeroFromToolMapAsync(map, ct);
+            message = zero.Message;
+            return zero.Ok ? null : zero.Message;
+        }, MapProbe.Tool);
+
+        if (!ok) return string.IsNullOrEmpty(message) ? "O zero de Z pelo mapa não foi gravado." : message;
+        return await AcceptToolZero(message) ? null : "A GRBL não confirmou o novo zero de Z.";
+    }
+
+    private async Task<bool> AcceptToolZero(string message)
+    {
+        string? accept = await _service.AcceptRoutineZeroZAsync();
+        if (accept is not null)
+        {
+            _status(accept);
+            return false;
+        }
+
+        MarkZeroed();
+        ToolZeroRequiredForNextJob = false;
+        _status(message);
+        return true;
     }
 
     [ObservableProperty] private bool toolChangePending;

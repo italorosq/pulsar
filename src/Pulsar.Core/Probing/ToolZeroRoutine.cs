@@ -41,17 +41,72 @@ public sealed class ToolZeroRoutine
             return new ToolZeroResult(false, 0, outcome.Message ?? "A fresa não tocou a bolacha.");
         }
 
-        await _probe.Machine.SyncAsync(ct).ConfigureAwait(false);
-        double startZ = _probe.Machine.Position.Z;
-        double workZ = thickness + (startZ - outcome.Z);
-
-        await _probe.Machine.SendAsync("G10 L20 P1 Z" + workZ.ToString("0.####", CultureInfo.InvariantCulture), ct)
-            .ConfigureAwait(false);
-        await _probe.Machine.SyncAsync(ct).ConfigureAwait(false);
+        await WriteWorkZAsync(thickness, outcome.Z, ct).ConfigureAwait(false);
 
         return new ToolZeroResult(true, outcome.Z,
             string.Format(CultureInfo.GetCultureInfo("pt-BR"),
                 "Z zerado com a bolacha ({0:0.###} mm). RETIRE A BOLACHA e a garra antes de fresar.", thickness));
+    }
+
+    /// <summary>
+    /// Probes the COPPER under the tool (clip on the tool, copper wired to the probe input, no plate)
+    /// and writes Z0 at the contact. Used after a tool change in the "map with the tool" flow (ADR 0005):
+    /// at the map's reference point it puts Z0 exactly where the relative map expects it.
+    /// </summary>
+    /// <remarks>Run it with a routine built from <c>settings.For(MapProbe.Tool)</c>: slow feeds.</remarks>
+    public async Task<ToolZeroResult> ZeroOnCopperAsync(CancellationToken ct)
+    {
+        var outcome = await _probe.ProbeHereAsync(ct).ConfigureAwait(false);
+        if (!outcome.Touched)
+        {
+            return new ToolZeroResult(false, 0, outcome.Message ?? "A fresa não tocou o cobre.");
+        }
+
+        await WriteWorkZAsync(0, outcome.Z, ct).ConfigureAwait(false);
+        return new ToolZeroResult(true, outcome.Z, "Z zerado no cobre com a própria fresa. RETIRE A GARRA antes de fresar.");
+    }
+
+    /// <summary>
+    /// Writes Z0 from the reference contact of a map measured WITH THE TOOL: the tool touched the
+    /// copper at the reference with the spindle at <see cref="HeightMap.ReferenceZ"/>, so that machine
+    /// Z is the copper for this tool. Nothing moves; valid only while the same tool stays in the collet.
+    /// </summary>
+    public async Task<ToolZeroResult> ZeroFromToolMapAsync(Leveling.HeightMap map, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        if (map.Probe != MapProbe.Tool)
+        {
+            return new ToolZeroResult(false, 0,
+                "Este mapa foi medido com o apalpador lateral: zere a fresa com a bolacha no ponto de referência.");
+        }
+
+        if (map.ReferenceZ is not double contact)
+        {
+            return new ToolZeroResult(false, 0, "A referência do mapa ainda não foi medida.");
+        }
+
+        string? ready = _probe.CheckReady();
+        if (ready is not null) return new ToolZeroResult(false, 0, ready);
+
+        await WriteWorkZAsync(0, contact, ct).ConfigureAwait(false);
+        return new ToolZeroResult(true, contact,
+            "Z zerado pelo toque da fresa no ponto de referência do mapa. RETIRE A GARRA antes de fresar; "
+            + "se trocar a fresa, zere de novo (no cobre ou com a bolacha) — o mapa continua valendo.");
+    }
+
+    /// <summary>
+    /// Sets work Z so that the spindle at machine <paramref name="contactZ"/> reads
+    /// <paramref name="surfaceWorkZ"/>, written at the current height (nothing pressed on anything).
+    /// </summary>
+    private async Task WriteWorkZAsync(double surfaceWorkZ, double contactZ, CancellationToken ct)
+    {
+        await _probe.Machine.SyncAsync(ct).ConfigureAwait(false);
+        double startZ = _probe.Machine.Position.Z;
+        double workZ = surfaceWorkZ + (startZ - contactZ);
+
+        await _probe.Machine.SendAsync("G10 L20 P1 Z" + workZ.ToString("0.####", CultureInfo.InvariantCulture), ct)
+            .ConfigureAwait(false);
+        await _probe.Machine.SyncAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>

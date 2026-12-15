@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="LocatorVisible" />
         <!-- Cabeçalho de subetapa: índice quadrado + título em caixa alta. -->
         <Style x:Key="StepHeader" TargetType="TextBlock" BasedOn="{StaticResource Micro}">
             <Setter Property="Margin" Value="0,0,0,6" />
@@ -66,6 +67,15 @@
                        TextWrapping="Wrap" />
         </Border>
 
+        <!-- ============================ Quem toca o cobre (ADR 0005) ============================ -->
+        <TextBlock Text="APALPADOR DO MAPA" Style="{StaticResource StepHeader}" />
+        <RadioButton Content="A própria fresa (padrão: garra na fresa, cobre ligado ao probe; o mapa já zera o Z)" IsChecked="{Binding IsToolProbe}"
+                     GroupName="MapProbe" Margin="0,0,0,6" IsEnabled="{Binding CanChooseProbe}"
+                     AutomationProperties.Name="Mapear com a própria fresa" />
+        <RadioButton Content="Apalpador lateral (sem fresa; precisa do apalpador montado; zero com a bolacha depois)" IsChecked="{Binding IsSideProbe}"
+                     GroupName="MapProbe" Margin="0,0,0,14" IsEnabled="{Binding CanChooseProbe}"
+                     AutomationProperties.Name="Mapear com o apalpador lateral" />
+
         <!-- ============================ 1. Homing ============================ -->
         <Border Style="{StaticResource Section}">
             <StackPanel>
@@ -87,8 +97,16 @@
         <!-- ============================ 2. Placa ============================ -->
         <Border Style="{StaticResource Section}">
             <StackPanel>
-                <TextBlock Text="2 · LOCALIZAR A PLACA" Style="{StaticResource StepHeader}" />
-                <TextBlock Text="Spindle desligado · sem fresa na pinça" Style="{StaticResource Reminder}" />
+                <TextBlock Text="2 · ORIGEM X/Y" Style="{StaticResource StepHeader}" />
+                <TextBlock Text="Em Origem, leve a fresa ao canto da placa (onde fica o X0 Y0 do G-code) e zere X e Y."
+                           Style="{StaticResource Label}" TextWrapping="Wrap" />
+                <!-- Opcional, em desenvolvimento: precisa do apalpador lateral, que ainda não está montado. -->
+                <CheckBox Content="Localizar a placa automaticamente (opcional · em desenvolvimento)"
+                          IsChecked="{Binding BoardLocatorEnabled}" Margin="0,8,0,0"
+                          ToolTip="Precisa do apalpador lateral (com offset do spindle). Ainda experimental."
+                          AutomationProperties.Name="Ativar a localização automática da placa, experimental" />
+                <StackPanel Visibility="{Binding BoardLocatorEnabled, Converter={StaticResource LocatorVisible}}" Margin="0,8,0,0">
+                <TextBlock Text="Experimental · spindle desligado · sem fresa na pinça · apalpador lateral montado" Style="{StaticResource Reminder}" />
                 <TextBlock Text="{Binding BoardSummary}" Style="{StaticResource Label}" TextWrapping="Wrap" />
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
@@ -109,6 +127,7 @@
                         <TextBox Text="{Binding PlacementMargin, UpdateSourceTrigger=PropertyChanged}" Language="en-US" />
                     </StackPanel>
                 </Grid>
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -141,7 +160,7 @@
         <Border Style="{StaticResource Section}">
             <StackPanel>
                 <TextBlock Text="4 · MAPEAR" Style="{StaticResource StepHeader}" />
-                <TextBlock Text="Spindle desligado · sem fresa na pinça · bolacha fora da placa" Style="{StaticResource Reminder}" />
+                <TextBlock Text="{Binding MapProbeReminder}" Style="{StaticResource Reminder}" />
                 <TextBlock Text="{Binding GridSummary}" Style="{StaticResource Mono}" FontSize="11"
                            Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" />
                 <Grid Margin="0,8,0,0">
@@ -166,7 +185,8 @@
                     </StackPanel>
                 </Grid>
                 <CheckBox Content="Cobrir a placa localizada, não só o G-code" IsChecked="{Binding MapOverBoard}"
-                          IsEnabled="{Binding HasBoard}" Margin="0,8,0,0" />
+                          IsEnabled="{Binding HasBoard}" Margin="0,8,0,0"
+                          Visibility="{Binding BoardLocatorEnabled, Converter={StaticResource LocatorVisible}}" />
 
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
@@ -248,18 +268,25 @@
         <!-- ============================ 5. Fresa + bolacha ============================ -->
         <Border Style="{StaticResource Section}">
             <StackPanel>
-                <TextBlock Text="5 · FRESA E BOLACHA" Style="{StaticResource StepHeader}" />
-                <TextBlock Text="Spindle desligado · garra conectada na fresa · bolacha no ponto de referência" Style="{StaticResource Reminder}" />
+                <TextBlock Text="5 · ZERO DA FRESA" Style="{StaticResource StepHeader}" />
+                <TextBlock Text="{Binding ToolStepReminder}" Style="{StaticResource Reminder}" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Button Grid.Column="0" Content="Ir para a referência" Style="{StaticResource BtnSecondary}" Height="32"
                             Command="{Binding Machine.GoToReferenceCommand}" />
                     <Button Grid.Column="2" Content="Zerar com a bolacha (P)" Style="{StaticResource BtnSecondary}" Height="32"
                             Command="{Binding Machine.PlateZeroCommand}" />
+                    <Button Grid.Row="1" Grid.Column="2" Content="Zerar no cobre (sem bolacha)" Style="{StaticResource BtnSecondary}" Height="32"
+                            Margin="0,8,0,0" Command="{Binding Machine.CopperZeroCommand}"
+                            ToolTip="A fresa desce devagar até tocar o cobre (garra na fresa, cobre ligado ao probe). Use no ponto de referência, depois de trocar a fresa." />
                 </Grid>
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>

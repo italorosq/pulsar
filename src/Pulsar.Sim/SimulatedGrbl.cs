@@ -122,6 +122,15 @@ public sealed class SimulatedGrbl : IDisposable
     public bool PlateClipped { get; set; }
     public double PlateThicknessMm { get; set; } = 1.5;
 
+    /// <summary>
+    /// "Map with the tool": a clip on the tool and the copper wired to the probe input, no plate.
+    /// The input triggers when the tool tip touches copper; off the board (bed) nothing conducts.
+    /// </summary>
+    public bool CopperClipped { get; set; }
+
+    /// <summary>Deepest the tool tip was pushed into the copper by a probe's deceleration (mm).</summary>
+    public double MaxToolPressMm { get; private set; }
+
     /// <summary>The probe input reads triggered no matter what (stuck switch, swarf).</summary>
     public bool StuckProbe { get; set; }
 
@@ -205,6 +214,12 @@ public sealed class SimulatedGrbl : IDisposable
         if (ToolInstalled && PlateClipped)
         {
             double z = Workpiece.SurfaceZ(x, y) + PlateThicknessMm + ToolStickoutMm;
+            best = best is null ? z : Math.Max(best.Value, z);
+        }
+
+        if (ToolInstalled && CopperClipped && Workpiece.IsOnBoard(x, y))
+        {
+            double z = Workpiece.CopperZ(x, y) + ToolStickoutMm;
             best = best is null ? z : Math.Max(best.Value, z);
         }
 
@@ -883,6 +898,17 @@ public sealed class SimulatedGrbl : IDisposable
             if (!WaitMotionDone(generation)) return;
             lock (_sync) _lastProbe = (target.X, target.Y, target.Z, false);
 
+            // A tool that searched past the surface without contact (off the board, clip loose) was
+            // driven into the laminate or the bed: on a real V bit that is a broken tip.
+            if (ToolInstalled && target.Z - ToolStickoutMm < Workpiece.SurfaceZ(target.X, target.Y))
+            {
+                lock (_crashes)
+                {
+                    _crashes.Add(string.Create(CultureInfo.InvariantCulture,
+                        $"fresa {Workpiece.SurfaceZ(target.X, target.Y) - (target.Z - ToolStickoutMm):0.###} mm abaixo da superfície sem contato em X{target.X:0.###} Y{target.Y:0.###}"));
+                }
+            }
+
             if (code == 2)
             {
                 lock (_sync) _alarm = true;
@@ -903,6 +929,7 @@ public sealed class SimulatedGrbl : IDisposable
         double v = feed / 60.0;
         double overshoot = ZAccel > 0 ? v * v / (2 * ZAccel) : 0;
         double finalZ = Math.Max(c.Z - overshoot, target.Z);
+        if (ToolInstalled && CopperClipped) MaxToolPressMm = Math.Max(MaxToolPressMm, c.Z - finalZ);
 
         lock (_sync)
         {

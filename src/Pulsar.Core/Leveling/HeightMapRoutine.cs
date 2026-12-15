@@ -72,7 +72,7 @@ public sealed class HeightMapRoutine
         int total = map.TotalPoints - map.MeasuredCount + 2;
         int done = 0;
         double clearance = settings.ClearanceMm;
-        double search = Math.Min(settings.MaxSearchMm, clearance + 3);
+        double search = Math.Min(settings.MaxSearchMm, clearance + settings.GridOvershootMm);
         double highest;
 
         void Report(string message) => progress?.Report(new HeightMapProgress(done, total, message));

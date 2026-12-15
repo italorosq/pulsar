@@ -174,8 +174,8 @@ public sealed class MachineService : IDisposable
         _machine is { Connected: true } machine ? new GrblProbePort(machine, Stop) : null;
 
     /// <summary>A probe routine over the current connection and settings, or null when disconnected.</summary>
-    public ProbeRoutine? CreateProbeRoutine() =>
-        CreateProbePort() is { } port ? new ProbeRoutine(port, ProbeSettings, Envelope) : null;
+    public ProbeRoutine? CreateProbeRoutine(MapProbe probe = MapProbe.SideProbe) =>
+        CreateProbePort() is { } port ? new ProbeRoutine(port, ProbeSettings.For(probe), Envelope) : null;
 
     /// <summary>Os stops do arquivo carregado; recalculados a cada troca de arquivo.</summary>
     public void SetToolStops(IReadOnlyList<ToolStop> stops)

@@ -29,6 +29,25 @@ próprio, separado do commit do mapa com a fresa (abaixo):
 - Testar na TTC450: Esc durante o corte (hold imediato) e "Não" retoma; um erro forçado no meio do
   job (linha inválida) deixa a máquina em hold; fluidez da tela durante um job longo.
 
+**Mapa com a própria fresa (2026-12-14, ADR 0005).** Em Placa & mapa, "APALPADOR DO MAPA" escolhe
+entre o apalpador lateral e a fresa. Com a fresa, `ProbeSettings.For(MapProbe.Tool)` usa offset 0,
+`ToolFastFeed`/`ToolSlowFeed` (60/10 mm/min, tetos 100/25, em Configurações) e no máximo 1 mm de busca abaixo da
+altura segura. No fim do mapa, `MachineViewModel.ZeroFromToolMapAsync` grava o Z0 pelo toque da
+referência e a bolacha deixa de ser necessária. Trocar a fresa não invalida o mapa: "Zerar no cobre"
+(Placa & mapa, Origem e o aviso de M6) ou a bolacha. Localizar a placa virou opcional e experimental
+(`ProbeViewModel.BoardLocatorEnabled`, desligado por padrão: o apalpador lateral ainda não está
+montado na TTC450); a subetapa 2 é "Origem X/Y", com zero manual em Origem. Com a localização ligada,
+ela continua só com o apalpador lateral. O `.pmap` guarda `"Probe": "tool"`. O simulador tem `CopperClipped` (contato só sobre a
+placa), `MaxToolPressMm` e registra como crash a fresa que desce abaixo da superfície sem contato.
+Testes: `Pulsar.Sim.Tests.ToolMapSimTests` (6) e `Pulsar.App.Tests.ToolMapFlowTests` (2, ponta a
+ponta: mapa → zero → G-code corrigido cai no cobre a −0,05 mm). Nada foi commitado nesta fase.
+
+- A fresa é o apalpador padrão do mapa; a última escolha fica salva em `ProbeSettings.DefaultMapProbe` (settings.json).
+- Testar na TTC450: mapa com a fresa V numa placa real (garra na pinça), conferir que a ponta não
+  marca o cobre a 60/10 mm/min; trocar a fresa e "Zerar no cobre" na referência.
+
+### Fase anterior
+
 **Três caminhos + mapa sem máquina + guia (2026-12-12, ADR 0004).** Tela inicial (PCB, só enviar,
 só gerar); `OfflineLeveling` e tela "Mapa (opcional)"; `.pmap` guarda o zero X/Y; job sem mapa vira
 confirmação só no caminho de envio; comando manual em Máquina e Executar; refresh do topo corrigido

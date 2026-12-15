@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using coppercli.Core.GCode;
 using coppercli.Core.Util;
+using Pulsar.Core.Probing;
 
 namespace Pulsar.Core.Leveling;
 
@@ -55,6 +56,10 @@ public sealed class HeightMap
     public double? ReferenceZAfter { get; private set; }
 
     public string? Note { get; set; }
+
+    /// <summary>What touched the copper (ADR 0005). With <see cref="MapProbe.Tool"/> the reference
+    /// contact is also the tool's Z zero; node XY is then the tool position itself (offset 0).</summary>
+    public MapProbe Probe { get; set; } = MapProbe.SideProbe;
 
     /// <summary>Work zero (G54, machine XY) active when the map was measured; lets the map be applied
     /// to a G-code later, with no machine connected.</summary>
@@ -239,7 +244,8 @@ public sealed class HeightMap
     private sealed record Dto(
         int Version, double MinX, double MinY, double Step, int Columns, int Rows,
         double ReferenceX, double ReferenceY, double? ReferenceZ, double? ReferenceZAfter,
-        string? Note, double?[][] Z, double? WorkOffsetX = null, double? WorkOffsetY = null);
+        string? Note, double?[][] Z, double? WorkOffsetX = null, double? WorkOffsetY = null,
+        string? Probe = null);
 
     public void Save(string path)
     {
@@ -250,7 +256,8 @@ public sealed class HeightMap
             for (int j = 0; j < Rows; j++) z[i][j] = _z[i, j];
         }
 
-        var dto = new Dto(1, MinX, MinY, Step, Columns, Rows, ReferenceX, ReferenceY, ReferenceZ, ReferenceZAfter, Note, z, WorkOffsetX, WorkOffsetY);
+        var dto = new Dto(1, MinX, MinY, Step, Columns, Rows, ReferenceX, ReferenceY, ReferenceZ, ReferenceZAfter, Note, z, WorkOffsetX, WorkOffsetY,
+            Probe == MapProbe.Tool ? "tool" : "side");
         File.WriteAllText(path, JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -281,6 +288,7 @@ public sealed class HeightMap
         map.Note = dto.Note;
         map.WorkOffsetX = dto.WorkOffsetX;
         map.WorkOffsetY = dto.WorkOffsetY;
+        map.Probe = string.Equals(dto.Probe, "tool", StringComparison.OrdinalIgnoreCase) ? MapProbe.Tool : MapProbe.SideProbe;
         for (int i = 0; i < dto.Columns; i++)
             for (int j = 0; j < dto.Rows; j++)
                 if (dto.Z[i][j] is double v && double.IsFinite(v)) map.Record(i, j, v);

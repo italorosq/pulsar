@@ -23,8 +23,12 @@ namespace Pulsar.App.ViewModels;
 public partial class SubStepItem : ObservableObject
 {
     public required int Number { get; init; }
-    public required string Title { get; init; }
-    public required string Hint { get; init; }
+    private string _title = "";
+    private string _hint = "";
+
+    /// <summary>Settable: the texts follow the chosen map probe (side probe or tool).</summary>
+    public required string Title { get => _title; set => SetProperty(ref _title, value); }
+    public required string Hint { get => _hint; set => SetProperty(ref _hint, value); }
 
     [ObservableProperty] private bool isDone;
     [ObservableProperty] private bool isCurrent;
@@ -61,6 +65,18 @@ public partial class ProbeViewModel : ObservableObject
 
     /// <summary>Map the located board (inset by the margin) instead of the G-code area.</summary>
     [ObservableProperty] private bool mapOverBoard;
+
+    /// <summary>
+    /// "Localizar a placa" is an optional feature still in development: it needs the side probe, which
+    /// is not built on the machine yet. Off by default; X/Y is zeroed by hand in Origem.
+    /// </summary>
+    [ObservableProperty] private bool boardLocatorEnabled;
+
+    partial void OnBoardLocatorEnabledChanged(bool value)
+    {
+        if (!value) MapOverBoard = false;
+        RefreshSubSteps();
+    }
 
     /// <summary>Board corners in WORK coordinates, for the viewport.</summary>
     public IReadOnlyList<(double X, double Y)>? LocatedBoardWork =>
@@ -100,6 +116,57 @@ public partial class ProbeViewModel : ObservableObject
     [ObservableProperty] private string levelingSummary = "";
     [ObservableProperty] private string workflowStatus = "";
     [ObservableProperty] private string gridSummary = "Abra um G-code para calcular a grade.";
+
+    /// <summary>
+    /// What touches the copper for the map (ADR 0005): the tool (default, the side probe is not built
+    /// yet) or the side probe. Starts from the saved choice.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToolProbe), nameof(IsSideProbe), nameof(MapProbeReminder), nameof(ToolStepReminder))]
+    private MapProbe mapProbe = AppServices.Machine.ProbeSettings.DefaultMapProbe;
+
+    /// <summary>Two-way for the radio buttons; the operator's choice is saved as the new default.</summary>
+    public bool IsToolProbe
+    {
+        get => MapProbe == MapProbe.Tool;
+        set { if (value) ChooseMapProbe(MapProbe.Tool); }
+    }
+
+    public bool IsSideProbe
+    {
+        get => MapProbe == MapProbe.SideProbe;
+        set { if (value) ChooseMapProbe(MapProbe.SideProbe); }
+    }
+
+    private void ChooseMapProbe(MapProbe probe)
+    {
+        MapProbe = probe;
+        if (_service.ProbeSettings.DefaultMapProbe == probe) return;
+
+        // Saving never blocks the choice: an invalid saved profile only keeps the old default on disk.
+        string? error = SettingsViewModel.SaveProbe(_service.ProbeSettings with { DefaultMapProbe = probe });
+        if (error is not null)
+        {
+            _service.ProbeSettings = _service.ProbeSettings with { DefaultMapProbe = probe };
+            Status = "A escolha do apalpador vale nesta sessão, mas não foi salva: " + error;
+        }
+    }
+
+    /// <summary>The amber reminder above "Mapear".</summary>
+    public string MapProbeReminder => MapProbe == MapProbe.Tool
+        ? string.Format(PtBr, "Spindle desligado · garra na fresa/pinça e cobre na entrada de probe · descida lenta {0:0}/{1:0} mm/min (fresa V é frágil) · a grade inteira dentro da placa",
+            _service.ProbeSettings.ToolFastFeed, _service.ProbeSettings.ToolSlowFeed)
+        : "Spindle desligado · sem fresa na pinça · bolacha fora da placa";
+
+    /// <summary>The amber reminder of the last step (zero + apply).</summary>
+    public string ToolStepReminder => MapProbe == MapProbe.Tool
+        ? "O mapa com a fresa já zera o Z dela. Trocou a fresa? Ir para a referência → Zerar no cobre (ou com a bolacha); o mapa continua valendo."
+        : "Spindle desligado · garra conectada na fresa · bolacha no ponto de referência";
+
+    partial void OnMapProbeChanged(MapProbe value)
+    {
+        UpdateWorkflowStatus();
+    }
 
     // Kept for the old bindings of the screen; the probe parameters live in Configurações now.
     public double MaxDepth { get; set; } = 10;
@@ -157,6 +224,7 @@ public partial class ProbeViewModel : ObservableObject
     private void RefreshSubSteps()
     {
         if (SubSteps.Count < 5) return;
+        ApplySubStepTexts();
         var facts = _service.Facts(false, false);
         bool[] done =
         {
@@ -179,6 +247,29 @@ public partial class ProbeViewModel : ObservableObject
             : $"{current + 1}. {SubSteps[current].Hint}";
     }
 
+    /// <summary>Sub-step texts for the chosen probe; the constructor's are the side-probe ones.</summary>
+    private void ApplySubStepTexts()
+    {
+        bool tool = MapProbe == MapProbe.Tool;
+        // Localizar a placa é opcional e experimental (precisa do apalpador lateral): o caminho
+        // normal é zerar X/Y à mão em Origem.
+        SubSteps[1].Title = "Origem X/Y";
+        SubSteps[1].Hint = BoardLocatorEnabled && !tool
+            ? "Zere X/Y à mão em Origem, ou (experimental) apalpador 2–4 mm acima do cobre perto do centro → Localizar."
+            : "Em Origem, leve a fresa ao canto da placa e zere X e Y à mão.";
+        SubSteps[2].Hint = tool
+            ? "Uma sobra de cobre limpo dentro da área: é ali que a fresa toca primeiro e onde o Z é zerado."
+            : "Uma sobra de cobre dentro da área: é ali que a bolacha vai ficar.";
+        SubSteps[3].Title = tool ? "Mapear com a fresa" : "Mapear (sem fresa)";
+        SubSteps[3].Hint = tool
+            ? "Spindle desligado, garra na fresa e cobre na entrada de probe, ponta 1–3 mm acima da referência → Mapear."
+            : "Spindle desligado, sem fresa na pinça → Mapear.";
+        SubSteps[4].Title = tool ? "Zero de Z + aplicar" : "Fresa + bolacha";
+        SubSteps[4].Hint = tool
+            ? "O toque da referência já zerou o Z desta fresa: retire a garra → Aplicar. Trocou a fresa? Ir para a referência → Zerar no cobre."
+            : "Prenda a fresa, bolacha na referência, garra conectada → Zerar com a bolacha → Aplicar.";
+    }
+
     partial void OnColumnsChanged(int value) => UpdateGridSummary();
     partial void OnRowsChanged(int value) => UpdateGridSummary();
     partial void OnMarginChanged(double value) => UpdateGridSummary();
@@ -197,8 +288,12 @@ public partial class ProbeViewModel : ObservableObject
         UpdateWorkflowStatus();
     }
 
+    /// <summary>The probe choice is locked while a routine runs.</summary>
+    public bool CanChooseProbe => !Running;
+
     partial void OnRunningChanged(bool value)
     {
+        OnPropertyChanged(nameof(CanChooseProbe));
         ProbeCommand.NotifyCanExecuteChanged();
         UpdateWorkflowStatus();
     }
@@ -292,12 +387,18 @@ public partial class ProbeViewModel : ObservableObject
             : !facts.Homed
                 ? "3. Faça homing: o mapa é guardado em coordenadas de máquina."
                 : !facts.ZeroX || !facts.ZeroY
-                    ? "4. Em Origem, zere X e Y (a origem do G-code). O Z é zerado depois, com a bolacha na referência."
+                    ? MapProbe == MapProbe.Tool
+                        ? "4. Em Origem, zere X e Y (a origem do G-code). O Z sai do toque da fresa na referência."
+                        : "4. Em Origem, zere X e Y (a origem do G-code). O Z é zerado depois, com a bolacha na referência."
                     : !facts.Idle
                         ? "A máquina precisa estar parada antes de mapear."
-                        : HasMap
-                            ? "Mapa completo. Zere o Z com a bolacha no ponto de referência e clique em Aplicar."
-                            : "5. SEM FRESA NA PINÇA e spindle desligado: deixe o apalpador 2 a 4 mm acima do cobre e clique em Mapear.";
+                        : MapProbe == MapProbe.Tool
+                            ? HasMap
+                                ? "Mapa completo com a fresa. Retire a garra e clique em Aplicar. Se trocar a fresa, zere de novo no cobre ou com a bolacha."
+                                : "5. FRESA NA PINÇA, spindle desligado, garra na fresa e cobre ligado ao probe: ponta 1 a 3 mm acima do ponto de referência e clique em Mapear."
+                            : HasMap
+                                ? "Mapa completo. Zere o Z com a bolacha no ponto de referência e clique em Aplicar."
+                                : "5. SEM FRESA NA PINÇA e spindle desligado: deixe o apalpador 2 a 4 mm acima do cobre e clique em Mapear.";
     }
 
     private bool CanProbe()
@@ -316,6 +417,18 @@ public partial class ProbeViewModel : ObservableObject
         if (routine is null || Running)
         {
             Status = "Conecte a máquina (ou o simulador) e faça homing.";
+            return;
+        }
+
+        if (!BoardLocatorEnabled)
+        {
+            Status = "Localizar a placa é opcional e está em desenvolvimento (precisa do apalpador lateral). Zere X/Y à mão em Origem.";
+            return;
+        }
+
+        if (MapProbe == MapProbe.Tool)
+        {
+            Status = "Localizar a placa usa o apalpador lateral (tem mola). Com a fresa, um passo fora da placa desceria até a mesa e quebraria a ponta: zere X/Y à mão em Origem.";
             return;
         }
 
@@ -444,7 +557,8 @@ public partial class ProbeViewModel : ObservableObject
 
         var area = WorkArea();
         var machine = _service.Machine;
-        var routine = _service.CreateProbeRoutine();
+        var probe = MapProbe;
+        var routine = _service.CreateProbeRoutine(probe);
         if (area is null || machine is null || routine is null)
         {
             Status = "Abra um G-code com área de corte e conecte a máquina.";
@@ -459,7 +573,8 @@ public partial class ProbeViewModel : ObservableObject
         HeightMap map;
         try
         {
-            map = Map is { IsComplete: false } partial && SameGeometry(partial, minX + g54.X, minY + g54.Y, maxX + g54.X, maxY + g54.Y)
+            // A partial map resumes only with the same probe: the two record different spindle heights.
+            map = Map is { IsComplete: false } partial && partial.Probe == probe && SameGeometry(partial, minX + g54.X, minY + g54.Y, maxX + g54.X, maxY + g54.Y)
                 ? partial
                 : HeightMap.CreateByCount(minX + g54.X, minY + g54.Y, maxX + g54.X, maxY + g54.Y, Columns, Rows,
                                           refX + g54.X, refY + g54.Y);
@@ -470,8 +585,9 @@ public partial class ProbeViewModel : ObservableObject
             return;
         }
 
-        if (!ConfirmNoTool()) return;
+        if (probe == MapProbe.Tool ? !ConfirmToolProbe() : !ConfirmNoTool()) return;
 
+        map.Probe = probe;
         map.WorkOffsetX = g54.X;
         map.WorkOffsetY = g54.Y;
         Map = map;
@@ -486,9 +602,10 @@ public partial class ProbeViewModel : ObservableObject
         // The simulator plays the same accessory the flow is using.
         if (_service.Simulator is { } sim)
         {
-            sim.SideProbeMounted = true;
-            sim.ToolInstalled = false;
+            sim.SideProbeMounted = probe == MapProbe.SideProbe;
+            sim.ToolInstalled = probe == MapProbe.Tool;
             sim.PlateClipped = false;
+            sim.CopperClipped = probe == MapProbe.Tool;
         }
 
         var progress = new Progress<HeightMapProgress>(p =>
@@ -529,6 +646,36 @@ public partial class ProbeViewModel : ObservableObject
             Paused = false;
             MapUpdated?.Invoke();
         }
+
+        // With the tool, the reference contact is this tool's Z zero (nothing moves).
+        if (probe == MapProbe.Tool && map.IsComplete)
+        {
+            string mapMessage = Status;
+            string? zero = Machine is { } m
+                ? await m.ZeroFromToolMapAsync(map)
+                : "Sem a tela da máquina: zere o Z no cobre ou com a bolacha antes de aplicar.";
+            Status = zero is null
+                ? mapMessage + " Z zerado pelo toque na referência: RETIRE A GARRA e clique em Aplicar."
+                : mapMessage + " " + zero;
+        }
+
+        if (_service.Simulator is { } done) done.CopperClipped = false;
+    }
+
+    private bool ConfirmToolProbe()
+    {
+        var s = _service.ProbeSettings;
+        return MessageBox.Show(
+            "Mapa com a própria fresa:" + Environment.NewLine + Environment.NewLine
+            + "• Spindle DESLIGADO (a fresa vai tocar o cobre parada)" + Environment.NewLine
+            + "• Garra/jacaré na fresa ou na pinça; placa de cobre ligada à entrada de probe" + Environment.NewLine
+            + "• Ponta da fresa 1 a 3 mm acima do ponto de referência" + Environment.NewLine
+            + string.Format(PtBr, "• Descida lenta: {0:0} e {1:0} mm/min (Configurações). Fresa V é frágil.", s.ToolFastFeed, s.ToolSlowFeed) + Environment.NewLine
+            + "• A grade inteira dentro da placa: fora dela a fresa não toca nada" + Environment.NewLine
+            + "• Não troque a fresa depois: se trocar, zere o Z de novo (no cobre ou com a bolacha)" + Environment.NewLine + Environment.NewLine
+            + "Começar?",
+            "Pulsar: mapa com a fresa", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            == MessageBoxResult.Yes;
     }
 
     private bool ConfirmNoTool(string title = "Mapa com o apalpador lateral") => MessageBox.Show(
@@ -690,8 +837,11 @@ public partial class ProbeViewModel : ObservableObject
                 Grid = map.ToProbeGrid(g54?.X ?? 0, g54?.Y ?? 0);
                 HasMap = map.IsComplete;
                 if (HasMap) ShowRange(map);
+                MapProbe = map.Probe;
                 Status = map.IsComplete
-                    ? "Mapa carregado (coordenadas de máquina): vale enquanto a placa não sair do lugar."
+                    ? map.Probe == MapProbe.Tool
+                        ? "Mapa medido com a fresa carregado (coordenadas de máquina): vale enquanto a placa não sair do lugar. Zere o Z no cobre (ou com a bolacha) no ponto de referência antes de aplicar."
+                        : "Mapa carregado (coordenadas de máquina): vale enquanto a placa não sair do lugar."
                     : "Mapa parcial carregado: Mapear mede só o que falta.";
             }
             else

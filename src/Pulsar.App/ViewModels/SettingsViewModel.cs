@@ -64,6 +64,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double probeClearanceMm = 2;
     [ObservableProperty] private double plateThicknessMm;
 
+    // Avanços quando a própria fresa é o apalpador (mapa com a fresa, zero no cobre; ADR 0005).
+    [ObservableProperty] private double probeToolFastFeed = 60;
+    [ObservableProperty] private double probeToolSlowFeed = 10;
+
     /// <summary>Spindle position for tool changes, machine coordinates; null = not set.</summary>
     [ObservableProperty] private double? toolChangeX;
     [ObservableProperty] private double? toolChangeY;
@@ -125,6 +129,8 @@ public partial class SettingsViewModel : ObservableObject
         ProbeSearchMm = probe.MaxSearchMm;
         ProbeClearanceMm = probe.ClearanceMm;
         PlateThicknessMm = probe.PlateThicknessMm;
+        ProbeToolFastFeed = probe.ToolFastFeed;
+        ProbeToolSlowFeed = probe.ToolSlowFeed;
         ToolChangeX = probe.ToolChangePosition?.X;
         ToolChangeY = probe.ToolChangePosition?.Y;
         ToolChangeZ = probe.ToolChangePosition?.Z;
@@ -159,6 +165,10 @@ public partial class SettingsViewModel : ObservableObject
         MaxSearchMm = ProbeSearchMm,
         ClearanceMm = ProbeClearanceMm,
         PlateThicknessMm = PlateThicknessMm,
+        ToolFastFeed = ProbeToolFastFeed,
+        ToolSlowFeed = ProbeToolSlowFeed,
+        // Chosen on the map screen, maybe after this screen loaded: the live value wins.
+        DefaultMapProbe = Pulsar.App.Services.AppServices.Machine.ProbeSettings.DefaultMapProbe,
         ToolChangePosition = ToolChangeX is double x && ToolChangeY is double y && ToolChangeZ is double z
             ? new MachinePoint(x, y, z)
             : null,

@@ -227,5 +227,8 @@
         </Grid>
         <Button Content="Zerar com a bolacha" Style="{StaticResource BtnPrimary}"
                 Command="{Binding PlateZeroCommand}" Margin="0,8,0,0" Height="32" HorizontalAlignment="Stretch" />
+        <Button Content="Zerar no cobre (sem bolacha)" Style="{StaticResource BtnSecondary}"
+                Command="{Binding CopperZeroCommand}" Margin="0,8,0,0" Height="32" HorizontalAlignment="Stretch"
+                ToolTip="A fresa desce devagar até tocar o cobre: garra na fresa, cobre ligado à entrada de probe." />
     </StackPanel>
 </UserControl>

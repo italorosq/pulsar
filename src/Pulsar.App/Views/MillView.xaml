@@ -138,7 +138,7 @@
                            Foreground="{StaticResource Brush.Warn}" />
                 <TextBlock Text="{Binding ToolChangeMessage}" FontSize="12" FontWeight="SemiBold"
                            Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                <TextBlock Text="Spindle desligado → Ir para troca → troque a fresa → Zerar com a bolacha (no ponto de referência) → retire a bolacha → Trocar e continuar."
+                <TextBlock Text="Spindle desligado → Ir para troca → troque a fresa → no ponto de referência, Zerar com a bolacha ou Zerar no cobre → retire bolacha e garra → Trocar e continuar."
                            Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
@@ -150,6 +150,19 @@
                             Command="{Binding GoToToolChangeCommand}" Height="32" />
                     <Button Grid.Column="2" Content="Zerar (bolacha)" Style="{StaticResource BtnSecondary}"
                             Command="{Binding PlateZeroCommand}" Height="32" />
+                </Grid>
+                <!-- Sem bolacha (mapa com a fresa, ADR 0005): ir à referência e tocar o cobre com a fresa nova. -->
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Content="Ir para a referência" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding GoToReferenceCommand}" Height="32" />
+                    <Button Grid.Column="2" Content="Zerar no cobre" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding CopperZeroCommand}" Height="32"
+                            ToolTip="Sem bolacha: garra na fresa, cobre ligado ao probe, fresa sobre o ponto de referência." />
                 </Grid>
                 <CheckBox Content="Exigir zero de Z antes de retomar"
                           IsChecked="{Binding RequireZeroAfterToolChange}" Margin="0,8,0,0" />
