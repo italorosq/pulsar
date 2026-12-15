@@ -1089,6 +1089,7 @@ public partial class ViewportView : UserControl
         var process = ProcessColor();
         var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
         rapidColor.A = 125;
+        if (HasStock) rapidColor = Color.FromRgb(0x6E, 0x3E, 0x1E); // no cobre os deslocamentos recuam
 
         var feedLinks = new List<Point3D>();
         var rapids = new List<Point3D>();
@@ -1188,6 +1189,7 @@ public partial class ViewportView : UserControl
         var pendingColor = ThemeColor("Color.TextLow", Color.FromRgb(0x72, 0x7E, 0x8F));
         var rapidColor = ThemeColor("Color.LineHi", Color.FromRgb(0x70, 0x7C, 0x8E));
         rapidColor.A = 125;
+        if (HasStock) rapidColor = Color.FromRgb(0x6E, 0x3E, 0x1E); // no cobre os deslocamentos recuam
         Color doneColor = ThemeColor("Color.Cyan", PaletteLowFallback);
 
         var pending = new List<Point3D>();

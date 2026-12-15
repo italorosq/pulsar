@@ -22,6 +22,17 @@ public sealed class ChamferBorder : Decorator
         nameof(Padding), typeof(Thickness), typeof(ChamferBorder),
         new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    public static readonly DependencyProperty ClipChildProperty = DependencyProperty.Register(
+        nameof(ClipChild), typeof(bool), typeof(ChamferBorder),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    /// <summary>Corta o conteúdo nos cantos (para o que pinta até a borda, como a prévia 3D).</summary>
+    public bool ClipChild
+    {
+        get => (bool)GetValue(ClipChildProperty);
+        set => SetValue(ClipChildProperty, value);
+    }
+
     public Brush? Background
     {
         get => (Brush?)GetValue(BackgroundProperty);
@@ -68,9 +79,30 @@ public sealed class ChamferBorder : Decorator
     {
         var p = Padding;
         var inset = Inset();
-        Child?.Arrange(new Rect(p.Left + 1, p.Top + 1,
+        var rect = new Rect(p.Left + 1, p.Top + 1,
             Math.Max(0, arrangeSize.Width - inset.Width),
-            Math.Max(0, arrangeSize.Height - inset.Height)));
+            Math.Max(0, arrangeSize.Height - inset.Height));
+        Child?.Arrange(rect);
+
+        if (Child is not null)
+        {
+            double w = rect.Width, h = rect.Height;
+            double c = Math.Max(0, Math.Min(Chamfer, Math.Min(arrangeSize.Width, arrangeSize.Height) / 3) - Math.Min(rect.X, rect.Y));
+            if (!ClipChild || w <= 0 || h <= 0) Child.Clip = null;
+            else
+            {
+                var clip = new StreamGeometry();
+                using (var ctx = clip.Open())
+                {
+                    ctx.BeginFigure(new Point(c, 0), true, true);
+                    ctx.PolyLineTo([new Point(w - c, 0), new Point(w, c), new Point(w, h - c), new Point(w - c, h),
+                        new Point(c, h), new Point(0, h - c), new Point(0, c)], false, false);
+                }
+
+                clip.Freeze();
+                Child.Clip = clip;
+            }
+        }
 
         return arrangeSize;
     }

@@ -14,6 +14,9 @@
         PreviewKeyDown="OnPreviewKeyDown">
 
     <Grid>
+        <Grid.Resources>
+            <controls:UpperConverter x:Key="Upper" />
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="46" />
             <RowDefinition Height="18" />
@@ -262,13 +265,15 @@
                 <ColumnDefinition x:Name="QueueColumn" Width="300" MinWidth="220" MaxWidth="480" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="{StaticResource Brush.Bg1}"
-                    BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,1,0">
+            <controls:ChamferBorder Grid.Column="0" Margin="12,12,6,12" Chamfer="14"
+                                    Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
+                                    CornerBrush="{StaticResource Brush.Cyan}">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Padding="20,18,20,14"
                             BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1">
                         <StackPanel>
-                            <TextBlock Text="{Binding CurrentStepTitle}" FontSize="{StaticResource Size.Title}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding CurrentStepTitle, Converter={StaticResource Upper}}" FontFamily="{StaticResource Font.Display}"
+                                       FontWeight="Bold" FontSize="19" Foreground="{StaticResource Brush.Strong}" />
                             <TextBlock Text="{Binding CurrentStepHint}" Foreground="{StaticResource Brush.TextDim}"
                                        FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
@@ -324,9 +329,13 @@
                         <ContentControl x:Name="StepHost" Margin="20,16,20,20" />
                     </ScrollViewer>
                 </DockPanel>
-            </Border>
+            </controls:ChamferBorder>
 
-            <ContentControl x:Name="ViewportHost" Grid.Column="1" />
+            <controls:ChamferBorder Grid.Column="1" Margin="6,12" Chamfer="14" Padding="2" ClipChild="True"
+                                    Background="{StaticResource Brush.Bg0}" BorderBrush="{StaticResource Brush.Line}"
+                                    CornerBrush="{StaticResource Brush.Cyan}">
+                <ContentControl x:Name="ViewportHost" />
+            </controls:ChamferBorder>
 
             <!-- Painéis redimensionáveis: arrastar a borda entre o painel e a prévia. -->
             <GridSplitter Grid.Column="0" Width="5" HorizontalAlignment="Right" Background="Transparent"
@@ -334,13 +343,15 @@
             <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Left" Background="Transparent"
                           ResizeBehavior="PreviousAndCurrent" ToolTip="Arraste para redimensionar" />
 
-            <Border Grid.Column="2" Background="{StaticResource Brush.Bg1}"
-                    BorderBrush="{StaticResource Brush.Line}" BorderThickness="1,0,0,0">
+            <controls:ChamferBorder Grid.Column="2" Margin="6,12,12,12" Chamfer="14"
+                                    Background="{StaticResource Brush.Bg1}" BorderBrush="{StaticResource Brush.Line}"
+                                    CornerBrush="{StaticResource Brush.Cyan}">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Padding="18,16,18,12"
                             BorderBrush="{StaticResource Brush.Line}" BorderThickness="0,0,0,1">
                         <StackPanel>
-                            <TextBlock Text="FILA DO JOB" Style="{StaticResource Micro}" Margin="0" />
+                            <TextBlock Text="// FILA DO JOB" FontFamily="{StaticResource Font.Display}" FontWeight="Bold" FontSize="12"
+                                       Foreground="{StaticResource Brush.Strong}" />
                             <TextBlock Style="{StaticResource Label}" Margin="0,6,0,0" TextWrapping="Wrap">
                                 <Run Text="{Binding Queue.Count, Mode=OneWay}" /><Run Text=" arquivo(s) na sessão" />
                             </TextBlock>
@@ -391,6 +402,7 @@
                                                                TextTrimming="CharacterEllipsis">
                                                         <Run Text="{Binding Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Meta, Mode=OneWay}" />
                                                     </TextBlock>
+                                                    <controls:KindWave Kind="{Binding Kind}" Stroke="{Binding Accent}" Margin="0,8,0,2" />
                                                     <Grid Margin="0,7,0,0">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
@@ -428,7 +440,7 @@
                         </ScrollViewer>
                     </Grid>
                 </DockPanel>
-            </Border>
+            </controls:ChamferBorder>
         </Grid>
 
         <!-- Tela inicial: cobre o corpo até um caminho ser escolhido. -->
@@ -594,6 +606,37 @@
                             HorizontalAlignment="Right">
                     <TextBlock Text="{Binding Machine.EtaText, StringFormat=ETA {0}}" Style="{StaticResource Label}"
                                VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <Rectangle Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,9,0" RenderTransformOrigin="0.5,0.5">
+                        <Rectangle.RenderTransform>
+                            <RotateTransform Angle="45" />
+                        </Rectangle.RenderTransform>
+                        <Rectangle.Style>
+                            <Style TargetType="Rectangle">
+                                <Setter Property="Fill" Value="{StaticResource Brush.State.Disconnected}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Idle"><Setter Property="Fill" Value="{StaticResource Brush.State.Idle}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Running"><Setter Property="Fill" Value="{StaticResource Brush.State.Running}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Hold"><Setter Property="Fill" Value="{StaticResource Brush.State.Hold}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Alarm"><Setter Property="Fill" Value="{StaticResource Brush.State.Alarm}" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Rectangle.Style>
+                    </Rectangle>
+                    <TextBlock FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="SEM MÁQUINA" />
+                                <Setter Property="Foreground" Value="{StaticResource Brush.TextDim}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Idle"><Setter Property="Text" Value="PRONTA" /><Setter Property="Foreground" Value="{StaticResource Brush.Ok}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Running"><Setter Property="Text" Value="FRESANDO" /><Setter Property="Foreground" Value="{StaticResource Brush.Cyan}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Hold"><Setter Property="Text" Value="ATENÇÃO" /><Setter Property="Foreground" Value="{StaticResource Brush.Warn}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding MachineState}" Value="Alarm"><Setter Property="Text" Value="ALARME" /><Setter Property="Foreground" Value="{StaticResource Brush.Danger}" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="│" Foreground="{StaticResource Brush.Line}" VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Label}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"
                                HorizontalAlignment="Right" />

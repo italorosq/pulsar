@@ -1,9 +1,11 @@
 <UserControl x:Class="Pulsar.App.Views.ViewportView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:h="http://helix-toolkit.org/wpf">
-    <Grid Background="{StaticResource Brush.Bg0}">
-        <h:HelixViewport3D x:Name="Viewport" Background="{StaticResource Brush.Bg0}"
+             xmlns:h="http://helix-toolkit.org/wpf"
+             xmlns:controls="clr-namespace:Pulsar.App.Controls">
+    <Grid>
+        <controls:StageBackdrop />
+        <h:HelixViewport3D x:Name="Viewport" Background="Transparent"
                           ShowCoordinateSystem="False" ShowViewCube="False"
                           ZoomExtentsWhenLoaded="False" ZoomAroundMouseDownPoint="True"
                           IsHeadLightEnabled="True">
