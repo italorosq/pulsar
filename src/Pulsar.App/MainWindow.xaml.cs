@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using coppercli.Core.Communication;
+using coppercli.Core.Controllers;
 using Pulsar.App.Controls;
 using Pulsar.App.Services;
 using Pulsar.App.ViewModels;
@@ -93,15 +95,16 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox) return;
-        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
-
+        // Esc é a parada: vale até com o foco numa caixa de texto (comando manual, passo do jog).
         if (e.Key == Key.Escape)
         {
             ConfirmStop();
             e.Handled = true;
             return;
         }
+
+        if (Keyboard.FocusedElement is TextBox) return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
 
         if (e.Key == Key.Space)
         {
@@ -159,6 +162,16 @@ public partial class MainWindow : Window
 
     private void ConfirmStop()
     {
+        // Segura a máquina ANTES de perguntar: com o diálogo aberto o job seguia cortando até a
+        // segunda tecla. Feed hold é reversível; "Não" retoma só o que esta tecla segurou.
+        // Com job em curso segura sempre: o status chega a cada poll e pode ainda dizer Idle no
+        // começo do job ou entre linhas. Hold e cycle start numa máquina parada são inofensivos.
+        var machine = AppServices.Machine.Machine;
+        bool heldHere = machine is not null
+            && (machine.Mode == Machine.OperatingMode.SendFile
+                || MachineWait.GetActivity(machine) == MachineActivity.Running);
+        if (heldHere) _viewModel.Machine.PauseCommand.Execute(null);
+
         var answer = MessageBox.Show(
             "Parar a máquina? O job será interrompido e os zeros de trabalho invalidados.",
             "Pulsar — parar",
@@ -167,5 +180,8 @@ public partial class MainWindow : Window
             MessageBoxResult.No);
 
         if (answer == MessageBoxResult.Yes) _viewModel.Machine.StopCommand.Execute(null);
+        // Retoma só o que esta tecla segurou, e nunca depois de uma recusa da GRBL durante o
+        // diálogo: o serviço trava a retomada nesse caso (ResumeLocked).
+        else if (heldHere && !AppServices.Machine.ResumeLocked) _viewModel.Machine.ResumeCommand.Execute(null);
     }
 }

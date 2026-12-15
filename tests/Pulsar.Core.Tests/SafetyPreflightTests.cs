@@ -172,14 +172,14 @@ public class SafetyPreflightTests
     [Fact]
     public void IncrementalMode_Blocks_ButArcCenterModeDoesNot()
     {
-        Assert.False(JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G91 G1 X1")).CanRun);
-        Assert.True(JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G91.1", "G90", "G1 X1")).CanRun);
+        Assert.False(JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G91 G1 X1 F100")).CanRun);
+        Assert.True(JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G91.1", "G90", "G1 X1 F100")).CanRun);
     }
 
     [Fact]
     public void IncrementalWordInsideAComment_IsIgnored()
     {
-        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G90", "(G91 nao e modal)", "G1 X1 ; G91"));
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G90", "(G91 nao e modal)", "G1 X1 F100 ; G91"));
 
         Assert.True(result.CanRun, string.Join(" | ", result.Blocks));
     }
@@ -187,7 +187,7 @@ public class SafetyPreflightTests
     [Fact]
     public void InchesInTheText_NeedsConfirmation()
     {
-        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G20", "G1 X1"));
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G20", "G1 X1 F4"));
 
         Assert.True(result.CanRun);
         Assert.True(result.NeedsConfirmation);
@@ -197,7 +197,7 @@ public class SafetyPreflightTests
     [Fact]
     public void CoordinateOffsetInTheText_NeedsConfirmation()
     {
-        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G92 X0 Y0", "G1 X1"));
+        var result = JobPreflight.Check(ReadyMachine(), Limits, InsideJob("G92 X0 Y0", "G1 X1 F100"));
 
         Assert.True(result.NeedsConfirmation);
         Assert.Contains(result.Confirmations, c => c.Contains("G92"));
@@ -224,7 +224,7 @@ public class SafetyPreflightTests
         var result = JobPreflight.Check(
             ReadyMachine() with { Homed = false },
             Limits,
-            InsideJob("G20", "G1 X1") with { ConfirmableWarnings = new[] { "DANGER: origin" } });
+            InsideJob("G20", "G1 X1 F4") with { ConfirmableWarnings = new[] { "DANGER: origin" } });
 
         Assert.False(result.CanRun);
         Assert.False(result.NeedsConfirmation);
@@ -290,5 +290,122 @@ public class SafetyPreflightTests
 
         Assert.False(result.CanRun);
         Assert.Contains(result.Blocks, b => b.Contains("G38"));
+    }
+
+    // ---- movimentos que quebram a fresa -------------------------------------------------
+
+    private static PreflightResult Run(params string[] lines) =>
+        JobPreflight.Check(ReadyMachine(), Limits, InsideJob(lines));
+
+    [Fact]
+    public void TypicalIsolationJob_PassesTheMotionChecks()
+    {
+        var result = Run(
+            "G90 G21", "G0 Z5", "G0 X1 Y1", "G1 Z-0.05 F40", "G1 X10 Y1 F150",
+            "G2 X12 Y3 I0 J2", "G1 Z1 F40", "G0 Z5", "G0 X20 Y20", "G1 Z-0.05", "G1 X30");
+
+        Assert.True(result.CanRun, string.Join(" | ", result.Blocks));
+        Assert.Empty(result.Confirmations);
+    }
+
+    [Theory]
+    [InlineData("G0 Z-0.1")]
+    [InlineData("G0 X10 Y10 Z-0.05")]
+    public void RapidEndingBelowTheSurface_Blocks(string plunge)
+    {
+        var result = Run("G90", "G0 Z5", "G0 X1 Y1", plunge, "G1 X20 F100");
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G0") && b.Contains("na linha 4"));
+    }
+
+    [Fact]
+    public void RapidAcrossTheBoardAfterACut_Blocks()
+    {
+        // Modal: o G0 sem Z anda em X/Y na profundidade do corte anterior.
+        var result = Run("G90", "G0 Z5", "G1 Z-0.05 F40", "G1 X5 F100", "G0 X20");
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G0") && b.Contains("na linha 5"));
+    }
+
+    [Fact]
+    public void RapidRetractFromTheCut_IsAllowed()
+    {
+        var result = Run("G90", "G0 Z5", "G1 Z-0.05 F40", "G1 X5 F100", "G0 Z5", "G0 X20");
+
+        Assert.True(result.CanRun, string.Join(" | ", result.Blocks));
+    }
+
+    [Fact]
+    public void CutWithoutFeed_Blocks()
+    {
+        var result = Run("G90", "G0 Z5", "G1 Z-0.05", "G1 X10");
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("erro 22") && b.Contains("em 2 linhas (a primeira é a 3)"));
+    }
+
+    [Fact]
+    public void FastPlunge_NeedsConfirmation()
+    {
+        var result = Run("G90", "G0 Z5", "G1 Z-0.05 F500", "G1 X10 F150");
+
+        Assert.True(result.NeedsConfirmation);
+        Assert.Contains(result.Confirmations, c => c.Contains("Mergulho") && c.Contains("500"));
+    }
+
+    [Fact]
+    public void FastCut_NeedsConfirmation()
+    {
+        var result = Run("G90", "G0 Z5", "G1 Z-0.05 F40", "G1 X10 F1200", "G1 X20 F2000");
+
+        Assert.True(result.NeedsConfirmation);
+        Assert.Contains(result.Confirmations, c => c.Contains("Corte a até F2000") && c.Contains("em 2 linhas"));
+    }
+
+    [Fact]
+    public void FastTravelAboveTheSurface_IsNotACut()
+    {
+        var result = Run("G90", "G1 Z5 F3000", "G1 X100 Y100 F3000", "G1 Z-0.05 F40", "G1 X101 F150");
+
+        Assert.True(result.CanRun, string.Join(" | ", result.Blocks));
+        Assert.Empty(result.Confirmations);
+    }
+
+    [Fact]
+    public void FeedLimitsComeFromTheProfile()
+    {
+        var limits = Limits with { MaxCutFeedMmMin = 2000, MaxPlungeFeedMmMin = 600 };
+        var result = JobPreflight.Check(ReadyMachine(), limits,
+            InsideJob("G90", "G0 Z5", "G1 Z-0.05 F500", "G1 X10 F1200"));
+
+        Assert.Empty(result.Confirmations);
+    }
+
+    [Fact]
+    public void AxisWordsOfANonMotionCode_AreNotReadAsARapid()
+    {
+        var result = Run("G90", "G0 Z5", "G92 Z-1", "G1 Z-0.05 F40", "G1 X5 F100");
+
+        Assert.DoesNotContain(result.Blocks, b => b.Contains("G0"));
+    }
+
+    [Fact]
+    public void AfterG28TheHeightIsUnknown()
+    {
+        // Depois do G28 o Z é o da posição guardada: um G0 X Y não pode herdar o Z-0.05 de antes.
+        var result = Run("G90", "G1 Z-0.05 F40", "G1 X5 F100", "G28", "G0 X20 Y20");
+
+        Assert.DoesNotContain(result.Blocks, b => b.Contains("G0"));
+    }
+
+    [Fact]
+    public void InverseTimeFeed_Blocks()
+    {
+        var result = Run("G90", "G93", "G1 Z-0.05 F40");
+
+        Assert.False(result.CanRun);
+        Assert.Contains(result.Blocks, b => b.Contains("G93"));
     }
 }

@@ -218,11 +218,13 @@ public partial class MachineViewModel : ObservableObject
     {
         _status = status;
         _refresh = new UiCoalescer(RefreshFromMachine);
+        _logFlush = new UiCoalescer(FlushLog);
         _service.Changed += _refresh.Request;
         _service.Message += AppendLog;
         _service.ToolChangePaused += OnToolChangePaused;
         _service.ProgramPauseDetected += OnProgramPause;
         _service.LinkRecovered += OnLinkRecovered;
+        _service.StreamRejected += OnStreamRejected;
         RefreshPorts();
     }
 
@@ -310,16 +312,31 @@ public partial class MachineViewModel : ObservableObject
         UpdateEstimate();
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingLog = new();
+    private readonly UiCoalescer _logFlush;
+
+    /// <summary>
+    /// Enfileira e junta: antes cada mensagem era um BeginInvoke em prioridade Normal que
+    /// recriava a string de até 8000 caracteres duas vezes — uma rajada de erros/alarme travava a UI.
+    /// </summary>
     private void AppendLog(string message)
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
+        _pendingLog.Enqueue(message);
+        _logFlush.Request();
+    }
 
-        dispatcher.BeginInvoke(() =>
+    private void FlushLog()
+    {
+        if (_pendingLog.IsEmpty) return;
+
+        var newest = new System.Text.StringBuilder();
+        while (_pendingLog.TryDequeue(out var message))
         {
-            Log = message + Environment.NewLine + Log;
-            if (Log.Length > 8000) Log = Log[..8000];
-        });
+            newest.Insert(0, message + Environment.NewLine);
+        }
+
+        newest.Append(Log);
+        Log = newest.Length > 8000 ? newest.ToString(0, 8000) : newest.ToString();
     }
 
     [RelayCommand]
@@ -503,7 +520,12 @@ public partial class MachineViewModel : ObservableObject
     private void Jog(char axis, string direction)
     {
         double sign = direction == "-" ? -1 : 1;
-        _service.Jog(axis, sign * JogStep, JogFeed);
+        if (!_service.Jog(axis, sign * JogStep, JogFeed))
+        {
+            _status(_service.IsStreaming
+                ? "Jog bloqueado durante o job: pause e pare, ou espere uma troca de ferramenta."
+                : "Jog não enviado: verifique a conexão, o passo e o avanço.");
+        }
     }
 
     [RelayCommand]
@@ -660,21 +682,11 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        if (result.NeedsConfirmation)
+        if (!ConfirmPreflight(result))
         {
-            string question = "Confirme antes de executar:" + Environment.NewLine + Environment.NewLine
-                + string.Join(Environment.NewLine, result.Confirmations.Select(c => "• " + c))
-                + Environment.NewLine + Environment.NewLine + "Executar mesmo assim?";
-
-            var answer = MessageBox.Show(question, "Pulsar: confirmar job",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-
-            if (answer != MessageBoxResult.Yes)
-            {
-                PreflightMessage = "";
-                _status("Execução cancelada.");
-                return;
-            }
+            PreflightMessage = "";
+            _status("Execução cancelada.");
+            return;
         }
 
         PreflightMessage = "";
@@ -705,6 +717,8 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
+        if (!StillSafeToStart(extents)) return;
+
         _status(_service.RunLines(_lines)
             ? "Executando o G-code."
             : "Não foi possível iniciar: verifique a conexão e o arquivo.");
@@ -722,10 +736,49 @@ public partial class MachineViewModel : ObservableObject
         ConfirmableWarnings: file.WarningsToConfirm,
         Lines: lines);
 
-    [RelayCommand] private void Pause() => _service.Pause();
-    [RelayCommand] private void Resume() => _service.Resume();
+    /// <summary>Pede ao operador que aceite as confirmações da preflight; true sem nenhuma.</summary>
+    private static bool ConfirmPreflight(PreflightResult result)
+    {
+        if (!result.NeedsConfirmation) return true;
 
-    [RelayCommand] private void FeedUp() => _service.FeedOverrideUp();
+        string question = "Confirme antes de executar:" + Environment.NewLine + Environment.NewLine
+            + string.Join(Environment.NewLine, result.Confirmations.Select(c => "• " + c))
+            + Environment.NewLine + Environment.NewLine + "Executar mesmo assim?";
+
+        return MessageBox.Show(question, "Pulsar: confirmar job",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    /// <summary>
+    /// Refaz os bloqueios da preflight logo antes do stream. Entre a primeira checagem e aqui há
+    /// até três diálogos modais: a USB pode cair e voltar (zeros e homing perdidos), um alarme
+    /// pode disparar ou a máquina pode começar a andar.
+    /// </summary>
+    private bool StillSafeToStart(JobExtents extents)
+    {
+        var facts = _service.Facts(_heightMapApplied, heightMapComplete: _heightMapApplied);
+        var recheck = JobPreflight.Check(facts, _service.Limits, extents);
+        if (recheck.CanRun) return true;
+
+        PreflightMessage = string.Join(Environment.NewLine, recheck.Blocks.Select(b => "• " + b));
+        _status("Job não iniciado: o estado da máquina mudou durante a confirmação. " + recheck.Blocks[0]);
+        return false;
+    }
+
+    [RelayCommand] private void Pause() => _service.Pause();
+    [RelayCommand]
+    private void Resume()
+    {
+        if (!_service.Resume())
+            _status("Retomada recusada: a GRBL recusou um comando no meio do job. Pare (Esc), suba o Z e faça homing.");
+    }
+
+    [RelayCommand]
+    private void FeedUp()
+    {
+        if (!_service.FeedOverrideUp())
+            _status($"Avanço limitado a {MachineService.MaxFeedOverridePercent}%: acima disso a fresa fina quebra.");
+    }
     [RelayCommand] private void FeedDown() => _service.FeedOverrideDown();
     [RelayCommand] private void FeedReset() => _service.FeedOverrideReset100();
 
@@ -821,12 +874,23 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        double z = _service.MachinePosition.Z;
+        // Nunca andar em X/Y na altura atual: logo após um job ou uma parada a fresa pode estar no
+        // cobre. Sobe a 10 mm acima do zero de trabalho (ou ao topo, sem zero Z) e fica lá.
+        double here = _service.MachinePosition.Z;
+        double top = _service.Envelope.ZMax - 1;
+        double workZ = _service.WorkPosition.Z;
+        double travel = _service.ZeroZSet && double.IsFinite(workZ)
+            ? Math.Min(top, here - workZ + ReferenceTravelAboveWorkMm)
+            : top;
+        double z = Math.Max(here, travel);
         if (await RunToolRoutine((tool, ct) => tool.MoveToAsync(rx, ry, z, ct, "Ponto de referência")))
         {
             _status("Fresa sobre o ponto de referência. Coloque a bolacha embaixo e desça com o jog até 2–5 mm dela.");
         }
     }
+
+    /// <summary>Altura de deslocamento até o ponto de referência, acima do zero de trabalho.</summary>
+    private const double ReferenceTravelAboveWorkMm = 10;
 
     [RelayCommand(CanExecute = nameof(CanRunRoutine))]
     private async Task PlateZero()
@@ -1040,7 +1104,16 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        await Task.CompletedTask;
+        // Como na troca de ferramenta: durante o M0 o operador pode ter descido o Z com o jog para
+        // inspecionar. Sem reposicionar, o próximo G0 X Y andaria baixo ou o G1 cortaria na
+        // diagonal a partir de onde a fresa ficou.
+        string? reposition = await _service.RepositionForResumeAsync(Math.Max(1, RemillSafeZ));
+        if (reposition is not null)
+        {
+            _status("Não foi possível voltar ao ponto do job: " + reposition);
+            return;
+        }
+
         if (!_service.ResumeFile())
         {
             // V5: o banner não sobrevive a uma retomada que não aconteceu.
@@ -1065,6 +1138,26 @@ public partial class MachineViewModel : ObservableObject
 
     [RelayCommand]
     private void AbortProgramPause() => Stop();
+
+    /// <summary>
+    /// A GRBL recusou uma linha ou alarmou no meio do job; o serviço já segurou a máquina.
+    /// O job não pode continuar daqui: as linhas que a GRBL tinha no buffer ficaram em hold.
+    /// </summary>
+    private void OnStreamRejected(string message)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
+
+        if (!dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(() => OnStreamRejected(message));
+            return;
+        }
+
+        PreflightMessage = "• A GRBL recusou um comando no meio do job: " + message + Environment.NewLine
+            + "• A máquina foi colocada em pausa (feed hold). Pare (Esc), suba o Z com o jog e faça homing antes de outro job.";
+        _status("Job interrompido: a GRBL recusou um comando. Máquina em pausa — pare e faça homing.");
+    }
 
     /// <summary>Queda de USB: a porta voltou, mas a GRBL reiniciou — nada de posição vale.</summary>
     private void OnLinkRecovered()
@@ -1126,7 +1219,10 @@ public partial class MachineViewModel : ObservableObject
         }
 
         var facts = _service.Facts(_heightMapApplied, heightMapComplete: _heightMapApplied);
-        var extents = BuildExtents(_file, _lines);
+        // O texto checado é o que vai para a máquina: o prólogo e as linhas a partir da escolhida.
+        // Checar o arquivo inteiro deixava passar, por exemplo, um G1 sem F na retomada.
+        var streamed = plan.Prologue.Concat(_lines.Skip(plan.StartLine)).ToList();
+        var extents = BuildExtents(_file, streamed);
         var result = JobPreflight.Check(facts, _service.Limits, extents);
 
         if (!result.CanRun)
@@ -1136,7 +1232,27 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
+        if (!ConfirmPreflight(result))
+        {
+            PreflightMessage = "";
+            _status("Retomada cancelada.");
+            return;
+        }
+
         PreflightMessage = "";
+
+        if (ToolZeroRequiredForNextJob)
+        {
+            if (!Confirm("O job anterior terminou. A fresa na pinça é a deste trecho, já zerada?" + Environment.NewLine
+                         + Environment.NewLine + "Não: vá para a posição de troca, troque a fresa e zere com a bolacha."))
+            {
+                _status("Troque a ferramenta: Ir para troca → trocar → Zerar com a bolacha.");
+                return;
+            }
+
+            ToolZeroRequiredForNextJob = false;
+        }
+
         _jobCompleted = false;
 
         if (!ConfirmSpindleRunning())
@@ -1144,6 +1260,8 @@ public partial class MachineViewModel : ObservableObject
             _status("Retomada cancelada: ligue o spindle antes de fresar.");
             return;
         }
+
+        if (!StillSafeToStart(extents)) return;
 
         if (plan.IsPlainRun)
         {
@@ -1431,6 +1549,8 @@ public partial class MachineViewModel : ObservableObject
         }
 
         await Task.CompletedTask;
+        if (!StillSafeToStart(extents)) return;
+
         _status(_service.RunLines(plan.Lines)
             ? "Re-fresando a área selecionada."
             : "Não foi possível iniciar a re-fresagem.");

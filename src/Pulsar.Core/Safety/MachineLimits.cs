@@ -12,7 +12,9 @@ public sealed record MachineLimits(
     double WorkOriginXMm,
     double WorkOriginYMm,
     double MaxDepthMm,
-    double ProbeMaxDepthMm = 10)
+    double ProbeMaxDepthMm = 10,
+    double MaxCutFeedMmMin = 600,
+    double MaxPlungeFeedMmMin = 150)
 {
     /// <summary>Tolerance for float comparisons on coordinates, in mm.</summary>
     public const double ToleranceMm = 0.001;

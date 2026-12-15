@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Pulsar.Core.GCode;
 
 namespace Pulsar.Core.Safety;
 
@@ -57,6 +58,7 @@ public static class JobPreflight
         CheckLimits(limits, result);
         CheckJob(job, limits, result);
         CheckText(job.Lines, result);
+        CheckMotion(job.Lines, limits, result);
 
         return result;
     }
@@ -214,7 +216,177 @@ public static class JobPreflight
             result.Blocks.Add(
                 "O arquivo comanda um ciclo de probe (G38): a sonda não pode ser comandada pelo arquivo.");
         }
+
+        if (scan.InverseTime)
+        {
+            result.Blocks.Add(
+                "O arquivo usa avanço por tempo inverso (G93): o F deixa de ser mm/min e o Pulsar não consegue validar os avanços.");
+        }
     }
+
+    /// <summary>
+    /// Moves that break the bit even inside the work area: a rapid into the copper, a feed move
+    /// GRBL would refuse halfway through the job, and feeds no PCB bit survives.
+    /// </summary>
+    private static void CheckMotion(IReadOnlyList<string> lines, MachineLimits limits, PreflightResult result)
+    {
+        var scan = MotionScan.Scan(lines, limits);
+
+        if (scan.RapidBelowSurface.Count > 0)
+        {
+            result.Blocks.Add(
+                $"Deslocamento rápido (G0) abaixo da superfície {Where(scan.RapidBelowSurface)}, até Z{scan.RapidBelowSurface.Worst:0.###} mm: " +
+                "um deslocamento rápido dentro do cobre quebra a fresa. Gere o arquivo com o mergulho em G1.");
+        }
+
+        if (scan.NoFeed.Count > 0)
+        {
+            result.Blocks.Add(
+                $"Corte (G1/G2/G3) sem avanço F definido {Where(scan.NoFeed)}: a GRBL recusa (erro 22) e o job " +
+                "pararia no meio, com a fresa na placa.");
+        }
+
+        if (scan.FastPlunge.Count > 0)
+        {
+            result.Confirmations.Add(
+                $"Mergulho a até F{scan.FastPlunge.Worst:0.#} mm/min {Where(scan.FastPlunge)}, acima de " +
+                $"{limits.MaxPlungeFeedMmMin:0.#} mm/min: avanço de mergulho alto quebra fresa V e broca fina.");
+        }
+
+        if (scan.FastCut.Count > 0)
+        {
+            result.Confirmations.Add(
+                $"Corte a até F{scan.FastCut.Worst:0.#} mm/min {Where(scan.FastCut)}, acima de " +
+                $"{limits.MaxCutFeedMmMin:0.#} mm/min: confirme que a fresa aguenta esse avanço.");
+        }
+    }
+
+    private static string Where(MotionScan.Finding finding) =>
+        finding.Count == 1
+            ? $"na linha {finding.FirstLine}"
+            : $"em {finding.Count} linhas (a primeira é a {finding.FirstLine})";
+}
+
+/// <summary>
+/// Follows the modal state of the lines that will be sent (motion mode, Z, feed) and finds the
+/// moves that break a bit: a rapid that ends below the surface (a plunge or a travel through the
+/// copper at full speed), a feed move with no feed rate (GRBL refuses it with error 22 and the job
+/// stops in the middle, with the tool in the board), and cuts or plunges far faster than any PCB
+/// bit takes.
+/// </summary>
+internal static class MotionScan
+{
+    public readonly record struct Finding(int Count, int FirstLine, double Worst);
+
+    public readonly record struct Result(Finding RapidBelowSurface, Finding NoFeed, Finding FastCut, Finding FastPlunge);
+
+    public static Result Scan(IReadOnlyList<string> lines, MachineLimits limits)
+    {
+        Finding rapid = default, noFeed = default, fastCut = default, fastPlunge = default;
+        int motion = -1;
+        double? x = null, y = null, z = null, feed = null;
+        bool inches = false;
+
+        for (int index = 0; index < lines.Count; index++)
+        {
+            var words = GCodeText.Words(lines[index] ?? string.Empty);
+            if (words.Count == 0) continue;
+
+            int? explicitMotion = null;
+            bool otherCode = false, homeReturn = false;
+            foreach (var word in words)
+            {
+                if (!word.Is('G')) continue;
+                double g = word.Value;
+                if (GCodeText.Nearly(g, 20)) inches = true;
+                else if (GCodeText.Nearly(g, 21)) inches = false;
+                else if (g is >= -0.5 and < 3.5 && GCodeText.Nearly(g, Math.Round(g)))
+                    explicitMotion = (int)Math.Round(g);
+                else if (GCodeText.Nearly(g, 80)) motion = -1;
+                else if (GCodeText.Nearly(g, 28) || GCodeText.Nearly(g, 30)) homeReturn = true;
+                else if (!IsModalOnly(g)) otherCode = true;
+            }
+
+            // G28/G30 levam a uma posição guardada na GRBL: dali em diante o Z não é conhecido.
+            if (homeReturn)
+            {
+                x = y = z = null;
+                continue;
+            }
+
+            // Os eixos de um G92, G4, ciclo fixo etc. não são um destino de G0/G1: o bloqueio
+            // diria "G0" de uma linha que não é. As regras de texto já tratam esses códigos.
+            if (otherCode) continue;
+
+            if (GCodeText.ValueOf(words, 'F') is double f) feed = f;
+            if (explicitMotion is int m) motion = m;
+
+            double? lineX = GCodeText.ValueOf(words, 'X');
+            double? lineY = GCodeText.ValueOf(words, 'Y');
+            double? lineZ = GCodeText.ValueOf(words, 'Z');
+            bool namesAxis = lineX is not null || lineY is not null || lineZ is not null;
+            bool arc = motion is 2 or 3;
+
+            if (namesAxis || (arc && explicitMotion is not null))
+            {
+                double? endZ = lineZ ?? z;
+                bool movesXY = arc
+                    || (lineX is double nx && (x is not double ox || !GCodeText.Nearly(nx, ox)))
+                    || (lineY is double ny && (y is not double oy || !GCodeText.Nearly(ny, oy)));
+                // Em polegadas os números não são mm: a profundidade e o avanço não se comparam.
+                double toMm = inches ? 25.4 : 1;
+                bool belowSurface = endZ is double ez && ez * toMm < -MachineLimits.ToleranceMm;
+                int number = index + 1;
+
+                if (motion == 0 && belowSurface)
+                {
+                    rapid = Add(rapid, number, endZ!.Value * toMm, keepMax: false);
+                }
+                else if (motion is 1 or 2 or 3)
+                {
+                    if (feed is not double rate || rate <= 0)
+                    {
+                        noFeed = Add(noFeed, number, 0, keepMax: true);
+                    }
+                    else if (belowSurface)
+                    {
+                        double mmMin = rate * toMm;
+                        bool plunge = !movesXY && lineZ is double down && (z is not double from || down < from);
+
+                        if (plunge && mmMin > limits.MaxPlungeFeedMmMin + MachineLimits.ToleranceMm)
+                            fastPlunge = Add(fastPlunge, number, mmMin, keepMax: true);
+                        else if (movesXY && mmMin > limits.MaxCutFeedMmMin + MachineLimits.ToleranceMm)
+                            fastCut = Add(fastCut, number, mmMin, keepMax: true);
+                    }
+                }
+            }
+
+            if (motion is 0 or 1 or 2 or 3)
+            {
+                if (lineX is double newX) x = newX;
+                if (lineY is double newY) y = newY;
+                if (lineZ is double newZ) z = newZ;
+            }
+        }
+
+        return new Result(rapid, noFeed, fastCut, fastPlunge);
+    }
+
+    /// <summary>Códigos que só mudam um modal (plano, unidade, modo, compensação, sistema de coordenadas).</summary>
+    private static bool IsModalOnly(double g) =>
+        g is 17 or 18 or 19 or 40 or 49 or 54 or 55 or 56 or 57 or 58 or 59 or 61 or 64
+            or 90 or 91 or 94
+        || GCodeText.Nearly(g, 91.1) || GCodeText.Nearly(g, 61.1);
+
+    /// <summary>Counts one more offending line; <see cref="Finding.Worst"/> keeps the extreme value.</summary>
+    private static Finding Add(Finding finding, int line, double value, bool keepMax) =>
+        finding.Count == 0
+            ? new Finding(1, line, value)
+            : finding with
+            {
+                Count = finding.Count + 1,
+                Worst = keepMax ? Math.Max(finding.Worst, value) : Math.Min(finding.Worst, value),
+            };
 }
 
 /// <summary>Finds the G-codes that change units, mode or the coordinate system in a list of lines.</summary>
@@ -227,7 +399,8 @@ internal static class GCodeWordScan
         bool MachineCoords,
         bool OffsetWrite,
         bool ToolLength,
-        bool ProbeCycle);
+        bool ProbeCycle,
+        bool InverseTime);
 
     private static readonly Regex Word = new(@"([A-Za-z])\s*([+-]?(?:\d+\.?\d*|\.\d+))", RegexOptions.Compiled);
     private static readonly Regex ParenComment = new(@"\([^)]*\)", RegexOptions.Compiled);
@@ -235,7 +408,8 @@ internal static class GCodeWordScan
     public static Result Scan(IEnumerable<string> lines)
     {
         bool inches = false, incremental = false, offset = false,
-            machineCoords = false, offsetWrite = false, toolLength = false, probeCycle = false;
+            machineCoords = false, offsetWrite = false, toolLength = false, probeCycle = false,
+            inverseTime = false;
 
         foreach (var raw in lines)
         {
@@ -256,9 +430,10 @@ internal static class GCodeWordScan
                 else if (Math.Abs(value - 10) < 1e-9) offsetWrite = true;
                 else if (Math.Abs(value - 43.1) < 1e-9) toolLength = true;
                 else if (value > 37.9 && value < 38.6) probeCycle = true;
+                else if (Math.Abs(value - 93) < 1e-9) inverseTime = true;
             }
         }
 
-        return new Result(inches, incremental, offset, machineCoords, offsetWrite, toolLength, probeCycle);
+        return new Result(inches, incremental, offset, machineCoords, offsetWrite, toolLength, probeCycle, inverseTime);
     }
 }

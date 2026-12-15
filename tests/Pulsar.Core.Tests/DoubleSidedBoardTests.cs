@@ -78,7 +78,7 @@ public sealed class DoubleSidedBoardTests
         var result = DoubleSidedPreflight.Check(
             machine,
             limits,
-            new JobExtents(true, 10, 10, -1, 90, 90, 5, Array.Empty<string>(), new[] { "G1 X10" }),
+            new JobExtents(true, 10, 10, -1, 90, 90, 5, Array.Empty<string>(), new[] { "G1 X10 F100" }),
             face,
             preparation);
 
@@ -110,7 +110,7 @@ public sealed class DoubleSidedBoardTests
         var result = DoubleSidedPreflight.Check(
             new MachineFacts(true, true, true, true, true, true, true, true),
             new MachineLimits(100, 100, 50, 5, 5, 3),
-            new JobExtents(true, 0, 0, -1, 10, 10, 5, Array.Empty<string>(), new[] { "G1 X10" }),
+            new JobExtents(true, 0, 0, -1, 10, 10, 5, Array.Empty<string>(), new[] { "G1 X10 F100" }),
             face,
             preparation);
 

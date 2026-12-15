@@ -49,7 +49,8 @@ public sealed class PulseLine : FrameworkElement
 
         _timer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(40),
+            // 20 fps basta para uma onda de status; 25 fps redesenhavam o topo o job inteiro.
+            Interval = TimeSpan.FromMilliseconds(50),
         };
 
         _timer.Tick += (_, _) =>
@@ -120,18 +121,31 @@ public sealed class PulseLine : FrameworkElement
         const double amplitude = 2.4;
         const double wavelength = 26;
 
+        // Perf: a onda é um triângulo, então só os vértices importam. Antes era um LineTo por
+        // pixel (~1500 por quadro, 25 quadros/s durante todo o job); agora ~2 por comprimento de onda.
+        double phase = _phase % 1.0;
+        double Y(double x)
+        {
+            double t = (x / wavelength + phase) % 1.0;
+            double triangle = t < 0.5 ? t * 2 : 2 - t * 2;
+            return mid + amplitude - triangle * amplitude * 2;
+        }
+
         var geometry = new StreamGeometry();
 
         using (var ctx = geometry.Open())
         {
-            ctx.BeginFigure(new Point(0, mid), false, false);
+            ctx.BeginFigure(new Point(0, Y(0)), false, false);
 
-            for (double x = 1; x <= width; x += 1)
+            // Vértices onde x/λ + fase é múltiplo de meio.
+            for (int k = (int)Math.Floor(phase * 2) + 1; ; k++)
             {
-                double t = (x / wavelength + _phase) % 1.0;
-                double triangle = t < 0.5 ? t * 2 : 2 - t * 2;
-                ctx.LineTo(new Point(x, mid + amplitude - triangle * amplitude * 2), true, false);
+                double x = (k * 0.5 - phase) * wavelength;
+                if (x >= width) break;
+                ctx.LineTo(new Point(x, Y(x)), true, false);
             }
+
+            ctx.LineTo(new Point(width, Y(width)), true, false);
         }
 
         geometry.Freeze();

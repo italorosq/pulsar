@@ -93,6 +93,20 @@ public sealed class MachineService : IDisposable
     /// <summary>A porta caiu e voltou sozinha; a GRBL reiniciou, então nada de posição vale.</summary>
     public event Action? LinkRecovered;
 
+    /// <summary>
+    /// A GRBL recusou uma linha (error:N) ou alarmou no meio do stream. O núcleo só para de
+    /// enviar: as linhas já no buffer da GRBL continuariam rodando — se a recusada era o
+    /// <c>G0 Z</c> de subida, o <c>G0 X Y</c> seguinte andaria com a fresa no cobre. O serviço
+    /// segura a máquina (feed hold) e arma o gate de homing antes de erguer isto.
+    /// </summary>
+    public event Action<string>? StreamRejected;
+
+    /// <summary>
+    /// Teto do override de avanço. A GRBL vai até 200% e escala também o mergulho: a preflight
+    /// valida os avanços do arquivo a 100%, e uma fresa V de 0,1 mm não aguenta o dobro.
+    /// </summary>
+    public const int MaxFeedOverridePercent = 120;
+
     private IReadOnlyList<ToolStop> _toolStops = Array.Empty<ToolStop>();
     private int _lastPausedLine = -1;
     private ToolStop? _pendingToolPause;
@@ -190,7 +204,8 @@ public sealed class MachineService : IDisposable
         if (machine is null || !machine.Connected) return "Máquina desconectada.";
         if (machine.FilePosition >= machine.File.Count) return null;
 
-        var plan = RunFromLinePlanner.Plan(machine.File, machine.FilePosition, safeZ);
+        // Sem descer: depois do M6 a fresa é outra (zero novo) e depois do M0 a placa pode ter mudado.
+        var plan = RunFromLinePlanner.Plan(machine.File, machine.FilePosition, safeZ, descend: false);
         if (!plan.CanRun) return plan.Problem;
 
         foreach (string line in plan.Prologue)
@@ -212,8 +227,11 @@ public sealed class MachineService : IDisposable
         // M6 na última linha: FileStart só trocaria o modo e não haveria linha para enviar — o stream
         // ficaria em SendFile para sempre e todo comando manual passaria a ser recusado.
         if (machine.FilePosition >= machine.File.Count) return false;
+        if (ResumeLocked) return false;
 
-        return machine.FileStart();
+        bool started = machine.FileStart();
+        if (started) _jobActive = true;
+        return started;
     }
 
     /// <summary>
@@ -352,7 +370,11 @@ public sealed class MachineService : IDisposable
             machine.StatusChanged += OnStatusChanged;
             machine.PositionUpdateReceived += () => Changed?.Invoke();
             machine.ConnectionStateChanged += OnLinkChanged;
-            machine.NonFatalException += m => Message?.Invoke("Grbl: " + m);
+            machine.NonFatalException += m =>
+            {
+                Message?.Invoke("Grbl: " + m);
+                OnNonFatal(machine, m);
+            };
             machine.Info += m => Message?.Invoke(m);
             // Respostas do GRBL a comandos digitados ($$, $G, $#). Durante um job o fluxo de "ok" é ruído.
             machine.LineReceived += reply =>
@@ -410,6 +432,14 @@ public sealed class MachineService : IDisposable
 
     private void OnStatusChanged()
     {
+        // O job "termina" para o hold só quando a GRBL esvaziou o buffer: modo Manual e parada.
+        var machine = _machine;
+        if (_jobActive && machine is not null && machine.Mode == Machine.OperatingMode.Manual
+            && MachineWait.GetActivity(machine) == MachineActivity.Idle)
+        {
+            _jobActive = false;
+        }
+
         Changed?.Invoke();
         TryRaisePause();
     }
@@ -571,7 +601,20 @@ public sealed class MachineService : IDisposable
         return null;
     }
 
-    public void Jog(char axis, double distance, double feed) => _machine?.Jog(axis, distance, feed);
+    /// <summary>
+    /// Jog manual. Recusado durante o stream (inclusive em feed hold): o núcleo enfileira o
+    /// <c>$J=</c> e só o envia quando o modo volta a Manual — no próximo M0/M6/erro um jog velho
+    /// dispararia sozinho, com a fresa no meio do corte.
+    /// </summary>
+    public bool Jog(char axis, double distance, double feed)
+    {
+        var machine = _machine;
+        if (machine is null || IsStreaming) return false;
+        if (!double.IsFinite(distance) || !double.IsFinite(feed) || feed <= 0) return false;
+
+        machine.Jog(axis, distance, feed);
+        return true;
+    }
 
     /// <summary>Homes with the core's cycle, which is the only path that marks the machine homed.</summary>
     public async Task<HomingOutcome> HomeAsync(CancellationToken ct = default)
@@ -1028,6 +1071,9 @@ public sealed class MachineService : IDisposable
         // é engolida: o job fica em Manual sem banner e sem botão de retomada.
         ResetToolPause();
 
+        // O override do job anterior não pode valer para este: a preflight validou os avanços a 100%.
+        ResetFeedOverride();
+
         // V4: o evento sintético do SetFile não pode ser classificado como pausa.
         _loadingFile = true;
         try
@@ -1039,7 +1085,10 @@ public sealed class MachineService : IDisposable
             _loadingFile = false;
         }
 
-        return _machine.FileStart();
+        ResumeLocked = false;
+        bool started = _machine.FileStart();
+        _jobActive = started;
+        return started;
     }
 
     /// <summary>
@@ -1068,6 +1117,7 @@ public sealed class MachineService : IDisposable
             }
 
             ResetToolPause();
+            ResetFeedOverride();
 
             // V4: sem o flag, o FilePositionChanged sintético do SetFile classificava a linha
             // ANTERIOR à retomada (um M6/M0, no caso canônico) como pausa real — banner
@@ -1085,10 +1135,13 @@ public sealed class MachineService : IDisposable
                 _loadingFile = false;
             }
 
+            ResumeLocked = false;
             if (!machine.FileStart())
             {
                 return "Não foi possível iniciar a partir dessa linha.";
             }
+
+            _jobActive = true;
 
             Changed?.Invoke();
             return null;
@@ -1107,13 +1160,105 @@ public sealed class MachineService : IDisposable
     public int RapidOverride => _machine?.RapidOverride ?? 100;
     public int SpindleOverride => _machine?.SpindleOverride ?? 100;
 
-    public void FeedOverrideUp() => _machine?.FeedOverrideIncrease();
-    public void FeedOverrideDown() => _machine?.FeedOverrideDecrease();
-    public void FeedOverrideReset100() => _machine?.FeedOverrideReset();
+    /// <summary>
+    /// O override pedido e ainda não refletido no status: o FeedOverride da máquina só muda no
+    /// próximo relatório, então cliques rápidos liam todos 100% e furavam o teto.
+    /// </summary>
+    private int _requestedFeedOverride = 100;
+
+    /// <summary>Sobe 10%, até <see cref="MaxFeedOverridePercent"/>.</summary>
+    public bool FeedOverrideUp()
+    {
+        var machine = _machine;
+        if (machine is null) return false;
+
+        int next = Math.Max(machine.FeedOverride, _requestedFeedOverride) + 10;
+        if (next > MaxFeedOverridePercent) return false;
+
+        _requestedFeedOverride = next;
+        machine.FeedOverrideIncrease();
+        return true;
+    }
+    public void FeedOverrideDown()
+    {
+        var machine = _machine;
+        if (machine is null) return;
+
+        _requestedFeedOverride = Math.Max(10, Math.Min(machine.FeedOverride, _requestedFeedOverride) - 10);
+        machine.FeedOverrideDecrease();
+    }
+
+    public void FeedOverrideReset100() => ResetFeedOverride();
+
+    private void ResetFeedOverride()
+    {
+        _requestedFeedOverride = 100;
+        _machine?.FeedOverrideReset();
+    }
 
     public void Pause() => _machine?.FeedHold();
 
-    public void Resume() => _machine?.CycleStart();
+    /// <summary>Cycle start. Recusado depois de uma recusa da GRBL no meio do job (<see cref="ResumeLocked"/>).</summary>
+    public bool Resume()
+    {
+        var machine = _machine;
+        if (machine is null || ResumeLocked) return false;
+
+        machine.CycleStart();
+        return true;
+    }
+
+    /// <summary>
+    /// Mensagens do núcleo que NÃO são recusa nem alarme da GRBL: ruído na linha serial (status,
+    /// probe ou [G54:]/[TLO:] mal formados), log, porta, comando manual com caractere de controle,
+    /// linha fora do arquivo. Lista completa para o núcleo vendorizado (commit 609e8ee, nunca
+    /// editado aqui): todo o resto que passa por NonFatalException vem de ReportError — error:N,
+    /// ALARM:N ou falha do laço de trabalho — e merece o hold.
+    /// </summary>
+    private static readonly string[] BenignCoreMessages =
+    {
+        "Received Bad",
+        "Error while Parsing Status Message",
+        "could not open logfile",
+        "Refused a command containing control characters",
+        "Cannot access ",
+        "Cannot open ",
+        "Serial connection failed",
+        "Invalid address or port",
+        "Connection failure",
+        coppercli.Core.Util.Constants.ErrorLineOutsideFile,
+    };
+
+    public static bool IsRejection(string message) =>
+        !BenignCoreMessages.Any(benign => message.StartsWith(benign, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Verdadeiro do início do stream até a GRBL esvaziar o buffer. No M0/M6 e na última linha o
+    /// núcleo já volta a Manual com até ~128 bytes de linhas ainda na GRBL; uma recusa de uma
+    /// delas (o G0 Z de subida final, por exemplo) também precisa do hold.
+    /// </summary>
+    private volatile bool _jobActive;
+
+    /// <summary>
+    /// Depois de uma recusa no meio do job a máquina fica em hold até o Stop: retomar (~) faria a
+    /// GRBL executar as linhas que vinham depois da recusada.
+    /// </summary>
+    public bool ResumeLocked { get; private set; }
+
+    /// <summary>
+    /// O núcleo ergue o erro ANTES de trocar o modo para Manual (mesma thread), então aqui o modo
+    /// ainda diz se a recusa caiu no meio do stream.
+    /// </summary>
+    private void OnNonFatal(Machine machine, string message)
+    {
+        bool streaming = machine.Mode == Machine.OperatingMode.SendFile || _jobActive;
+        if (!streaming || !IsRejection(message)) return;
+
+        ResumeLocked = true;
+        machine.FeedHold();
+        machine.NoteStoppedWhileCutting();
+        StreamRejected?.Invoke(message);
+    }
 
     /// <summary>
     /// Soft reset. The work zero is no longer trusted after it, so every axis must be zeroed again.
@@ -1151,6 +1296,8 @@ public sealed class MachineService : IDisposable
 
         ResetToolPause();
         ClearZero();
+        _jobActive = false;
+        ResumeLocked = false;
         Changed?.Invoke();
     }
 

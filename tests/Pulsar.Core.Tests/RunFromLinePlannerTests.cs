@@ -100,4 +100,49 @@ public sealed class RunFromLinePlannerTests
 
         Assert.False(plan.CanRun);
     }
+
+    [Fact]
+    public void ResumeInsideACutDescendsSlowlyAndRestoresTheFeed()
+    {
+        // Linha 8 ("G1 X30 Y20") continua o corte em Z-0.1 a F120.
+        var plan = RunFromLinePlanner.Plan(File, 8, 5);
+
+        Assert.Equal(new[] { "G90 G21 G94", "G0 Z5", "G0 X30 Y10", "G1 Z-0.1 F30", "F120" }, plan.Prologue);
+    }
+
+    [Fact]
+    public void ResumeAboveTheSurfaceDescendsInRapidOnlyToThePreviousHeight()
+    {
+        var plan = RunFromLinePlanner.Plan(new[] { "G0 Z10", "G0 X1 Y1", "G0 Z2", "G1 X3 F50" }, 3, 5);
+
+        // O F50 está na própria linha de entrada: nada a restaurar.
+        Assert.Equal(new[] { "G90 G21 G94", "G0 Z5", "G0 X1 Y1", "G0 Z2" }, plan.Prologue);
+    }
+
+    [Fact]
+    public void ASlowerFileFeedIsKeptForTheDescent()
+    {
+        var plan = RunFromLinePlanner.Plan(new[] { "G0 X1 Y1", "G1 Z-0.2 F20", "G1 X5 F20" }, 2, 5);
+
+        Assert.Contains("G1 Z-0.2 F20", plan.Prologue);
+        Assert.Equal("F20", plan.Prologue[^1]);
+    }
+
+    [Fact]
+    public void AnEntryLineWithItsOwnZDoesNotNeedTheDescent()
+    {
+        // Linha 7 é "G1 X30 Y10"? Não: a 6 é o mergulho "G1 Z-0.1 F120", que leva a fresa sozinho.
+        var plan = RunFromLinePlanner.Plan(File, 6, 5);
+
+        Assert.DoesNotContain(plan.Prologue, l => l.StartsWith("G1 Z"));
+    }
+
+    [Fact]
+    public void AfterAToolChangeTheResumeNeverDescends()
+    {
+        var plan = RunFromLinePlanner.Plan(File, 8, 5, descend: false);
+
+        Assert.DoesNotContain(plan.Prologue, l => l.StartsWith("G1 Z"));
+        Assert.Equal("F120", plan.Prologue[^1]);
+    }
 }

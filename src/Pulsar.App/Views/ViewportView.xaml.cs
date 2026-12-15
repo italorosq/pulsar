@@ -88,7 +88,13 @@ public partial class ViewportView : UserControl
     private Point3DCollection? _progressPairs;
     private int[] _progressLines = Array.Empty<int>();
     private LinesVisual3D? _progressCompleted;
+    private bool _sceneRebuildPending;
+    private int _mapRevision;
+    private object? _toolMarkerKey;
+    private LinesVisual3D? _toolMarkerVisual;
     private LinesVisual3D? _progressActive;
+    private int _progressActiveStart = -1;
+    private int _progressActiveEnd = -1;
     private string _mapKey = string.Empty;
 
     /// <summary>
@@ -245,11 +251,16 @@ public partial class ViewportView : UserControl
 
     private void OnFileChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(FileViewModel.Segments) or nameof(FileViewModel.DisplaySegments))) return;
+        // Segments também ergue DisplaySegments: ouvir os dois reconstruía a cena duas vezes por carga.
+        if (e.PropertyName != nameof(FileViewModel.DisplaySegments)) return;
 
         // Queue/process metadata is updated in the same file-load event; rebuild after that event.
+        // Um rebuild pendente por vez: carregar + aplicar mapa erguem várias mudanças seguidas.
+        if (_sceneRebuildPending) return;
+        _sceneRebuildPending = true;
         Dispatcher.BeginInvoke(() =>
         {
+            _sceneRebuildPending = false;
             _segments = _viewModel?.File.DisplaySegments ?? Array.Empty<MotionSegment>();
             BuildScene();
         }, DispatcherPriority.Background);
@@ -280,6 +291,7 @@ public partial class ViewportView : UserControl
     /// </summary>
     private void OnMapUpdated()
     {
+        _mapRevision++;
         Dispatcher.BeginInvoke(() =>
         {
             string key = MapKey();
@@ -1128,7 +1140,7 @@ public partial class ViewportView : UserControl
                 Color = process,
                 Size = 5,
             };
-            foreach (var point in drillPoints) points.Points.Add(point);
+            points.Points = new Point3DCollection(drillPoints);
             AddVisual("cuts", points);
         }
 
@@ -1154,6 +1166,8 @@ public partial class ViewportView : UserControl
         _progressCompletedCount = 0;
         _progressCompleted = null;
         _progressActive = null;
+        _progressActiveStart = -1;
+        _progressActiveEnd = -1;
         _staticPathLayersReady = false;
 
         if (_segments.Count == 0)
@@ -1216,7 +1230,7 @@ public partial class ViewportView : UserControl
                 Color = pendingColor,
                 Size = 5,
             };
-            foreach (var point in drillPoints) points.Points.Add(point);
+            points.Points = new Point3DCollection(drillPoints);
             AddVisual("cuts", points);
         }
 
@@ -1256,30 +1270,26 @@ public partial class ViewportView : UserControl
             activeEnd++;
         }
 
-        if (completedCount >= _progressCompletedCount)
+        // Perf: o LinesVisual3D refaz a malha a cada mudança da coleção, então um Add por ponto
+        // custava O(delta × concluído) por tick. Agora cada camada troca a coleção uma vez, e só
+        // quando muda de fato.
+        if (completedCount != _progressCompletedCount)
         {
-            // O job só avança: acrescenta apenas os pares novos (O(delta)).
-            for (int i = _progressCompletedCount * 2; i < completedCount * 2; i++)
-            {
-                _progressCompleted.Points.Add(_progressPairs[i]);
-            }
-        }
-        else
-        {
-            // Volta (scrub da prévia) ou primeira pintura: reconstrói a cabeça concluída.
-            _progressCompleted.Points.Clear();
-            for (int i = 0; i < completedCount * 2; i++)
-            {
-                _progressCompleted.Points.Add(_progressPairs[i]);
-            }
+            var completed = new Point3DCollection(completedCount * 2);
+            for (int i = 0; i < completedCount * 2; i++) completed.Add(_progressPairs[i]);
+            completed.Freeze();
+            _progressCompleted.Points = completed;
+            _progressCompletedCount = completedCount;
         }
 
-        _progressCompletedCount = completedCount;
-
-        _progressActive.Points.Clear();
-        for (int i = completedCount * 2; i < activeEnd * 2; i++)
+        if (completedCount != _progressActiveStart || activeEnd != _progressActiveEnd)
         {
-            _progressActive.Points.Add(_progressPairs[i]);
+            var active = new Point3DCollection(Math.Max(0, activeEnd - completedCount) * 2);
+            for (int i = completedCount * 2; i < activeEnd * 2; i++) active.Add(_progressPairs[i]);
+            active.Freeze();
+            _progressActive.Points = active;
+            _progressActiveStart = completedCount;
+            _progressActiveEnd = activeEnd;
         }
     }
 
@@ -1331,7 +1341,6 @@ public partial class ViewportView : UserControl
     private void UpdateToolMarker()
     {
         if (_toolMarker is null) return;
-        _toolMarker.Points.Clear();
 
         Point3D? position = null;
         if (_viewModel?.Machine.Connected == true)
@@ -1346,7 +1355,22 @@ public partial class ViewportView : UserControl
             if (last is not null) position = last.End;
         }
 
-        if (position is not Point3D tool || !_layerVisibility.GetValueOrDefault("tool", true)) return;
+        bool visible = position is Point3D && _layerVisibility.GetValueOrDefault("tool", true);
+        // Perf: o tick de 180 ms redesenhava o marcador (~46 pontos, malha refeita) mesmo parado.
+        // Tudo o que muda o desenho: inclui o que o TryMapZ lê (camada do mapa, grade, altura mínima)
+        // e uma revisão que sobe a cada ponto novo do mapa durante a sondagem.
+        var key = (visible ? position : null, _topView, _sceneMinX, _sceneMinY, _width, _height, _zExaggeration,
+            _mapKey, _layerVisibility.GetValueOrDefault("map", true), CompleteGrid(), _mapMinHeight, _mapRevision);
+        if (_toolMarkerKey is { } previous && previous.Equals(key) && ReferenceEquals(_toolMarkerVisual, _toolMarker)) return;
+        _toolMarkerKey = key;
+        _toolMarkerVisual = _toolMarker;
+
+        var points = new Point3DCollection(52);
+        if (!visible || position is not Point3D tool)
+        {
+            _toolMarker.Points = points;
+            return;
+        }
 
         Point3D center = DisplayPoint(tool);
         bool onMap = TryMapZ(tool.X, tool.Y, out _);
@@ -1355,8 +1379,8 @@ public partial class ViewportView : UserControl
         if (!_topView)
         {
             double tipHeight = Math.Clamp(Math.Max(_width, _height) * 0.08, 4, 14);
-            _toolMarker.Points.Add(new Point3D(center.X, center.Y, center.Z + tipHeight));
-            _toolMarker.Points.Add(center);
+            points.Add(new Point3D(center.X, center.Y, center.Z + tipHeight));
+            points.Add(center);
         }
 
         // On the map the ring sits on the surface with the marker; without it, on the board.
@@ -1365,18 +1389,19 @@ public partial class ViewportView : UserControl
         for (int i = 0; i <= 40; i++)
         {
             double angle = i * Math.PI * 2 / 40;
-            _toolMarker.Points.Add(new Point3D(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle), ringZ));
+            points.Add(new Point3D(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle), ringZ));
         }
 
         // Crosshair makes the current XY position readable in Top view without a giant cone.
         if (_topView)
         {
             double cross = radius * 1.8;
-            _toolMarker.Points.Add(new Point3D(center.X - cross, center.Y, ringZ));
-            _toolMarker.Points.Add(new Point3D(center.X + cross, center.Y, ringZ));
-            _toolMarker.Points.Add(new Point3D(center.X, center.Y - cross, ringZ));
-            _toolMarker.Points.Add(new Point3D(center.X, center.Y + cross, ringZ));
+            points.Add(new Point3D(center.X - cross, center.Y, ringZ));
+            points.Add(new Point3D(center.X + cross, center.Y, ringZ));
+            points.Add(new Point3D(center.X, center.Y - cross, ringZ));
+            points.Add(new Point3D(center.X, center.Y + cross, ringZ));
         }
+        _toolMarker.Points = points;
     }
 
     private Color ProcessColor()
@@ -1421,7 +1446,8 @@ public partial class ViewportView : UserControl
     private static LinesVisual3D CreateLines(IReadOnlyCollection<Point3D> points, Color color, double thickness)
     {
         var lines = NewLines(color, thickness);
-        foreach (var point in points) lines.Points.Add(point);
+        // Uma coleção inteira de uma vez: cada Points.Add avisa o LinesVisual3D, que refaz a malha.
+        lines.Points = new Point3DCollection(points);
         return lines;
     }
 

@@ -5,6 +5,30 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
+**Desempenho e proteção da fresa (2026-12-14).** `UiCoalescer` em 4005d23; o resto num commit
+próprio, separado do commit do mapa com a fresa (abaixo):
+- Preflight (`JobPreflight.MotionScan`): bloqueia G0 que termina abaixo da superfície, corte sem F
+  (erro 22 no meio do job) e G93. Pede confirmação para mergulho acima de `MaxPlungeFeedMmMin`
+  (150) e corte acima de `MaxCutFeedMmMin` (600), em `MachineLimits`.
+- Stream: `MachineService.OnNonFatal` faz feed hold, arma o gate de homing e ergue
+  `StreamRejected` numa recusa ou alarme da GRBL durante o job (`_jobActive` vale até o buffer
+  esvaziar), e trava a retomada (`ResumeLocked`). As mensagens benignas estão em
+  `BenignCoreMessages`. O override de avanço tem teto de 120% e volta a 100% no início do job. O jog
+  é recusado durante o stream.
+- O Esc faz feed hold antes de perguntar e funciona com o foco numa caixa de texto. A preflight é
+  refeita logo antes do stream (`StillSafeToStart`). "Executar da linha" pede as confirmações e
+  checa o texto transmitido. `RunFromLinePlanner` restaura o F e desce devagar quando a linha de
+  entrada continua um corte (nunca no reposicionamento após M6/M0). O M0 reposiciona antes de
+  retomar. "Ir para referência" sobe antes de andar.
+- Desempenho: viewport troca a coleção de pontos uma vez por tick, o marcador só redesenha quando
+  muda e há um rebuild por carga. `PulseLine` desenha só os vértices a 20 fps. Log coalescido.
+- Pendente (auditoria): limitar a correção do mapa (ponto ruim → mergulho fundo); o mapa relativo
+  sobrevive a um zero Z longe da referência; subir Z antes da primeira linha do job; tirar da thread
+  de UI o `SetFile` e o "Aplicar mapa" (travam alguns segundos em arquivos grandes) e coalescer o
+  `OnMapUpdated` durante a sondagem; avanço de mergulho diagonal é julgado pelo teto de corte.
+- Testar na TTC450: Esc durante o corte (hold imediato) e "Não" retoma; um erro forçado no meio do
+  job (linha inválida) deixa a máquina em hold; fluidez da tela durante um job longo.
+
 **Três caminhos + mapa sem máquina + guia (2026-12-12, ADR 0004).** Tela inicial (PCB, só enviar,
 só gerar); `OfflineLeveling` e tela "Mapa (opcional)"; `.pmap` guarda o zero X/Y; job sem mapa vira
 confirmação só no caminho de envio; comando manual em Máquina e Executar; refresh do topo corrigido
