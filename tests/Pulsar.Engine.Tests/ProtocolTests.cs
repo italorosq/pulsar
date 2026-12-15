@@ -122,6 +122,8 @@ public class ProtocolTests
         Assert.Null(problem);
         GCodeLexer.StripComments("G0 X1 (sem fim", out problem);
         Assert.NotNull(problem);
+        Assert.Equal("M3", GCodeLexer.StripComments("M3 (PWM ($30=10000). ajuste)", out problem));
+        Assert.Null(problem);
     }
 
     [Theory]

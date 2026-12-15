@@ -1,8 +1,3 @@
-using System.Net;
-using Pulsar.Grbl.Settings;
-using Pulsar.Grbl.Util;
-using Pulsar.Grbl.Tests;
-using Pulsar.Grbl.Tests.Fakes;
 using Pulsar.App.Services;
 using Xunit;
 
@@ -11,25 +6,18 @@ namespace Pulsar.App.Tests;
 /// <summary>
 /// T2 (artifacts/audit/08-click-path.md): o simulador não pode vazar para a conexão real
 /// (conectar com o sim ativo criava uma máquina real invisível). O "Simular CNC" agora é um GRBL
-/// simulado ao qual a Machine real conecta: homing, probe e stream passam pelo protocolo.
+/// simulado ao qual o motor conecta: homing, probe e stream passam pelo protocolo.
 /// </summary>
 public class MachineServiceSimulationTests : IDisposable
 {
-    private readonly FakeGrbl _grbl = new();
+    private readonly SimHost _host = new();
     private readonly MachineService _service = new();
 
     public void Dispose()
     {
         _service.Dispose();
-        _grbl.Dispose();
+        _host.Dispose();
     }
-
-    private MachineSettings Loopback() => new()
-    {
-        ConnectionType = ConnectionType.Ethernet,
-        EthernetIP = IPAddress.Loopback.ToString(),
-        EthernetPort = _grbl.Port,
-    };
 
     [Fact]
     public async Task Connect_WhileTheSimulatorRuns_LeavesTheSimulationBehind()
@@ -42,13 +30,11 @@ public class MachineServiceSimulationTests : IDisposable
         var sim = _service.Simulator!;
 
         // A conexão real precisa assumir: nada de DRO/homing/zero seguindo um sim invisível.
-        Assert.True(_service.Connect(Loopback()));
+        Assert.True(_service.Connect(_host.Loopback()));
 
         Assert.False(_service.IsSimulation);
         Assert.Null(_service.Simulator);
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
-            "the real link to answer");
+        SimHost.WaitUntil(() => _service.Snapshot.StatusCount > 2, "the other link to answer");
     }
 
     [Fact]
@@ -56,7 +42,7 @@ public class MachineServiceSimulationTests : IDisposable
     {
         _service.SimulatorTimeScale = 50;
         Assert.True(_service.ConnectSimulator());
-        TestSupport.WaitUntil(() => _service.Machine!.StatusReportCount > 2, "the simulator to answer");
+        SimHost.WaitUntil(() => _service.Snapshot.StatusCount > 2, "the simulator to answer");
 
         // Starts alarmed and unhomed, like the DLC32 after power-up.
         Assert.False(_service.IsHomed);
@@ -89,6 +75,6 @@ public class MachineServiceSimulationTests : IDisposable
 
     private static IReadOnlyList<string> SmallProgram() => new[]
     {
-        "G21", "G90", "G0 Z5", "G0 X0 Y0", "G1 X5 Y0 Z-0.1 F100",
+        "G21", "G90", "G0 Z5", "G0 X-1 Y-1", "G1 X-5 Y-1 Z-0.1 F100",
     };
 }

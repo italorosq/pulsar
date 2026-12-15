@@ -446,6 +446,27 @@ public sealed class GrblEngine : IDisposable
     /// </summary>
     public Task StopAsync() => SafeStopAsync(stopJob: true);
 
+    /// <summary>
+    /// Soft reset (0x18) imediato, sem o feed hold antes. Com a máquina em movimento a GRBL perde a
+    /// posição (ALARM:3): para parar com segurança use <see cref="StopAsync"/>.
+    /// </summary>
+    public void SoftReset()
+    {
+        lock (_gate)
+        {
+            if (_job is { IsActive: true } job)
+            {
+                if (job.IsStreaming) _stoppedWhileCutting = true;
+                job.Phase = JobPhase.Stopped;
+            }
+
+            WriteRealtime(Realtime.SoftReset);
+            AbandonAllLocked("Soft reset.");
+            _resumeLocked = false;
+            PublishLocked();
+        }
+    }
+
     /// <summary>Marca que a fresa parou no meio do corte: o próximo job exige homing.</summary>
     public void NoteStoppedWhileCutting()
     {

@@ -1,4 +1,4 @@
-using Pulsar.Grbl.GCode;
+using Pulsar.Engine.GCode;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
 
@@ -50,8 +50,9 @@ public static class OfflineLeveling
 
         // The same chain the app uses before sending: repair, normalise, repair again.
         var raw = Sanitize(source);
-        var file = GCodeFile.FromList(ToolChangeMap.Normalize(raw));
-        var normalised = Sanitize(file.GetGCode());
+        var program = GCodeProgram.Parse(ToolChangeMap.Normalize(raw));
+        if (!program.IsValid) throw new InvalidOperationException("Arquivo recusado: " + program.Problems[0]);
+        var normalised = Sanitize(program.Normalized);
 
         var result = LevelingPipeline.Apply(normalised, field, new LevelingOptions(Math.Max(0.1, maxSegmentMm)));
         if (result.CorrectedPoints == 0)

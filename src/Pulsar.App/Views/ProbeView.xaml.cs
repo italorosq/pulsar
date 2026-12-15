@@ -54,7 +54,7 @@ public partial class ProbeView : UserControl
 
         MapHost.Visibility = Visibility.Visible;
 
-        bool hasHeights = grid.HasValidHeights;
+        bool hasHeights = grid.HasHeights;
         double min = hasHeights ? grid.MinHeight : 0;
         double max = hasHeights ? grid.MaxHeight : 0;
         double span = Math.Max(1e-6, max - min);
@@ -77,7 +77,7 @@ public partial class ProbeView : UserControl
         {
             for (int x = 0; x < grid.SizeX; x++)
             {
-                double? height = grid.Points[x, y];
+                double? height = grid[x, y];
                 var fill = height.HasValue
                     ? HeightColor((height.Value - min) / span)
                     : ThemeBrushColor("Brush.Bg2", Color.FromRgb(0x16, 0x1B, 0x22));
@@ -92,7 +92,7 @@ public partial class ProbeView : UserControl
                     RadiusX = 2,
                     RadiusY = 2,
                     ToolTip = height.HasValue
-                        ? $"X {grid.GetCoordinates(x, y).X:0.##}  Y {grid.GetCoordinates(x, y).Y:0.##}  ·  Z {height.Value:0.###} mm"
+                        ? $"X {grid.Node(x, y).X:0.##}  Y {grid.Node(x, y).Y:0.##}  ·  Z {height.Value:0.###} mm"
                         : "ponto não medido",
                 };
 

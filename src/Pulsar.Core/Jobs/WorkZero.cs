@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Pulsar.Grbl.Util;
+using Pulsar.Engine;
 
 namespace Pulsar.Core.Jobs;
 
@@ -20,7 +20,7 @@ public sealed record WorkZero(
     [JsonIgnore]
     public bool HasAnyAxis => XSet || YSet || ZSet;
 
-    public bool Matches(Vector3 g54) =>
+    public bool Matches(Point3 g54) =>
         (!XSet || Math.Abs(g54.X - X) <= ToleranceMm)
         && (!YSet || Math.Abs(g54.Y - Y) <= ToleranceMm)
         && (!ZSet || Math.Abs(g54.Z - Z) <= ToleranceMm);

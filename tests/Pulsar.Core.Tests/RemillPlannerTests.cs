@@ -1,5 +1,5 @@
 using System.Globalization;
-using Pulsar.Grbl.GCode;
+using Pulsar.Engine.GCode;
 using Pulsar.Core.Jobs;
 using Xunit;
 
@@ -11,7 +11,7 @@ namespace Pulsar.Core.Tests;
 /// </summary>
 public class RemillPlannerTests
 {
-    private static GCodeFile TwoCuts() => GCodeFile.FromList(new[]
+    private static GCodeProgram TwoCuts() => GCodeProgram.Parse(new[]
     {
         "G21", "G90",
         "G0 Z5",
@@ -153,7 +153,7 @@ public class RemillPlannerTests
     [Fact]
     public void ASegmentThatCrossesTheAreaIsEmittedWhole_AndItsBoundsGoPastTheArea()
     {
-        var file = GCodeFile.FromList(new[]
+        var file = GCodeProgram.Parse(new[]
         {
             "G21", "G90",
             "G0 Z5",

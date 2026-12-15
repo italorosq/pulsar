@@ -1,8 +1,3 @@
-using System.Net;
-using Pulsar.Grbl.Settings;
-using Pulsar.Grbl.Util;
-using Pulsar.Grbl.Tests;
-using Pulsar.Grbl.Tests.Fakes;
 using Pulsar.App.Services;
 using Pulsar.App.ViewModels;
 using Xunit;
@@ -11,34 +6,27 @@ namespace Pulsar.App.Tests;
 
 /// <summary>
 /// T3/V12 (artifacts/audit/08-click-path.md): trocar o arquivo sob o stream em curso corrompe
-/// o job ativo — FilePosition passa a casar com a lista nova. S12 (06): quando a carga falha, o
+/// o job ativo — a posição do job passaria a casar com a lista nova. S12 (06): quando a carga falha, o
 /// Mill esquece o anterior; antes, Executar rodava o arquivo velho com a ficha dizendo "não há
 /// arquivo".
 /// </summary>
 public class FileLifecycleTests : IDisposable
 {
-    private readonly FakeGrbl _grbl = new();
+    private readonly SimHost _host = new(timeScale: 1);
     private readonly MachineService _service = new();
 
     public void Dispose()
     {
         _service.Dispose();
-        _grbl.Dispose();
+        _host.Dispose();
     }
-
-    private MachineSettings Loopback() => new()
-    {
-        ConnectionType = ConnectionType.Ethernet,
-        EthernetIP = IPAddress.Loopback.ToString(),
-        EthernetPort = _grbl.Port,
-    };
 
     private static IReadOnlyList<string> LongCutProgram(int moves = 2000)
     {
         var lines = new List<string> { "G21", "G90", "G0 Z5" };
         for (int i = 0; i < moves; i++)
         {
-            lines.Add($"G1 X{i % 10} Y0 Z-0.1 F100");
+            lines.Add($"G1 X{-(i % 10) - 1} Y-1 Z-0.1 F100");
         }
 
         return lines;
@@ -47,10 +35,8 @@ public class FileLifecycleTests : IDisposable
     [Fact]
     public async Task RunLines_WhileAFileIsStreaming_IsRefused()
     {
-        Assert.True(_service.Connect(Loopback()));
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
-            "the simulated machine to report Idle");
+        Assert.True(_service.Connect(_host.Loopback()));
+        SimHost.WaitUntil(() => _service.Snapshot.StatusCount > 2, "the simulator to answer");
         Assert.True((await _service.HomeAsync()).Success);
 
         Assert.True(_service.RunLines(LongCutProgram()));

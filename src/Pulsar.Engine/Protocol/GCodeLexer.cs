@@ -31,22 +31,25 @@ public static class GCodeLexer
         problem = null;
         if (raw.IndexOf('(') < 0 && raw.IndexOf(';') < 0) return raw.Trim();
 
+        // Parênteses aninhados ("(PWM ($30=10000) máximo)") são lidos como um comentário só: o motor tira
+        // os comentários antes de enviar, então a GRBL nunca vê o aninhamento.
         var sb = new StringBuilder(raw.Length);
-        bool inParen = false;
+        int depth = 0;
         foreach (char c in raw)
         {
-            if (inParen)
+            if (depth > 0)
             {
-                if (c == ')') inParen = false;
+                if (c == '(') depth++;
+                else if (c == ')') depth--;
                 continue;
             }
 
-            if (c == '(') { inParen = true; continue; }
+            if (c == '(') { depth = 1; continue; }
             if (c == ';') break;
             sb.Append(c);
         }
 
-        if (inParen) problem = "comentário com parêntese aberto e sem fechar";
+        if (depth > 0) problem = "comentário com parêntese aberto e sem fechar";
         return sb.ToString().Trim();
     }
 

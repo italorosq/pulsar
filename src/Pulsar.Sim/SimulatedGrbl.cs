@@ -4,21 +4,20 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Pulsar.Grbl.Communication;
-using Pulsar.Grbl.Settings;
+using Pulsar.Engine.Transport;
 
 namespace Pulsar.Sim;
 
 /// <summary>
-/// A GRBL 1.1 controller on a loopback TCP port: the real <see cref="Machine"/> connects to it
-/// (<see cref="ConnectionType.Ethernet"/>) exactly as it would to the MKS DLC32, so every Pulsar
-/// routine runs through the real protocol.
+/// A GRBL 1.1 controller on a loopback TCP port: the Pulsar engine connects to it
+/// (<see cref="LinkKind.Tcp"/>) exactly as it would to the real board, so every Pulsar routine runs
+/// through the real protocol.
 /// </summary>
 /// <remarks>
 /// <para>Modelled: <c>$H</c> (silent cycle, then MPos at the home corner), <c>$X</c>, <c>$$</c>, <c>$#</c>,
 /// <c>$G</c>, <c>$I</c>, <c>$J=</c>, G0/G1 (arcs travel straight to their end point), G4, G10 L2/L20,
 /// G20/G21, G53, G54, G90/G91, G38.2/G38.3 with <c>[PRB:…]</c>, status with
-/// <c>MPos|FS|Pn|WCO</c>, feed hold, cycle start, soft reset (ALARM:3 when it stops motion),
+/// <c>MPos|FS|Ov|Pn|WCO</c>, a counted 128-byte RX buffer, feed overrides, feed hold, cycle start, soft reset (ALARM:3 when it stops motion),
 /// a 16-block planner, and ALARM:4/5 on probe misuse.</para>
 /// <para>The probe input is shared by the side probe and the tool on the touch plate, as on the real
 /// machine. Whichever reaches its surface first triggers it.</para>
@@ -148,6 +147,11 @@ public sealed class SimulatedGrbl : IDisposable
     /// <summary>Moves that pushed the side-probe tip into the surface beyond its spring travel.</summary>
     public IReadOnlyList<string> Crashes { get { lock (_crashes) return _crashes.ToArray(); } }
 
+    /// <summary>Os comandos de tempo real recebidos, em ordem: "!", "~" e "reset".</summary>
+    public IReadOnlyList<string> RealtimeLog { get { lock (_realtime) return _realtime.ToArray(); } }
+
+    private readonly List<string> _realtime = new();
+
     public int SoftResetCount { get; private set; }
     public int FeedHoldCount { get; private set; }
 
@@ -182,13 +186,8 @@ public sealed class SimulatedGrbl : IDisposable
     /// </summary>
     public bool ResetAfterAlarm { get; set; }
 
-    /// <summary>A Machine connected to this simulator once it answered its first status.</summary>
-    public MachineSettings ConnectionSettings() => new()
-    {
-        ConnectionType = ConnectionType.Ethernet,
-        EthernetIP = IPAddress.Loopback.ToString(),
-        EthernetPort = Port,
-    };
+    /// <summary>Onde o motor conecta para falar com este simulador (TCP local).</summary>
+    public LinkSettings ConnectionSettings() => LinkSettings.Tcp(IPAddress.Loopback.ToString(), Port);
 
     // ---------------------------------------------------------------- fault injection
 
@@ -328,12 +327,15 @@ public sealed class SimulatedGrbl : IDisposable
                     SendStatus();
                     continue;
                 case '!':
+                    lock (_realtime) _realtime.Add("!");
                     FeedHold();
                     continue;
                 case '~':
+                    lock (_realtime) _realtime.Add("~");
                     CycleStart();
                     continue;
                 case 0x18:
+                    lock (_realtime) _realtime.Add("reset");
                     line.Clear();
                     SoftReset();
                     continue;

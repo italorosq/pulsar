@@ -1,11 +1,11 @@
-﻿using System.ComponentModel;
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
-using Pulsar.Grbl.Communication;
-using Pulsar.Grbl.Controllers;
 using Pulsar.App.Controls;
 using Pulsar.App.Services;
 using Pulsar.App.ViewModels;
@@ -166,10 +166,9 @@ public partial class MainWindow : Window
         // segunda tecla. Feed hold é reversível; "Não" retoma só o que esta tecla segurou.
         // Com job em curso segura sempre: o status chega a cada poll e pode ainda dizer Idle no
         // começo do job ou entre linhas. Hold e cycle start numa máquina parada são inofensivos.
-        var machine = AppServices.Machine.Machine;
-        bool heldHere = machine is not null
-            && (machine.Mode == Machine.OperatingMode.SendFile
-                || MachineWait.GetActivity(machine) == MachineActivity.Running);
+        var snapshot = AppServices.Machine.Snapshot;
+        bool heldHere = snapshot.Connected
+            && (snapshot.IsStreaming || snapshot.Activity == MachineActivity.Running);
         if (heldHere) _viewModel.Machine.PauseCommand.Execute(null);
 
         var answer = MessageBox.Show(

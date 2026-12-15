@@ -1,4 +1,5 @@
-using Pulsar.Grbl.Controllers;
+using Pulsar.Engine;
+using Pulsar.Engine.Protocol;
 using Pulsar.Core.Probing;
 using Pulsar.Sim;
 
@@ -10,8 +11,8 @@ public class SimulatedGrblTests
     public void Starts_Alarmed_Until_Homed()
     {
         using var rig = new SimRig();
-        SimRig.WaitUntil(() => MachineWait.IsAlarm(rig.Machine), "the alarm state");
-        Assert.False(rig.Machine.IsHomed);
+        SimRig.WaitUntil(() => rig.Machine.Snapshot.IsAlarm, "the alarm state");
+        Assert.False(rig.Machine.Snapshot.IsHomed);
     }
 
     [Fact]
@@ -34,9 +35,9 @@ public class SimulatedGrblTests
         await rig.HomeAsync();
 
         await rig.Port.SendAsync("G53 G0 X-51", default); // 50 mm at 3000 mm/min = 1 s
-        SimRig.WaitUntil(() => rig.Machine.Status == "Run", "the move to report Run", 2000);
+        SimRig.WaitUntil(() => rig.Machine.Snapshot.Grbl == GrblState.Run, "the move to report Run", 2000);
         await rig.Port.SyncAsync(default);
-        Assert.Equal("Idle", rig.Machine.Status);
+        Assert.Equal(GrblState.Idle, rig.Machine.Snapshot.Grbl);
         Assert.Equal(-51, rig.Port.Position.X, 3);
     }
 
@@ -47,7 +48,7 @@ public class SimulatedGrblTests
         await rig.HomeAsync();
 
         await rig.Port.SendAsync("G53 G0 X-200", default);
-        SimRig.WaitUntil(() => rig.Machine.Status == "Run", "the move to start", 2000);
+        SimRig.WaitUntil(() => rig.Machine.Snapshot.Grbl == GrblState.Run, "the move to start", 2000);
         rig.Machine.SoftReset();
 
         SimRig.WaitUntil(() => rig.Sim.IsAlarm, "ALARM:3");
@@ -61,9 +62,9 @@ public class SimulatedGrblTests
         await rig.HomeAsync();
 
         await rig.Port.SendAsync("G53 G0 X-200", default);
-        SimRig.WaitUntil(() => rig.Machine.Status == "Run", "the move to start", 2000);
+        SimRig.WaitUntil(() => rig.Machine.Snapshot.Grbl == GrblState.Run, "the move to start", 2000);
 
-        GrblProbePort.SafeStop(rig.Machine);
+        await rig.Machine.StopAsync();
 
         SimRig.WaitUntil(() => rig.Sim.SoftResetCount == 1, "the reset");
         Assert.Equal(1, rig.Sim.FeedHoldCount);

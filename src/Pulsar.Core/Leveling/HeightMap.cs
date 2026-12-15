@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Pulsar.Grbl.GCode;
-using Pulsar.Grbl.Util;
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using Pulsar.Core.Probing;
 
 namespace Pulsar.Core.Leveling;
@@ -217,17 +217,16 @@ public sealed class HeightMap
     /// </summary>
     public ProbeGrid ToProbeGrid(double g54X, double g54Y)
     {
-        // A step a hair larger than the real one makes the ProbeGrid constructor count exactly
-        // Columns × Rows nodes; its GridX then comes back as the true step.
         var grid = new ProbeGrid(
-            Step * (1 + 1e-9),
-            new Vector2(MinX - g54X, MinY - g54Y),
-            new Vector2(MaxX - g54X, MaxY - g54Y));
+            new Point2(MinX - g54X, MinY - g54Y),
+            new Point2(MaxX - g54X, MaxY - g54Y),
+            Columns,
+            Rows);
 
         for (int i = 0; i < Columns; i++)
             for (int j = 0; j < Rows; j++)
                 if (_z[i, j].HasValue && ReferenceZ.HasValue)
-                    grid.RecordMeasurement(i, j, Dz(i, j));
+                    grid.Record(i, j, Dz(i, j));
 
         return grid;
     }

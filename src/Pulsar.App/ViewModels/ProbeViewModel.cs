@@ -1,3 +1,5 @@
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -10,7 +12,7 @@ using Pulsar.Core.GCode;
 using Pulsar.Core.Leveling;
 using Pulsar.Core.Probing;
 using File = System.IO.File;
-using Pulsar.Grbl.GCode;
+
 
 namespace Pulsar.App.ViewModels;
 
@@ -40,7 +42,7 @@ public partial class ProbeViewModel : ObservableObject
 
     private readonly MachineService _service = AppServices.Machine;
     private readonly PauseGate _pause = new();
-    private GCodeFile? _file;
+    private GCodeProgram? _file;
     private CancellationTokenSource? _cts;
 
     /// <summary>The map in machine coordinates (null for a legacy .pgrid).</summary>
@@ -49,7 +51,7 @@ public partial class ProbeViewModel : ObservableObject
     /// <summary>The same values in work coordinates, for the viewport surface, the 2D map and the remill.</summary>
     public ProbeGrid? Grid { get; private set; }
 
-    public event EventHandler<GCodeFile>? Applied;
+    public event EventHandler<GCodeProgram>? Applied;
 
     /// <summary>A placed program was written to this path; the shell loads it as the current file.</summary>
     public event Action<string>? PlacedFileReady;
@@ -80,14 +82,14 @@ public partial class ProbeViewModel : ObservableObject
 
     /// <summary>Board corners in WORK coordinates, for the viewport.</summary>
     public IReadOnlyList<(double X, double Y)>? LocatedBoardWork =>
-        LocatedBoard is { } b && _service.Machine is { } m
-            ? b.Corners().Select(c => (c.X - m.WorkOffset.X, c.Y - m.WorkOffset.Y)).ToList()
+        LocatedBoard is { } b && _service.Engine is { } m
+            ? b.Corners().Select(c => (c.X - m.Snapshot.Wco.X, c.Y - m.Snapshot.Wco.Y)).ToList()
             : null;
 
     /// <summary>The reference point in WORK coordinates, for the viewport.</summary>
     public (double X, double Y)? ReferenceWork =>
-        Map is { } map && _service.Machine is { } m
-            ? (map.ReferenceX - m.WorkOffset.X, map.ReferenceY - m.WorkOffset.Y)
+        Map is { } map && _service.Engine is { } m
+            ? (map.ReferenceX - m.Snapshot.Wco.X, map.ReferenceY - m.Snapshot.Wco.Y)
             : ReferenceX is double rx && ReferenceY is double ry ? (rx, ry) : null;
     public event Action? MapUpdated;
 
@@ -307,7 +309,7 @@ public partial class ProbeViewModel : ObservableObject
         _pause.Resume();
     }
 
-    public void SetFile(GCodeFile file)
+    public void SetFile(GCodeProgram file)
     {
         _file = file;
         Map = null;
@@ -324,7 +326,7 @@ public partial class ProbeViewModel : ObservableObject
 
     private (double MinX, double MinY, double MaxX, double MaxY)? WorkArea()
     {
-        if (MapOverBoard && LocatedBoard is { } board && _service.Machine is { } machine)
+        if (MapOverBoard && LocatedBoard is { } board && _service.Engine is { } machine)
         {
             // The largest axis-aligned rectangle well inside the (slightly rotated) board.
             double inset = Math.Max(1, PlacementMargin);
@@ -332,7 +334,7 @@ public partial class ProbeViewModel : ObservableObject
                                 board.FromBoard(board.Width - inset, board.Height - inset), board.FromBoard(inset, board.Height - inset) };
             double minX = Math.Max(inner[0].X, inner[3].X), maxX = Math.Min(inner[1].X, inner[2].X);
             double minY = Math.Max(inner[0].Y, inner[1].Y), maxY = Math.Min(inner[2].Y, inner[3].Y);
-            var g54 = machine.WorkOffset;
+            var g54 = machine.Snapshot.Wco;
             return maxX - minX > 1 && maxY - minY > 1
                 ? (minX - g54.X, minY - g54.Y, maxX - g54.X, maxY - g54.Y)
                 : null;
@@ -497,7 +499,7 @@ public partial class ProbeViewModel : ObservableObject
         Placement placement;
         try
         {
-            placement = PlacementTransform.Place(_file.GetGCode(), LocatedBoard, Math.Max(0, PlacementMargin),
+            placement = PlacementTransform.Place(_file.Normalized, LocatedBoard, Math.Max(0, PlacementMargin),
                 min.X, min.Y, max.X, max.Y);
         }
         catch (InvalidOperationException ex)
@@ -556,7 +558,7 @@ public partial class ProbeViewModel : ObservableObject
         }
 
         var area = WorkArea();
-        var machine = _service.Machine;
+        var machine = _service.Engine;
         var probe = MapProbe;
         var routine = _service.CreateProbeRoutine(probe);
         if (area is null || machine is null || routine is null)
@@ -565,7 +567,7 @@ public partial class ProbeViewModel : ObservableObject
             return;
         }
 
-        var g54 = machine.WorkOffset;
+        var g54 = machine.Snapshot.Wco;
         var (minX, minY, maxX, maxY) = area.Value;
         double refX = ReferenceX ?? minX;
         double refY = ReferenceY ?? minY;
@@ -732,17 +734,17 @@ public partial class ProbeViewModel : ObservableObject
         IHeightField field;
         if (Map is { IsComplete: true } map)
         {
-            if (_service.Machine is not { Connected: true } machine)
+            if (_service.Engine is not { IsConnected: true } machine)
             {
                 Status = "Conecte a máquina: o mapa está em coordenadas de máquina e precisa do zero X/Y atual.";
                 return;
             }
 
-            var g54 = machine.WorkOffset;
+            var g54 = machine.Snapshot.Wco;
             field = map.InWorkCoordinates(g54.X, g54.Y);
             Grid = map.ToProbeGrid(g54.X, g54.Y);
         }
-        else if (Grid is { HasCompleteData: true } legacy)
+        else if (Grid is { IsComplete: true } legacy)
         {
             field = new ProbeGridField(legacy);
         }
@@ -754,8 +756,8 @@ public partial class ProbeViewModel : ObservableObject
 
         try
         {
-            var result = LevelingPipeline.Apply(_file.GetGCode(), field, new LevelingOptions(Math.Max(0.1, MaxSegmentMm)));
-            var levelled = GCodeFile.FromList(result.Lines);
+            var result = LevelingPipeline.Apply(_file.Normalized, field, new LevelingOptions(Math.Max(0.1, MaxSegmentMm)));
+            var levelled = GCodeProgram.Parse(result.Lines);
             LevelingSummary = LevelingPipeline.Describe(result);
             Applied?.Invoke(this, levelled);
             Status = "Mapa aplicado ao G-code. " + LevelingSummary;
@@ -777,9 +779,9 @@ public partial class ProbeViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<string>? Relevel(IReadOnlyList<string> lines)
     {
-        IHeightField? field = Map is { IsComplete: true } map && _service.Machine is { } machine
-            ? map.InWorkCoordinates(machine.WorkOffset.X, machine.WorkOffset.Y)
-            : Grid is { HasCompleteData: true } legacy ? new ProbeGridField(legacy) : null;
+        IHeightField? field = Map is { IsComplete: true } map && _service.Engine is { } machine
+            ? map.InWorkCoordinates(machine.Snapshot.Wco.X, machine.Snapshot.Wco.Y)
+            : Grid is { IsComplete: true } legacy ? new ProbeGridField(legacy) : null;
         return field is null ? null : LevelingPipeline.Apply(lines, field, new LevelingOptions(Math.Max(0.1, MaxSegmentMm))).Lines;
     }
 
@@ -833,7 +835,7 @@ public partial class ProbeViewModel : ObservableObject
             {
                 var map = HeightMap.Load(path);
                 Map = map;
-                var g54 = _service.Machine?.WorkOffset;
+                var g54 = _service.Engine?.Snapshot.Wco;
                 Grid = map.ToProbeGrid(g54?.X ?? 0, g54?.Y ?? 0);
                 HasMap = map.IsComplete;
                 if (HasMap) ShowRange(map);
@@ -848,8 +850,8 @@ public partial class ProbeViewModel : ObservableObject
             {
                 Map = null;
                 Grid = ProbeGrid.Load(path);
-                HasMap = Grid.HasCompleteData;
-                Range = Grid.HasValidHeights ? $"Z {Grid.MinHeight:0.###} .. {Grid.MaxHeight:0.###} mm" : "";
+                HasMap = Grid.IsComplete;
+                Range = Grid.HasHeights ? $"Z {Grid.MinHeight:0.###} .. {Grid.MaxHeight:0.###} mm" : "";
                 Status = "Mapa legado (.pgrid, coordenadas de trabalho) carregado.";
             }
 

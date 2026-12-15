@@ -17,11 +17,11 @@
     </PackageReference>
   </ItemGroup>
 
-  <!-- Rotinas completas (probe, mapa, placa, bolacha) contra o GRBL simulado, atraves da Machine real. -->
+  <!-- Rotinas completas (probe, mapa, placa, bolacha) contra o GRBL simulado, atraves do motor do Pulsar. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pulsar.Core\Pulsar.Core.csproj" />
     <ProjectReference Include="..\..\src\Pulsar.Sim\Pulsar.Sim.csproj" />
-    <ProjectReference Include="..\..\src\Pulsar.Grbl\Pulsar.Grbl.csproj" />
+    <ProjectReference Include="..\..\src\Pulsar.Engine\Pulsar.Engine.csproj" />
   </ItemGroup>
 
 </Project>

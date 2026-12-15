@@ -5,6 +5,16 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
+**Motor próprio `Pulsar.Engine` (2026-12-15, em andamento).** Escrito do zero a partir do protocolo
+público da GRBL 1.1, sem código de outros projetos nem do `Pulsar.Grbl`. Fases:
+1. Feita (b38c612): enlace serial síncrono/TCP, `GrblEngine` com máquina de estados (`EngineState`),
+   contagem de caracteres, pausas M0/M1/M2/M6, hold nativo numa recusa ou alarme, jog travado no envio,
+   teto de override e `MachineSnapshot` imutável. O `Pulsar.Sim` ganhou buffer RX contado, `Ov:` e
+   `ResetAfterAlarm`.
+2. Feita (f5d3242): `GCodeProgram` (parser rigoroso + lista normalizada), `Move`, `JobTimeline`, `ProbeGrid`.
+3. Em andamento: migrar Core, App, Cli e testes.
+4. Depois: remover `src/Pulsar.Grbl`, `tests/Pulsar.Grbl.Tests`, a licença MIT e o aviso.
+
 **Pulsar independente (2026-12-15).** O núcleo de controle da GRBL virou `src/Pulsar.Grbl` (testes em
 `tests/Pulsar.Grbl.Tests`) e é editado como qualquer projeto daqui; saiu o script de sincronização e as
 menções a outros projetos. `LICENSE`: todos os direitos reservados. Parte do `Pulsar.Grbl` é MIT: o

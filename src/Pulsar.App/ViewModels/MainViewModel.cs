@@ -1,3 +1,5 @@
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Media;
@@ -6,8 +8,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Controls;
 using Pulsar.App.Services;
-using Pulsar.Grbl.Controllers;
-using Pulsar.Grbl.GCode;
+
+
 
 namespace Pulsar.App.ViewModels;
 
@@ -125,7 +127,7 @@ public partial class MainViewModel : ObservableObject
         // O re-mill usa o mesmo mapa que nivelou o G-code — mas só uma grade COMPLETA serve:
         // uma parcial (re-probe em andamento, mapa incompleto) faz InterpolateZ lançar e o
         // re-mill crashava o app (V1). Grade incompleta não compensa.
-        Machine.SurfaceOffset = (x, y) => Probe.Grid is { HasCompleteData: true } grid
+        Machine.SurfaceOffset = (x, y) => Probe.Grid is { IsComplete: true } grid
             ? grid.InterpolateZ(x, y)
             : 0;
 
@@ -133,7 +135,7 @@ public partial class MainViewModel : ObservableObject
         Machine.ReferenceMachineXY = () => Probe.Map is { } map ? (map.ReferenceX, map.ReferenceY) : null;
 
         Probe.Machine = Machine;
-        Machine.OriginalLines = () => File.File?.GetGCode();
+        Machine.OriginalLines = () => File.File?.Normalized;
         Machine.Relevel = lines => Probe.Relevel(lines);
         Machine.DeepenedFileReady += file => File.SetLevelled(file);
 
@@ -307,9 +309,9 @@ public partial class MainViewModel : ObservableObject
 
     private void RefreshMachineState()
     {
-        var machine = AppServices.Machine.Machine;
+        var snapshot = AppServices.Machine.Snapshot;
 
-        if (machine is null || !machine.Connected)
+        if (!snapshot.Connected)
         {
             MachineState = PulseState.Disconnected;
             JobProgress = 0;
@@ -317,7 +319,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        MachineState = MachineWait.GetActivity(machine) switch
+        MachineState = snapshot.Activity switch
         {
             MachineActivity.Alarm => PulseState.Alarm,
             MachineActivity.Hold => PulseState.Hold,
@@ -414,14 +416,14 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void BuildQueue(GCodeFile file)
+    private void BuildQueue(GCodeProgram file)
     {
         Queue.Clear();
 
         Queue.Add(new QueueItem(
             file.FileName,
             KindOf(file.FileName),
-            $"{file.Toolpath.Count} blocos · {file.TotalTime:hh\\:mm}",
+            $"{file.StatementCount} blocos · {file.EstimatedTime:hh\\:mm}",
             AccentOf(file.FileName),
             File.BoundsInfo,
             File.ToolsInfo,

@@ -1,3 +1,5 @@
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using System.IO;
 using System.Windows;
 using System.Windows.Media.Media3D;
@@ -7,9 +9,9 @@ using Microsoft.Win32;
 using System.Text.RegularExpressions;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
-using Pulsar.Grbl.GCode;
-using Pulsar.Grbl.GCode.GCodeCommands;
-using Pulsar.Grbl.Util;
+
+
+
 
 namespace Pulsar.App.ViewModels;
 
@@ -32,9 +34,9 @@ public sealed record MotionSegment(
 
 public partial class FileViewModel : ObservableObject
 {
-    public GCodeFile? File { get; private set; }
+    public GCodeProgram? File { get; private set; }
 
-    public event EventHandler<GCodeFile>? FileChanged;
+    public event EventHandler<GCodeProgram>? FileChanged;
 
     [ObservableProperty] private string fileName = "Nenhum arquivo aberto.";
     [ObservableProperty] private string info = "Gere os caminhos no CAM ou abra um .nc de outro programa.";
@@ -112,7 +114,7 @@ public partial class FileViewModel : ObservableObject
     /// <summary>Resultado puro de uma carga; nada aqui toca propriedades observáveis.</summary>
     private sealed record LoadOutcome(
         LoadStatus Status,
-        GCodeFile? File,
+        GCodeProgram? File,
         IReadOnlyList<MotionSegment> Segments,
         string FileName,
         string Info,
@@ -133,9 +135,8 @@ public partial class FileViewModel : ObservableObject
 
         try
         {
-            // O parser do Pulsar.Grbl perde `X.5`, ignora `G4` sem P e aceita G18/G91 que a GRBL recusa.
-            // Sanitizar o arquivo CRU antes do parse é o único ponto em que ainda dá para consertar:
-            // depois do parse a geometria perdida não volta.
+            // O sanitizador conserta, no arquivo CRU, o que tem uma leitura segura (X.5 escrito à mão,
+            // G4 sem P, parêntese aberto) e bloqueia o que o Pulsar não envia (G91, G18, M98...).
             var raw = System.IO.File.ReadAllLines(path);
             var sanitized = GCodeSanitizer.Apply(raw);
 
@@ -149,47 +150,49 @@ public partial class FileViewModel : ObservableObject
                     FailureReason: null);
             }
 
-            var file = GCodeFile.FromList(ToolChangeMap.Normalize(sanitized.Lines));
+            var file = GCodeProgram.Parse(ToolChangeMap.Normalize(sanitized.Lines));
+            if (!file.IsValid)
+            {
+                // O parser é rigoroso: uma palavra que a GRBL recusaria recusa o arquivo, com o motivo.
+                return new LoadOutcome(
+                    LoadStatus.Refused, null, Array.Empty<MotionSegment>(), fileName,
+                    "Arquivo recusado: " + file.Problems[0],
+                    string.Join(" · ", file.Problems.Take(5)), file.Problems.Count,
+                    "—", "—", "—", "—", "—", "Ferramenta não declarada", "—",
+                    FailureReason: null);
+            }
+
             file.FileName = fileName;
             file.FilePath = Path.GetFullPath(path);
 
             var (min, max) = file.CuttingBounds;
             string info = $"{max.X - min.X:0.##} × {max.Y - min.Y:0.##} mm · " +
-                   $"{file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm} · " +
+                   $"{file.StatementCount} comandos · {file.EstimatedTime:hh\\:mm} · " +
                    $"{file.Phases.Count} fase(s)" +
                    (sanitized.Fixes.Count > 0 ? $" · {sanitized.Fixes.Count} correção(ões)" : "");
 
             string boundsInfo = $"X {min.X:0.##}…{max.X:0.##} · Y {min.Y:0.##}…{max.Y:0.##} mm";
             string phasesInfo = file.Phases.Count == 1
-                ? $"1 operação · {file.TotalTime:hh\\:mm} estimado"
-                : $"{file.Phases.Count} operações · {file.TotalTime:hh\\:mm} estimado";
+                ? $"1 operação · {file.EstimatedTime:hh\\:mm} estimado"
+                : $"{file.Phases.Count} operações · {file.EstimatedTime:hh\\:mm} estimado";
 
-            var knownMotions = file.Toolpath.OfType<Motion>().Where(m => m.FullyKnown).ToArray();
-            double cutLength = knownMotions
-                .Where(m => m is not Line { Rapid: true } && m.CutsTheBoard)
-                .Sum(m => m.Length);
-            double rapidLength = knownMotions
-                .OfType<Line>()
-                .Where(line => line.Rapid)
-                .Sum(line => line.Length);
+            var knownMotions = file.Moves.Where(m => m.Known).ToArray();
+            double cutLength = knownMotions.Where(m => m.Cuts).Sum(m => m.Length);
+            double rapidLength = knownMotions.Where(m => m.IsRapid).Sum(m => m.Length);
             double deepest = Math.Max(0, -file.Min.Z);
             var depthLevels = knownMotions
-                .Where(m => m is not Line { Rapid: true } && m.CutsTheBoard)
+                .Where(m => m.Cuts)
                 .Select(m => Math.Round(Math.Min(m.Start.Z, m.End.Z), 2))
                 .Where(z => z < 0)
                 .Distinct()
                 .OrderBy(z => z)
                 .ToArray();
 
-            var toolNumbers = file.Toolpath.OfType<TCode>()
-                .Select(tool => tool.ToolNumber)
-                .Distinct()
-                .OrderBy(number => number)
-                .ToArray();
+            var toolNumbers = file.Tools.ToArray();
 
             // O mesmo stream normalizado que o MachineViewModel envia à GRBL: SourceLine casa
-            // com o FilePosition e com a linha do tempo offline.
-            var normalized = GCodeFile.FromList(file.GetGCode());
+            // com a posição do job no motor e com a linha do tempo offline.
+            var normalized = GCodeProgram.Parse(file.Normalized);
             var segments = BuildSegments(normalized);
 
             return new LoadOutcome(
@@ -243,7 +246,7 @@ public partial class FileViewModel : ObservableObject
     }
 
     /// <summary>The corrected program to compare against the original, or null to forget it.</summary>
-    public void SetLevelled(GCodeFile? levelled)
+    public void SetLevelled(GCodeProgram? levelled)
     {
         _levelledSegments = levelled is null ? null : BuildSegments(levelled);
         ShowLevelled = true;
@@ -278,26 +281,25 @@ public partial class FileViewModel : ObservableObject
         }
     }
 
-    private static IReadOnlyList<MotionSegment> BuildSegments(GCodeFile file)
+    private static IReadOnlyList<MotionSegment> BuildSegments(GCodeProgram file)
     {
         var segments = new List<MotionSegment>();
 
-        for (int index = 0; index < file.Toolpath.Count; index++)
+        for (int index = 0; index < file.Moves.Count; index++)
         {
-            var command = file.Toolpath[index];
+            var motion = file.Moves[index];
 
-            // A move before the first absolute position has its start at the parser's sentinel;
-            // drawing it would stretch the preview to 1e308 and hang the viewport.
-            if (command is not Motion { FullyKnown: true } motion) continue;
+            // A move before the position is known on all three axes has no start to draw.
+            if (!motion.Known) continue;
 
-            int sourceLine = Math.Max(0, motion.LineNumber - 1);
+            int sourceLine = motion.LineIndex;
             int phase = file.PhaseOf(index);
 
-            if (motion is Arc arc)
+            if (motion.IsArc)
             {
                 // The viewport is a preview, not the machine stream. One-millimetre chords
                 // keep dense isolation files responsive while remaining visually smooth at UI scale.
-                foreach (var part in arc.Split(1.0))
+                foreach (var part in motion.Split(1.0))
                 {
                     Add(part, MotionSegmentKind.Arc, sourceLine, phase, segments);
                 }
@@ -305,7 +307,7 @@ public partial class FileViewModel : ObservableObject
                 continue;
             }
 
-            var kind = motion is Line { Rapid: true }
+            var kind = motion.IsRapid
                 ? MotionSegmentKind.Rapid
                 : MotionSegmentKind.Feed;
             Add(motion, kind, sourceLine, phase, segments);
@@ -315,7 +317,7 @@ public partial class FileViewModel : ObservableObject
     }
 
     private static void Add(
-        Motion motion,
+        Move motion,
         MotionSegmentKind kind,
         int sourceLine,
         int phase,
@@ -329,13 +331,13 @@ public partial class FileViewModel : ObservableObject
             start,
             end,
             kind,
-            kind != MotionSegmentKind.Rapid && motion.CutsTheBoard,
+            kind != MotionSegmentKind.Rapid && motion.Cuts,
             sourceLine,
             phase,
             motion.Feed,
             motion.Length));
     }
 
-    private static Point3D ToPoint(Vector3 point) => new(point.X, point.Y, point.Z);
+    private static Point3D ToPoint(Point3 point) => new(point.X, point.Y, point.Z);
 
 }

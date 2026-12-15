@@ -19,17 +19,17 @@ public sealed record SanitizeResult(
 }
 
 /// <summary>
-/// Repairs, before the Pulsar.Grbl parser ever sees them, the G-code lines that the parser would
-/// silently mangle or crash on (defects P1, P2, P9, P10, P11, P12, P13, P14 and P8 in
-/// <c>artifacts/audit/04-parser-heightmap.md</c>), and turns a feed move written above the surface
+/// Repairs, before the parser sees them, the G-code lines it would refuse but that have one safe
+/// reading (bare decimal points, <c>G4</c> without <c>P</c>, a tool number in a comment, an open
+/// parenthesis…; the P-defects in <c>artifacts/audit/04-parser-heightmap.md</c>), and turns a feed move written above the surface
 /// into a rapid so the height map can never drag it below the board (H1), lifting a rapid that
 /// would cross the board at a negative Z (H2).
 /// </summary>
 /// <remarks>
 /// <para>
-/// The input is the normalised list a <c>GCodeFile</c> emits (<see cref="Apply"/> expects
-/// millimetres and absolute coordinates, as <c>GCodeFile.GetGCode()</c> always writes: its header
-/// is <c>G90 G91.1 G21 G17</c>). The output is safe to hand to <c>GCodeFile.FromList</c> and then
+/// The input is the normalised list a <c>GCodeProgram</c> emits (<see cref="Apply"/> expects
+/// millimetres and absolute coordinates, as <c>GCodeProgram.Normalized</c> always is: its header
+/// is <c>G90 G91.1 G21 G17</c>). The output is safe to hand to <c>GCodeProgram.Parse</c> and then
 /// to the machine.
 /// </para>
 /// <para>
@@ -57,7 +57,7 @@ public static class GCodeSanitizer
     /// <summary>
     /// Codes the parser cannot model and the machine cannot run. Leading zeros are legal G-code
     /// (<c>G05</c> is <c>G5</c>). <c>G91.1</c> (incremental arc centres) is deliberately not here:
-    /// it is in every header the Pulsar.Grbl writer emits. The frame-of-reference codes
+    /// it is in every normalised header. The frame-of-reference codes
     /// (<c>G53</c>, <c>G10</c>, <c>G43.1</c>, <c>G38.x</c>) are blocked as S1/S2 in
     /// <c>artifacts/audit/07-safety-security.md</c>: a file may not rewrite the validated zero,
     /// bypass it with machine coordinates, shift every cut through the tool length, or command

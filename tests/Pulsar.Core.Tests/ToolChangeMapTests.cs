@@ -4,9 +4,8 @@ using Xunit;
 namespace Pulsar.Core.Tests;
 
 /// <summary>
-/// O Pulsar.Grbl interrompe o stream num M6 sem avisar a tela: a linha não vai para a GRBL e
-/// o job fica parado para sempre. Estes testes fixam o mapa que o app usa para descobrir onde
-/// parou e qual ferramenta pedir — perder um M6 é perder o job inteiro.
+/// O motor pausa o job num M6 sem enviar a linha. Estes testes fixam o mapa que o app usa para
+/// saber qual ferramenta pedir em cada pausa — perder um M6 é perder o job inteiro.
 /// </summary>
 public class ToolChangeMapTests
 {
@@ -164,17 +163,17 @@ public class ToolChangeMapTests
     }
 
     [Fact]
-    public void ToolWordTouchingTheM6IsNotAToolChangeForTheCore()
+    public void ToolWordTouchingTheM6IsStillAToolChange()
     {
-        // O core classifica com \bM0*6\b: em "M6T1" não há fronteira entre 6 e T, então a linha
-        // seria enviada à GRBL e voltaria como error:20. O scanner segue a mesma regra.
-        // (O carregador do app normaliza "M6T1" para "M6 T1" antes de chegar aqui.)
-        Assert.Empty(ToolChangeMap.Scan(new[] { "M6T1" }));
-        Assert.False(ToolChangeMap.IsToolChangeLine("M6T1"));
+        // O motor lê como a GRBL (espaços ignorados, palavras letra + número): "M6T1" e "M 6" são
+        // trocas, e o scanner precisa pedir a ferramenta certa em cada uma.
+        var glued = Assert.Single(ToolChangeMap.Scan(new[] { "M6T1" }));
+        Assert.Equal(1, glued.ToolNumber);
+        Assert.True(ToolChangeMap.IsToolChangeLine("M6T1"));
 
-        // "M 6" também não é pausa para o core.
-        Assert.Empty(ToolChangeMap.Scan(new[] { "T2", "M 6" }));
-        Assert.False(ToolChangeMap.IsToolChangeLine("M 6"));
+        var spaced = Assert.Single(ToolChangeMap.Scan(new[] { "T2", "M 6" }));
+        Assert.Equal(2, spaced.ToolNumber);
+        Assert.True(ToolChangeMap.IsToolChangeLine("M 6"));
     }
 
     [Fact]
@@ -194,10 +193,10 @@ public class ToolChangeMapTests
     [Fact]
     public void PausedAtReportsTheLineTheStreamStoppedOn()
     {
-        // O core incrementa FilePosition antes de virar Manual: a linha do M6 é FilePosition - 1.
+        // O motor informa a linha da pausa (JobPause.LineIndex), que não foi enviada.
         var lines = new[] { "G21", "T4", "G0 Z5", "M6", "G1 Z-0.1 F100" };
 
-        var stop = ToolChangeMap.PausedAt(lines, 4);
+        var stop = ToolChangeMap.PausedAt(lines, 3);
 
         Assert.NotNull(stop);
         Assert.Equal(3, stop!.LineIndex);
@@ -210,7 +209,7 @@ public class ToolChangeMapTests
     {
         var lines = new[] { "T1", "M6 T2" };
 
-        Assert.Equal(2, ToolChangeMap.PausedAt(lines, 2)!.ToolNumber);
+        Assert.Equal(2, ToolChangeMap.PausedAt(lines, 1)!.ToolNumber);
     }
 
     [Fact]
@@ -218,10 +217,10 @@ public class ToolChangeMapTests
     {
         var lines = new[] { "T1", "M6" };
 
-        Assert.Null(ToolChangeMap.PausedAt(lines, 0));
         Assert.Null(ToolChangeMap.PausedAt(lines, -1));
-        Assert.Null(ToolChangeMap.PausedAt(lines, 3));
-        Assert.Null(ToolChangeMap.PausedAt(Array.Empty<string>(), 1));
+        Assert.Null(ToolChangeMap.PausedAt(lines, -2));
+        Assert.Null(ToolChangeMap.PausedAt(lines, 2));
+        Assert.Null(ToolChangeMap.PausedAt(Array.Empty<string>(), 0));
     }
 
     [Fact]
@@ -230,9 +229,9 @@ public class ToolChangeMapTests
         // Pausa por outro motivo (M0, porta aberta): o app não pode pedir troca de ferramenta.
         var lines = new[] { "T1", "M6", "G1 X10 Y0 F300", "(T2)", "; M6" };
 
+        Assert.Null(ToolChangeMap.PausedAt(lines, 2));
         Assert.Null(ToolChangeMap.PausedAt(lines, 3));
         Assert.Null(ToolChangeMap.PausedAt(lines, 4));
-        Assert.Null(ToolChangeMap.PausedAt(lines, 5));
     }
 
     [Fact]
@@ -242,7 +241,7 @@ public class ToolChangeMapTests
         // devolver null aqui congela o job, que é exatamente o bug que estamos consertando.
         var lines = new[] { "T1", "M6", "M6", "G0 Z5" };
 
-        var stop = ToolChangeMap.PausedAt(lines, 3);
+        var stop = ToolChangeMap.PausedAt(lines, 2);
 
         Assert.NotNull(stop);
         Assert.Equal(2, stop!.LineIndex);

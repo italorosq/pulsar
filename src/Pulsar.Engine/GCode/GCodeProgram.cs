@@ -82,7 +82,7 @@ public sealed class GCodeProgram
         return program;
     }
 
-    public string? FileName { get; set; }
+    public string FileName { get; set; } = "";
 
     public string? FilePath { get; set; }
 

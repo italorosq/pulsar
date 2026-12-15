@@ -76,6 +76,9 @@ public sealed class ProbeGrid
         }
     }
 
+    /// <summary>Algum nó medido: há alturas para mostrar.</summary>
+    public bool HasHeights => MeasuredCount > 0;
+
     /// <summary>Todos os nós medidos.</summary>
     public bool IsComplete => MeasuredCount == SizeX * SizeY;
 

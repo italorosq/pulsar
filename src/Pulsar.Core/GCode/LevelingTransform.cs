@@ -1,4 +1,4 @@
-using Pulsar.Grbl.GCode;
+using Pulsar.Engine.GCode;
 using Pulsar.Core.Leveling;
 
 namespace Pulsar.Core.GCode;
@@ -17,7 +17,7 @@ public sealed record LevelingResult(
 /// </summary>
 /// <remarks>
 /// <para>
-/// This replaces <c>GCodeFile.ApplyProbeGrid</c>, whose two dangerous habits are fixed here: it
+/// This replaces the old whole-file grid application, whose two dangerous habits are fixed here: it
 /// added the map to every feed move, so a travel written at <c>Z0.5</c> over a region measured at
 /// -1.0 mm became a cut at <c>Z-0.5</c> (H1), and it left a rapid that named no Z at the depth the
 /// last cut ended at (H2). Here the map is added only to a move whose own Z is at or below zero, the
@@ -30,7 +30,7 @@ public sealed record LevelingResult(
 /// message the caller can show as is.
 /// </para>
 /// <para>
-/// The input is the normalised list a <c>GCodeFile</c> emits (millimetres, absolute, <c>G90 G21</c>).
+/// The input is the normalised list a <c>GCodeProgram</c> emits (millimetres, absolute, <c>G90 G21</c>).
 /// Blocks that move the frame of reference without naming an axis - <c>G53</c>, <c>G92</c>,
 /// <c>G10</c>, <c>M6</c> - are passed through untouched, and the modelled position keeps the last
 /// coordinate the file named, so a cut after one of them is fitted from that coordinate. Refusing
