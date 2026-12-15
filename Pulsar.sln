@@ -9,13 +9,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar.Core", "src\Pulsar.C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar.App", "src\Pulsar.App\Pulsar.App.csproj", "{661DBCE9-D7E0-4D49-BBAD-33388E40B169}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "coppercli.Core", "src\coppercli.Core\coppercli.Core.csproj", "{5EDC7E4C-BD36-400D-A909-6DB5877F77AE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar.Grbl", "src\Pulsar.Grbl\Pulsar.Grbl.csproj", "{5EDC7E4C-BD36-400D-A909-6DB5877F77AE}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar.Cli", "src\Pulsar.Cli\Pulsar.Cli.csproj", "{06829738-55EC-4C54-BEE6-5555EDA15B3A}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "coppercli.Tests", "tests\coppercli.Tests\coppercli.Tests.csproj", "{0D72D838-822B-463A-9C7A-CF7E64FA4413}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar.Grbl.Tests", "tests\Pulsar.Grbl.Tests\Pulsar.Grbl.Tests.csproj", "{0D72D838-822B-463A-9C7A-CF7E64FA4413}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar.Core.Tests", "tests\Pulsar.Core.Tests\Pulsar.Core.Tests.csproj", "{A4F56FCC-4AF6-4A2D-B376-541489B222BA}"
 EndProject

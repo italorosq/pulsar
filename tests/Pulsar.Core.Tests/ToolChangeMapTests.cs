@@ -4,7 +4,7 @@ using Xunit;
 namespace Pulsar.Core.Tests;
 
 /// <summary>
-/// O core vendorizado interrompe o stream num M6 sem avisar a tela: a linha não vai para a GRBL e
+/// O Pulsar.Grbl interrompe o stream num M6 sem avisar a tela: a linha não vai para a GRBL e
 /// o job fica parado para sempre. Estes testes fixam o mapa que o app usa para descobrir onde
 /// parou e qual ferramenta pedir — perder um M6 é perder o job inteiro.
 /// </summary>
@@ -68,7 +68,7 @@ public class ToolChangeMapTests
     [Fact]
     public void ToolInsideACommentDoesNotCount()
     {
-        // (T2) é só o nome da fresa no comentário do FlatCAM; ; T9 idem. Nenhum troca de verdade.
+        // (T2) é só o nome da fresa no comentário do CAM; ; T9 idem. Nenhum troca de verdade.
         var lines = new[]
         {
             "(T2)",
@@ -118,7 +118,7 @@ public class ToolChangeMapTests
     [Fact]
     public void DuplicateM6OnAdjacentLinesIsOneStop()
     {
-        // FlatCAM repete o M6 logo depois do primeiro; pedir a ferramenta duas vezes trava o
+        // Alguns CAMs repetem o M6 logo depois do primeiro; pedir a ferramenta duas vezes trava o
         // operador num diálogo que não faz sentido.
         var lines = new[] { "T1", "M6", "M6", "G0 Z5" };
 
@@ -131,7 +131,7 @@ public class ToolChangeMapTests
     [Fact]
     public void ThreeAdjacentM6WithTheSameToolAreStillOneStop()
     {
-        // A regra do FlatCAM vale em cadeia: o 3º M6 não é adjacente ao 1º que sobrou na lista.
+        // A regra vale em cadeia: o 3º M6 não é adjacente ao 1º que sobrou na lista.
         var lines = new[] { "T1", "M6", "M6", "M6", "G0 Z5" };
 
         var stop = Assert.Single(ToolChangeMap.Scan(lines));
@@ -250,7 +250,7 @@ public class ToolChangeMapTests
     }
 
     [Fact]
-    public void AFlatCamProgramMapsEveryToolChange()
+    public void AnExternalCamProgramMapsEveryToolChange()
     {
         var lines = new[]
         {

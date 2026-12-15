@@ -12,10 +12,10 @@ namespace Pulsar.Core.Jobs;
 public sealed record ToolStop(int LineIndex, int ToolNumber, string Line);
 
 /// <summary>
-/// Onde um programa pede troca de ferramenta. O core vendorizado não envia a linha do M6 e vira
+/// Onde um programa pede troca de ferramenta. O Pulsar.Grbl não envia a linha do M6 e vira
 /// <c>OperatingMode.Manual</c>, deixando o job parado: sem este mapa o app não sabe que parou nem
 /// o que pedir ao operador. A classificação é reimplementada aqui (e não importada de
-/// <c>coppercli.Core.GCode.GCodeParser</c>) para o núcleo do Pulsar não depender do parser vendido.
+/// <c>Pulsar.Grbl.GCode.GCodeParser</c>) para o núcleo do Pulsar não depender do parser vendido.
 /// </summary>
 public static class ToolChangeMap
 {
@@ -63,7 +63,7 @@ public static class ToolChangeMap
     /// inventar um número.
     /// </summary>
     /// <remarks>
-    /// Um M6 imediatamente seguido de outro M6 com a mesma ferramenta (padrão do FlatCAM:
+    /// Um M6 imediatamente seguido de outro M6 com a mesma ferramenta (padrão de alguns CAMs:
     /// <c>T1 / M6 / M6</c>) conta como uma parada só, na linha do primeiro; pedir a mesma fresa
     /// duas vezes só travaria o operador num diálogo repetido. Qualquer outra repetição conta.
     /// </remarks>

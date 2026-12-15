@@ -6,6 +6,6 @@
     <RootNamespace>Pulsar.Sim</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\coppercli.Core\coppercli.Core.csproj" />
+    <ProjectReference Include="..\Pulsar.Grbl\Pulsar.Grbl.csproj" />
   </ItemGroup>
 </Project>

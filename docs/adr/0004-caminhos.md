@@ -3,7 +3,7 @@
 Data: 2026-12-12 · Status: aceito
 
 ## Contexto
-O Pulsar precisa servir como CAM e como sender, juntos ou separados, como o UGS para quem já tem o
+O Pulsar precisa servir como CAM e como sender, juntos ou separados, inclusive para quem já tem o
 G-code.
 
 ## Decisão

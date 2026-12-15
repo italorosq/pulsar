@@ -1,14 +1,14 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using coppercli.Core.GCode;
-using coppercli.Core.GCode.GCodeCommands;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.GCode.GCodeCommands;
 using Pulsar.Core.GCode;
 using Xunit;
 
 namespace Pulsar.Core.Tests;
 
 /// <summary>
-/// Regras do <see cref="GCodeSanitizer"/>: cada teste fixa um defeito do parser vendorizado
+/// Regras do <see cref="GCodeSanitizer"/>: cada teste fixa um defeito do parser do Pulsar.Grbl
 /// (P1, P2, P8, P9, P10, P11, P12, P13, P14) ou uma regra de segurança do mapa de altura (H1/H2),
 /// conforme <c>artifacts/audit/04-parser-heightmap.md</c>.
 /// </summary>

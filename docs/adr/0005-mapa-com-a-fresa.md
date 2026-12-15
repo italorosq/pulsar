@@ -5,10 +5,8 @@ Data: 2026-12-14 · Status: aceito (amplia a decisão de probing do AGENTS.md, c
 ## Contexto
 Até aqui, o mapa era sempre feito com o apalpador lateral (com offset, sem fresa) e o Z de cada
 ferramenta vinha da bolacha. O usuário pediu para também mapear só com a fresa tocando o cobre, sem
-o apalpador lateral. É o fluxo do Candle, do bCNC e do autoleveler do UGS: uma garra na fresa,
-outra no cobre, a grade é apalpada e o mapa fica relativo a um ponto onde o Z é zerado (no bCNC,
-aplicar o mapa sem esse zero gera um aviso). Na troca de fresa, esses programas pedem um novo toque
-de Z, não um novo mapa.
+o apalpador lateral: uma garra na fresa, outra no cobre, a grade é apalpada e o mapa fica relativo a
+um ponto onde o Z é zerado. Na troca de fresa basta um novo toque de Z, não um novo mapa.
 
 ## Decisão
 - `MapProbe { SideProbe, Tool }`. O operador escolhe na tela Placa & mapa. O padrão é **a

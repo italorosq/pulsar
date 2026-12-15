@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using coppercli.Core.Communication;
-using coppercli.Core.Controllers;
-using coppercli.Core.GCode;
-using coppercli.Core.Settings;
-using coppercli.Core.Util;
+using Pulsar.Grbl.Communication;
+using Pulsar.Grbl.Controllers;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.Settings;
+using Pulsar.Grbl.Util;
 using Pulsar.App.ViewModels;
 using Pulsar.Core.Jobs;
 using Pulsar.Core.Probing;
@@ -343,7 +343,7 @@ public sealed class MachineService : IDisposable
 
     /// <summary>
     /// Conecta com settings explícitos; a sobrecarga serial delega aqui. Os testes usam este
-    /// caminho com o <c>FakeGrbl</c> do upstream (loopback TCP, ConnectionType.Ethernet).
+    /// caminho com o <c>FakeGrbl</c> de Pulsar.Grbl.Tests (loopback TCP, ConnectionType.Ethernet).
     /// </summary>
     public bool Connect(MachineSettings settings)
     {
@@ -1211,8 +1211,7 @@ public sealed class MachineService : IDisposable
     /// <summary>
     /// Mensagens do núcleo que NÃO são recusa nem alarme da GRBL: ruído na linha serial (status,
     /// probe ou [G54:]/[TLO:] mal formados), log, porta, comando manual com caractere de controle,
-    /// linha fora do arquivo. Lista completa para o núcleo vendorizado (commit 609e8ee, nunca
-    /// editado aqui): todo o resto que passa por NonFatalException vem de ReportError — error:N,
+    /// linha fora do arquivo. Lista completa para o Pulsar.Grbl: todo o resto que passa por NonFatalException vem de ReportError — error:N,
     /// ALARM:N ou falha do laço de trabalho — e merece o hold.
     /// </summary>
     private static readonly string[] BenignCoreMessages =
@@ -1226,7 +1225,7 @@ public sealed class MachineService : IDisposable
         "Serial connection failed",
         "Invalid address or port",
         "Connection failure",
-        coppercli.Core.Util.Constants.ErrorLineOutsideFile,
+        Pulsar.Grbl.Util.Constants.ErrorLineOutsideFile,
     };
 
     public static bool IsRejection(string message) =>

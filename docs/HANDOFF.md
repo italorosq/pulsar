@@ -5,6 +5,13 @@ Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo 
 
 ## Fase atual
 
+**Pulsar independente (2026-12-15).** O núcleo de controle da GRBL virou `src/Pulsar.Grbl` (testes em
+`tests/Pulsar.Grbl.Tests`) e é editado como qualquer projeto daqui; saiu o script de sincronização e as
+menções a outros projetos. `LICENSE`: todos os direitos reservados. Parte do `Pulsar.Grbl` é MIT: o
+`src/Pulsar.Grbl/LICENSE` e a linha no `THIRD_PARTY_NOTICES.md` são obrigatórios enquanto esse código existir.
+- Próximo: motor próprio para substituir o `Pulsar.Grbl` (escrito a partir do protocolo da GRBL e dos
+  requisitos do Pulsar, testado no `Pulsar.Sim` e na TTC450); só então saem a pasta, a licença MIT e o aviso.
+
 **Desempenho e proteção da fresa (2026-12-14).** `UiCoalescer` em 4005d23; o resto num commit
 próprio, separado do commit do mapa com a fresa (abaixo):
 - Preflight (`JobPreflight.MotionScan`): bloqueia G0 que termina abaixo da superfície, corte sem F
@@ -74,7 +81,7 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   (placa rotacionada/inclinada/curva, apalpador com offset, bolacha, pino travável, falhas).
   "Simular CNC" conecta a `Machine` real nele; os ramos `_simulation` e o spindle saíram do
   `MachineService`. Configurações: apalpador/bolacha/curso MPos + repetibilidade + calibração.
-  Testes: Core 262+1, App 12, Sim 18, upstream 593.
+  Testes: Core 262+1, App 12, Sim 18, Grbl 593.
 - **Etapa 2 concluída (mapa + correção):** `Pulsar.Core/Leveling` (HeightMap em MPos com
   dz = z − z(ref), zigue-zague, referência medida antes e depois para deriva, .pmap JSON,
   export .txt X Y dz; Bilinear com clamp e aviso; HeightMapRoutine com pausa/cancelamento e
@@ -149,7 +156,7 @@ spindle manual (M3/M4/M5/S saem do stream, só lembretes); identidade = folha de
   `s7-import-empty.png`, `s7-import-v2.png`, `s7-layers-v2.png`, `s7-cam-v2.png` — aprovada.
 - **Importar/Camadas/CAM aprovadas.** Telas de ferramenta refeitas: Máquina (Conectar/Simular só
   desconectado, Desconectar só conectado, "Atualizar" portas, probe "sem leitura"), Origem (sem o DRO
-  repetido; aviso quando desconectada), Arquivo (sem menção ao FlatCAM), Duas faces (face em
+  repetido; aviso quando desconectada), Arquivo (sem menção a CAM externo), Duas faces (face em
   português, virar só na inferior, colunas dos fiduciais rotuladas) e Configurações (um só bloco
   Apalpador e bolacha com o teto de busca; Salvar fixo no rodapé, erro em âmbar). Capturas
   `tools-{connect,origin,files,board,settings}.png` — aprovada. Estados conectados
@@ -217,8 +224,8 @@ direção visual: aprofundar o retrowave existente).
   as duas caches · `31615b4` **SP2**: carga assíncrona — `ParseFile` é puro e roda no pool,
   `LoadPathAsync` aplica tudo na UI; `LoadPath` sincrono fica para captura/testes.
 - **Fase 2 fechada — verificação final executada:** build sem erros; 229+1 Core, 12 App,
-  593 upstream, 9 legacy; capturas "depois" completas (20, espelhando o "antes") em
-  `artifacts/shots/after/`. Pendências no vendado (documentar no sync-upstream): S3 error:N
+  593 do núcleo Grbl, 9 legacy; capturas "depois" completas (20, espelhando o "antes") em
+  `artifacts/shots/after/`. Pendências no núcleo Grbl: S3 error:N
   silencioso, S4 linha ≥126, O7 cache de MinHeight/MaxHeight.
 - **Próximo — Fase 3 (visual por telas, refinamento; não é defeito):** MillView por estado
   (pronto → executando → evento), barra de status com severidade (o canal `_status` precisa
@@ -239,7 +246,7 @@ direção visual: aprofundar o retrowave existente).
 
 ### Fases 0 e 1 — fundação e ingestão (histórico)
 
-- SDK .NET 10.0.403 (`global.json`), solução com Core/App/Cli, suíte do upstream (593 testes).
+- SDK .NET 10.0.403 (`global.json`), solução com Core/App/Cli, suíte do núcleo Grbl (593 testes).
 - Parsers Gerber/Excellon, geometria sobre Clipper2, `BoardImport`, `KiCadCli`, `.pulsar`, CLI de import.
 - Perfil da máquina em `docs/machine/ttc450-pro.json`.
 
@@ -368,7 +375,7 @@ direção visual: aprofundar o retrowave existente).
   é **incondicional** (`ForceSpindleOff`), porque o arquivo pode ter ligado o spindle com o próprio
   M3; (5) `Stop` limpa `ToolChangePending`, então não existe mais o caminho "retomar sem zero".
   Ainda: pausa só dispara com a máquina **Idle** (o buffer da GRBL continua andando depois do M6);
-  M6 duplicado do FlatCAM retoma sozinho em vez de pedir duas trocas; `RunRemill` reescaneia os stops
+  M6 duplicado de CAM externo retoma sozinho em vez de pedir duas trocas; `RunRemill` reescaneia os stops
   da lista que envia; `ResumeFile` recusa quando o M6 é a última linha; `Run` bloqueia com troca
   pendente e reseta `_jobCompleted` (o segundo job não disparava o M5 de fim).
   `M6T1`/`M 6` são normalizados por `ToolChangeMap.Normalize` (o core usa `\bM0*6\b` e mandaria a linha
@@ -427,13 +434,12 @@ direção visual: aprofundar o retrowave existente).
 - **CH340 × `System.IO.Ports` (causa raiz dos `Fatal Error`).** O driver CH340 3.9.2024.9 responde
   leituras assíncronas pendentes com 0 bytes e o `SerialStream` traduz isso em
   `IOException: The I/O operation has been aborted...`; a sessão abria e caía logo depois (o
-  loop de reconexão só mascarava o sintoma). O Core vendorizado agora abre a serial com
+  loop de reconexão só mascarava o sintoma). O núcleo Grbl agora abre a serial com
   `ReadTimeout` finito (100 ms) e lê por um `LineReader` **síncrono** numa thread própria, que
   entrega linhas completas ao work loop por `Channel`. Validado na TTC450 real: 114 status reports
   em 12 s sem queda, `Idle` na UI, sem `Fatal`/`Porta reaberta`; fechar o app com a máquina
   conectada encerra o processo com código 0 e libera COM7. Referência: dotnet/runtime#113296
-  (driver 3.9.2024.9). **Patch local no Core vendorizado** (`Communication/Machine.cs`);
-  `scripts/sync-upstream.ps1` o sobrescreve — reaplicar até o upstream resolver. Alternativa de
+  (driver 3.9.2024.9). Correção em `src/Pulsar.Grbl/Communication/Machine.cs`. Alternativa de
   bancada: driver CH340 3.7.2022.1.
 - Renderização: o viewport 3D abre **preto** em alguns drivers (caminho por hardware do HelixToolkit
   falha sem erro). `App.OnStartup` força `RenderMode.SoftwareOnly`; `PULSAR_GPU=1` devolve a
@@ -473,14 +479,14 @@ direção visual: aprofundar o retrowave existente).
   (sanitizador + preflight); gate "parou cortando ⇒ homing" armado no Stop; re-mill valida o
   movimento emitido, não só a área. P1s fechados: simulador não vaza para a conexão real,
   spindle funciona no sim, app sobrevive a exceção de comando (DRO/emergência vivas).
-- `tests/Pulsar.App.Tests` entra no `Pulsar.sln` (fakes do upstream por link de fonte).
+- `tests/Pulsar.App.Tests` entra no `Pulsar.sln` (fakes do Pulsar.Grbl.Tests por link de fonte).
 
 ## Testes
 
 - `Pulsar.Core.Tests`: 229 verdes + 1 ignorado. `Pulsar.App.Tests` (novo): 12 verdes — gates
   de Stop (T6 + M5 best-effort), simulador (T2/T5), ciclo de vida do arquivo (T3/S12/V2),
   pausa fantasma do SetFile (V4, provada vermelha sem o fix) e a carga assíncrona (SP2);
-  FakeGrbl do upstream ligado por fonte, conecta por `MachineService.Connect(MachineSettings)`
+  FakeGrbl do Pulsar.Grbl.Tests ligado por fonte, conecta por `MachineService.Connect(MachineSettings)`
   no loopback TCP (esperar `Status == Idle` após conectar, senão o banner assíncrono abandona
   o `$H`). Testes do núcleo de comunicação: 593 verdes. `legacy/Pulsar.Cam.Tests`: 9 verdes.
 
@@ -505,10 +511,7 @@ direção visual: aprofundar o retrowave existente).
 - Liberação de COM7 no fechamento validada com a máquina conectada (processo sai com código 0).
   Se a leitura serial voltar a abortar, conferir o driver CH340: o app contorna o 3.9.2024.9, e a
   alternativa conhecida é o 3.7.2022.1.
-- O patch do `LineReader` em `src/coppercli.Core/Communication/Machine.cs` é local e será
-  sobrescrito por `scripts/sync-upstream.ps1`; reaplicar (ReadTimeout finito + leitura síncrona)
-  ou subir a correção para o upstream.
-- Se a leitura serial abortar mesmo sem Candle/segunda instância, investigar o enlace físico
+- Se a leitura serial abortar mesmo sem outro programa ou segunda instância, investigar o enlace físico
   (cabo/porta USB, economia de energia do hub) — o CH340 caiu pelo menos uma vez durante o
   diagnóstico.
 - `ProbeView` desenha o mapa 2D num painel estreito; o mapa 3D no viewport é o destino.
@@ -540,4 +543,3 @@ $p = Start-Process -FilePath src\Pulsar.App\bin\Debug\net10.0-windows\Pulsar.App
 - Identidade visual: `C:\Users\italo\Downloads\visual`.
 - Guias TTC450: `C:\Users\italo\Desktop\ttc450-pro\`.
 - KiCad 10.0.6: `C:\Program Files\KiCad\10.0\bin\kicad-cli.exe`.
-- FlatCAM (só referência): `C:\Program Files\FlatCAM`.

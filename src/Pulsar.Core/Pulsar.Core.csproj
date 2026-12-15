@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Clipper2" Version="2.0.0" />
-    <ProjectReference Include="..\coppercli.Core\coppercli.Core.csproj" />
+    <ProjectReference Include="..\Pulsar.Grbl\Pulsar.Grbl.csproj" />
   </ItemGroup>
 </Project>

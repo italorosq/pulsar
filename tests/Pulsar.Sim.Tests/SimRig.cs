@@ -1,6 +1,6 @@
-using coppercli.Core.Communication;
-using coppercli.Core.Controllers;
-using coppercli.Core.Util;
+using Pulsar.Grbl.Communication;
+using Pulsar.Grbl.Controllers;
+using Pulsar.Grbl.Util;
 using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
 using Pulsar.Sim;

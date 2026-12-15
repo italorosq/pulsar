@@ -10,7 +10,7 @@ using Pulsar.Core.GCode;
 using Pulsar.Core.Leveling;
 using Pulsar.Core.Probing;
 using File = System.IO.File;
-using coppercli.Core.GCode;
+using Pulsar.Grbl.GCode;
 
 namespace Pulsar.App.ViewModels;
 

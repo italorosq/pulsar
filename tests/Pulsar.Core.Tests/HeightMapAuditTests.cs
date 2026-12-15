@@ -1,6 +1,6 @@
-using coppercli.Core.GCode;
-using coppercli.Core.GCode.GCodeCommands;
-using coppercli.Core.Util;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.GCode.GCodeCommands;
+using Pulsar.Grbl.Util;
 using Xunit;
 
 namespace Pulsar.Core.Tests;

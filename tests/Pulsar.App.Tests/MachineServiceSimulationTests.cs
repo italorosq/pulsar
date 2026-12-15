@@ -1,8 +1,8 @@
 using System.Net;
-using coppercli.Core.Settings;
-using coppercli.Core.Util;
-using coppercli.Tests;
-using coppercli.Tests.Fakes;
+using Pulsar.Grbl.Settings;
+using Pulsar.Grbl.Util;
+using Pulsar.Grbl.Tests;
+using Pulsar.Grbl.Tests.Fakes;
 using Pulsar.App.Services;
 using Xunit;
 

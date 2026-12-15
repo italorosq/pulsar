@@ -1,5 +1,5 @@
 using System.Globalization;
-using coppercli.Core.GCode;
+using Pulsar.Grbl.GCode;
 using Pulsar.Core.Jobs;
 using Xunit;
 

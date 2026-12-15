@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using coppercli.Core.GCode;
-using coppercli.Core.Util;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.Util;
 using Pulsar.Core.Probing;
 
 namespace Pulsar.Core.Leveling;
@@ -212,12 +212,12 @@ public sealed class HeightMap
     }
 
     /// <summary>
-    /// The same values as a vendored <see cref="ProbeGrid"/> in work coordinates, for the existing
+    /// The same values as a <see cref="ProbeGrid"/> in work coordinates, for the existing
     /// viewport surface, the 2D map and the remill offset.
     /// </summary>
     public ProbeGrid ToProbeGrid(double g54X, double g54Y)
     {
-        // A step a hair larger than the real one makes the vendored constructor count exactly
+        // A step a hair larger than the real one makes the ProbeGrid constructor count exactly
         // Columns × Rows nodes; its GridX then comes back as the true step.
         var grid = new ProbeGrid(
             Step * (1 + 1e-9),

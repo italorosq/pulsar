@@ -103,7 +103,7 @@
 
 <section>
   <h2>3. Só enviar G-code</h2>
-  <p>Funciona como um sender comum (no estilo do UGS): qualquer arquivo <code>.nc</code>, <code>.ngc</code>, <code>.tap</code> ou <code>.gcode</code> em modo absoluto.</p>
+  <p>Funciona como um sender comum: qualquer arquivo <code>.nc</code>, <code>.ngc</code>, <code>.tap</code> ou <code>.gcode</code> em modo absoluto.</p>
   <h3>3.1 Máquina</h3>
   <p>Escolha a porta, <b>Conectar</b> e faça homing (em <b>Origem</b>). O console mostra as respostas do GRBL e aceita comandos digitados, como <code>$$</code>, <code>$G</code> ou <code>G0 X10</code>. Comandos que mudam o zero (<code>G10</code>, <code>G92</code>, <code>G54</code>–<code>G59</code>) obrigam a zerar de novo.</p>
   <figure><img src="img/sender-maquina.png" alt="Máquina"></figure>
@@ -155,7 +155,7 @@
   <table>
     <tr><th>Sintoma</th><th>O que fazer</th></tr>
     <tr><td>Estado “Alarme” ao conectar</td><td>Faça homing. Se não for possível, <b>Destravar ($X)</b> e depois homing.</td></tr>
-    <tr><td>A porta não abre</td><td>Feche outros programas que usem a serial (UGS, Candle) e clique em <b>Atualizar</b>.</td></tr>
+    <tr><td>A porta não abre</td><td>Feche outros programas que usem a serial e clique em <b>Atualizar</b>.</td></tr>
     <tr><td>“Probe: fechado” sem tocar em nada</td><td>Cabo em curto ou pino invertido (<code>$6</code>). Não mapeie até resolver.</td></tr>
     <tr><td>Executar bloqueado</td><td>Leia o motivo na própria tela: homing, zero, mapa ou limites.</td></tr>
     <tr><td>Ficou cobre em parte da placa</td><td>Refresar mais fundo. Se o desnível for grande, mapeie com mais pontos.</td></tr>

@@ -1,12 +1,12 @@
 using System.Diagnostics;
-using coppercli.Core.Communication;
-using coppercli.Core.Controllers;
-using coppercli.Core.Util;
+using Pulsar.Grbl.Communication;
+using Pulsar.Grbl.Controllers;
+using Pulsar.Grbl.Util;
 
 namespace Pulsar.Core.Probing;
 
 /// <summary>
-/// <see cref="IProbeMachine"/> over the vendored GRBL connection. Every reply other than <c>ok</c>
+/// <see cref="IProbeMachine"/> over the Pulsar.Grbl GRBL connection. Every reply other than <c>ok</c>
 /// becomes a <see cref="MachineFaultException"/>, so a routine can never carry on past an
 /// <c>error:n</c>, an <c>ALARM</c> or a dropped link.
 /// </summary>
@@ -78,7 +78,7 @@ public sealed class GrblProbePort : IProbeMachine
         }
 
         // The core only parses [PRB] (and keeps LastProbePosMachine) while someone listens to it.
-        void OnProbe(coppercli.Core.Util.Vector3 position, bool success)
+        void OnProbe(Pulsar.Grbl.Util.Vector3 position, bool success)
         {
         }
 

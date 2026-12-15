@@ -1,4 +1,4 @@
-using coppercli.Core.GCode;
+using Pulsar.Grbl.GCode;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
 

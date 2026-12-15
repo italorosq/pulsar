@@ -8,10 +8,10 @@ using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
 using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
-using coppercli.Core.Controllers;
-using coppercli.Core.GCode;
-using coppercli.Core.Util;
-using GrblVector3 = coppercli.Core.Util.Vector3;
+using Pulsar.Grbl.Controllers;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.Util;
+using GrblVector3 = Pulsar.Grbl.Util.Vector3;
 
 namespace Pulsar.App.ViewModels;
 
@@ -562,7 +562,7 @@ public partial class MachineViewModel : ObservableObject
         _file = file;
         _heightMapRelative = heightMapApplied && relativeMap;
 
-        // O parser vendorizado perde `X.5`, ignora `G4` sem P e devolve travel como G1; o sanitizador
+        // O parser do Pulsar.Grbl perde `X.5`, ignora `G4` sem P e devolve travel como G1; o sanitizador
         // conserta a lista antes de qualquer envio. Bloqueios (G91, G18, M98...) impedem o job.
         var sanitized = GCodeSanitizer.Apply(file.GetGCode(), Math.Max(1, RemillSafeZ));
         _lines = sanitized.Lines;

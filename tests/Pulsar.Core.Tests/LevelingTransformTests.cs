@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using coppercli.Core.GCode;
-using coppercli.Core.Util;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.Util;
 using Pulsar.Core.GCode;
 using Xunit;
 
@@ -163,7 +163,7 @@ public class LevelingTransformTests
     {
         var lines = new[]
         {
-            "(cabeçalho do FlatCAM)",
+            "(cabeçalho do CAM)",
             "G90 G21 G17",
             "G91.1",
             "F200",
@@ -260,13 +260,13 @@ public class LevelingTransformTests
     }
 
     /// <summary>
-    /// Um job de isolamento de verdade (FlatCAM, Z de corte -0,05 mm, rápidos em Z5): nada é
+    /// Um job de isolamento de verdade (CAM externo, Z de corte -0,05 mm, rápidos em Z5): nada é
     /// bloqueado, nenhum movimento se perde e todo corte sai com o Z do arquivo mais o mapa.
     /// </summary>
     [Fact]
     public void ARealIsolationJob_IsLevelledWithoutLosingMoves()
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "flatcam-exemplo.nc");
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "cam-externo-exemplo.nc");
         var normalized = GCodeFile.Load(path).GetGCode();
 
         var sanitized = GCodeSanitizer.Apply(normalized);

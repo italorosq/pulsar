@@ -6,7 +6,7 @@ Aceito em 2026-12-12. Substitui o ADR 0002 na parte "o CAM não é feito no Puls
 
 ## Contexto
 
-O fluxo pelo FlatCAM exigia abrir outro programa, escolher parâmetros a cada placa e exportar
+O fluxo por um CAM externo exigia abrir outro programa, escolher parâmetros a cada placa e exportar
 três arquivos. A máquina ganhou um apalpador lateral (mapa e localização da placa, sem fresa) e uma
 bolacha (zero de cada ferramenta). O spindle de 800 W é ligado à mão.
 
@@ -14,7 +14,7 @@ bolacha (zero de cada ferramenta). O spindle de 800 W é ligado à mão.
 
 - **CAM próprio de volta à solução**: `src/Pulsar.Cam` (isolamento, furação, contorno em C# sobre
   Clipper2), escondido atrás de perfis de tarefa ("Isolamento fino 30°", "Furação", "Recorte 1 mm")
-  e de uma biblioteca de ferramentas. Sem FlatCAM, sem Python em runtime (a regra do AGENTS.md vale).
+  e de uma biblioteca de ferramentas. Sem ferramentas externas, sem Python em runtime (a regra do AGENTS.md vale).
 - **Camadas reconhecidas na importação** (KiCad, EasyEDA, Altium; arquivos soltos ou .zip), com a
   função sugerida para o operador confirmar.
 - **Dupla face entra no escopo**: espelhamento da camada de baixo e furos de alinhamento.
@@ -26,4 +26,4 @@ bolacha (zero de cada ferramenta). O spindle de 800 W é ligado à mão.
 
 - O G-code gerado sai em arquivos separados por etapa (isolamento, furação, recorte), na ordem da
   sequência, com um M6 por grupo de broca.
-- O sender continua aceitando G-code externo (FlatCAM, outros), pelo mesmo sanitizador e preflight.
+- O sender continua aceitando G-code externo, pelo mesmo sanitizador e preflight.

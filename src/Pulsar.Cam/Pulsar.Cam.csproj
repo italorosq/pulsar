@@ -2,7 +2,7 @@
 
   <!--
     CAM próprio do Pulsar (ADR 0003): isolamento, furação e contorno sobre Clipper2, escondidos
-    atrás dos perfis de tarefa. Sem FlatCAM, sem Python.
+    atrás dos perfis de tarefa. Sem ferramentas externas, sem Python.
   -->
 
   <PropertyGroup>

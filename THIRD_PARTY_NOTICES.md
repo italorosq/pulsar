@@ -1,24 +1,17 @@
-# Third-party notices
+# Avisos de terceiros
 
-## coppercli (MIT)
+## Código sob a Licença MIT
 
-`src/coppercli.Core` is derived from [thomergil/coppercli](https://github.com/thomergil/coppercli),
-copyright Thomer Gil, based on [OpenCNCPilot](https://github.com/martin2250/OpenCNCPilot) by
-Martin Pittermann. Vendored at commit `609e8ee`. See `src/coppercli.Core/LICENSE`.
+Parte do código em `src/Pulsar.Grbl` é distribuída sob a Licença MIT,
+Copyright (c) 2018 Martin Pittermann e Copyright (c) 2026 Thomer Gil.
+O texto completo da licença está em `src/Pulsar.Grbl/LICENSE`.
 
 ## Fontes (SIL Open Font License 1.1)
 
 - **Instrument Sans** — © Instrument, SIL OFL 1.1. `src/Pulsar.App/Assets/Fonts/InstrumentSans-OFL.txt`.
 - **Martian Mono** — © Evil Martians, SIL OFL 1.1. `src/Pulsar.App/Assets/Fonts/MartianMono-OFL.txt`.
 
-## Referências de comportamento
-
-O Pulsar é um sender próprio. Nenhum código do Candle (GPLv3, apenas binário) foi copiado:
-ele serve como referência de fluxo e de parâmetros (jog por passo, overrides, height map,
-touch probe em dois estágios). O `coppercli.Core` (MIT) é a base de protocolo e controladores.
-O OpenCNCPilot é referência conceitual de viewport 3D e autolevel.
-
-## NuGet packages
+## Pacotes NuGet
 
 | Pacote | Licença |
 |---|---|
@@ -26,5 +19,6 @@ O OpenCNCPilot é referência conceitual de viewport 3D e autolevel.
 | HelixToolkit.Wpf | MIT |
 | WPF-UI | MIT |
 | CommunityToolkit.Mvvm | MIT |
+| System.IO.Ports | MIT |
 
 Consulte os pacotes restaurados em `obj/project.assets.json` para a lista completa.

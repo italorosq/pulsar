@@ -124,7 +124,7 @@ internal static class GCodeText
 
     /// <summary>
     /// A coordinate as G-code has to carry it: invariant culture (never a decimal comma), at most
-    /// three decimals - the precision the vendored writer uses - and never a negative zero.
+    /// three decimals - the precision the Pulsar.Grbl writer uses - and never a negative zero.
     /// </summary>
     public static string Format(double value)
     {

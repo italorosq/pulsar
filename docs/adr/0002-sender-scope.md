@@ -6,7 +6,7 @@ Aceito.
 
 ## Contexto
 
-O CAM não é feito no Pulsar: o G-code vem do FlatCAM em arquivos separados (isolamento,
+O CAM não é feito no Pulsar: o G-code vem de um CAM externo em arquivos separados (isolamento,
 furação, contorno). O app precisa importar, mostrar em 3D, preparar (origem, autolevel,
 alinhamento) e executar na GRBL, com segurança.
 
@@ -17,12 +17,12 @@ visualização e fluxo operacional.
 
 | Componente | Papel | O que o Pulsar usa |
 |---|---|---|
-| Núcleo de comunicação | Código embarcado | `Machine`, `SerialProxy`, `MachineWait`, controladores de probe/fresa/troca, `ProbeGrid`, `JobTimeline` e códigos de alarme/erro |
+| Núcleo de comunicação | `Pulsar.Grbl` | `Machine`, `SerialProxy`, `MachineWait`, controladores de probe/fresa/troca, `ProbeGrid`, `JobTimeline` e códigos de alarme/erro |
 | Pulsar.App | Aplicação WPF | Jog/override, presets de passo, touch probe, posição segura, height map por grade e restauração de sessão |
 | Pulsar viewport | Visualização própria | Camadas distintas de corte/rápido/arco, mapa de altura, posição de trabalho, runtime e painéis operacionais |
 
-O núcleo de comunicação embutido continua intocado; correções entram por
-`scripts/sync-upstream.ps1`.
+As correções do núcleo de comunicação entram direto em `src/Pulsar.Grbl`, com testes em
+`tests/Pulsar.Grbl.Tests`.
 
 ## Consequências
 

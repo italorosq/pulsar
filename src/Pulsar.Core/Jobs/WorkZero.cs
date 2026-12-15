@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using coppercli.Core.Util;
+using Pulsar.Grbl.Util;
 
 namespace Pulsar.Core.Jobs;
 

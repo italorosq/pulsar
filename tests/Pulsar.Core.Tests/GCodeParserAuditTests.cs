@@ -1,13 +1,13 @@
-using coppercli.Core.GCode;
-using coppercli.Core.GCode.GCodeCommands;
-using coppercli.Core.Util;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.GCode.GCodeCommands;
+using Pulsar.Grbl.Util;
 using Xunit;
 
 namespace Pulsar.Core.Tests;
 
 /// <summary>
-/// Auditoria do parser de G-code do coppercli.Core (vendorizado, não editável) contra o
-/// comportamento do GRBL/Candle. Cada teste abaixo FIXA o comportamento atual — inclusive o
+/// Auditoria do parser de G-code do Pulsar.Grbl contra o
+/// comportamento da GRBL. Cada teste abaixo FIXA o comportamento atual — inclusive o
 /// errado — para que uma correção futura quebre o teste e obrigue a atualizar a auditoria.
 /// Onde o comportamento correto é o que deveria existir, isso está dito no comentário
 /// "DEFEITO Pn" e no teste de Skip correspondente.
@@ -27,7 +27,7 @@ public class GCodeParserAuditTests
 
     /// <summary>
     /// DEFEITO P1: "X.5" (sem dígito antes do ponto) não casa com
-    /// ([A-Z])\s*(-?\d+\.?\d*) e o word inteiro some sem aviso. GRBL e Candle aceitam ".5".
+    /// ([A-Z])\s*(-?\d+\.?\d*) e o word inteiro some sem aviso. A GRBL aceita ".5".
     /// Aqui a linha G1 inteira desaparece: sobra só o G0 do preâmbulo.
     /// </summary>
     [Fact]
@@ -50,7 +50,7 @@ public class GCodeParserAuditTests
     }
 
     /// <summary>O comportamento correto que falta: "G1 X.5" deveria mover para X0.5.</summary>
-    [Fact(Skip = "DEFEITO P1/P2: o parser descarta X.5 e X+1.5 sem aviso; nenhuma correção em coppercli.Core (vendorizado), ver 04-parser-heightmap.md.")]
+    [Fact(Skip = "DEFEITO P1/P2: o parser descarta X.5 e X+1.5 sem aviso; corrigido antes do parser pelo GCodeSanitizer, ver 04-parser-heightmap.md.")]
     public void LeadingDotAndPlusSign_ShouldBeAccepted()
     {
         var line = Lines("G21 G90", "G0 X0 Y0 Z0", "G1 X.5 Y+1.5 F100").Last();
@@ -301,8 +301,8 @@ public class GCodeParserAuditTests
 
     /// <summary>
     /// DEFEITO P11: um código desconhecido com palavras de eixo é executado como movimento no
-    /// modo modal anterior. "G64 P0.01 X5 Y5" (tolerância de caminho do pcb2gcode) virou um G0
-    /// para (5,5); uma spline G5 (que o Candle suporta) viraria uma reta.
+    /// modo modal anterior. "G64 P0.01 X5 Y5" (tolerância de caminho de CAM) virou um G0
+    /// para (5,5); uma spline G5 (que alguns senders suportam) viraria uma reta.
     /// </summary>
     [Fact]
     public void UnknownGCodeWithAxes_BecomesAMove_CurrentBehavior()
@@ -347,7 +347,7 @@ public class GCodeParserAuditTests
         Assert.Contains(file.GetGCode(), g => g.StartsWith("T3"));
     }
 
-    /// <summary>DEFEITO P14: parêntese sem fechar aborta o carregamento (o Candle só ignora).</summary>
+    /// <summary>DEFEITO P14: parêntese sem fechar aborta o carregamento (outros senders só ignoram).</summary>
     [Fact]
     public void UnbalancedParenthesis_AbortsTheLoad_CurrentBehavior()
     {

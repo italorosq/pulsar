@@ -7,7 +7,7 @@ namespace Pulsar.App.Services;
 /// Junta uma rajada de eventos vindos da thread serial num único refresh na thread de UI.
 /// </summary>
 /// <remarks>
-/// Durante o stream a <see cref="coppercli.Core.Controllers.Machine"/> ergue um evento por "ok"
+/// Durante o stream a <see cref="Pulsar.Grbl.Controllers.Machine"/> ergue um evento por "ok"
 /// (centenas por segundo em isolamento, com segmentos curtos) além dos status reports. Cada
 /// assinante postava um <c>BeginInvoke</c> por evento, em prioridade Normal — acima de Input e
 /// Render —, e a fila do dispatcher crescia mais rápido do que esvaziava: o app ficava lento e o

@@ -37,6 +37,6 @@ dotnet publish src/Pulsar.App/Pulsar.App.csproj -c Release -r win-x64 --self-con
 
 - `AGENTS.md` — invariantes e regras para agentes.
 - `docs/HANDOFF.md` — estado atual e próximo passo.
-- `docs/UPSTREAM.md` — origem e sincronização do núcleo vendorizado.
+- `LICENSE` — todos os direitos reservados; `THIRD_PARTY_NOTICES.md` — avisos de terceiros.
 - `docs/machine/ttc450-pro.json` — perfil da máquina.
 - `scripts/start-app.ps1` — inicialização do app com arquivo, mapa e etapa opcionais.

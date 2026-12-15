@@ -7,9 +7,9 @@ using Microsoft.Win32;
 using System.Text.RegularExpressions;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
-using coppercli.Core.GCode;
-using coppercli.Core.GCode.GCodeCommands;
-using coppercli.Core.Util;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.GCode.GCodeCommands;
+using Pulsar.Grbl.Util;
 
 namespace Pulsar.App.ViewModels;
 
@@ -133,7 +133,7 @@ public partial class FileViewModel : ObservableObject
 
         try
         {
-            // O parser vendorizado perde `X.5`, ignora `G4` sem P e aceita G18/G91 que a GRBL recusa.
+            // O parser do Pulsar.Grbl perde `X.5`, ignora `G4` sem P e aceita G18/G91 que a GRBL recusa.
             // Sanitizar o arquivo CRU antes do parse é o único ponto em que ainda dá para consertar:
             // depois do parse a geometria perdida não volta.
             var raw = System.IO.File.ReadAllLines(path);

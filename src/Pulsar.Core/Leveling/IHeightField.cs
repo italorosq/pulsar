@@ -1,4 +1,4 @@
-using coppercli.Core.GCode;
+using Pulsar.Grbl.GCode;
 
 namespace Pulsar.Core.Leveling;
 
@@ -12,7 +12,7 @@ public interface IHeightField
     double CorrectionAt(double x, double y, out bool outside);
 }
 
-/// <summary>The legacy work-coordinate height map of the vendored core (<c>.pgrid</c>).</summary>
+/// <summary>The legacy work-coordinate height map of Pulsar.Grbl (<c>.pgrid</c>).</summary>
 public sealed class ProbeGridField : IHeightField
 {
     private readonly ProbeGrid _grid;

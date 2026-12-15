@@ -21,7 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pulsar.Core\Pulsar.Core.csproj" />
     <ProjectReference Include="..\..\src\Pulsar.Sim\Pulsar.Sim.csproj" />
-    <ProjectReference Include="..\..\src\coppercli.Core\coppercli.Core.csproj" />
+    <ProjectReference Include="..\..\src\Pulsar.Grbl\Pulsar.Grbl.csproj" />
   </ItemGroup>
 
 </Project>

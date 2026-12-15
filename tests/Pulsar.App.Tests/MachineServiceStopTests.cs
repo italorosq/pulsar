@@ -1,9 +1,9 @@
 using System.Net;
-using coppercli.Core.Communication;
-using coppercli.Core.Settings;
-using coppercli.Core.Util;
-using coppercli.Tests;
-using coppercli.Tests.Fakes;
+using Pulsar.Grbl.Communication;
+using Pulsar.Grbl.Settings;
+using Pulsar.Grbl.Util;
+using Pulsar.Grbl.Tests;
+using Pulsar.Grbl.Tests.Fakes;
 using Pulsar.App.Services;
 using Pulsar.Core.Jobs;
 using Xunit;
@@ -58,7 +58,7 @@ public class MachineServiceStopTests : IDisposable
 
         // O banner de boas-vindas chega assíncrono depois do Connect retornar; sem esperar a
         // máquina reportar Idle, o banner pode ser processado DEPOIS do $H e abandoná-lo.
-        // É o mesmo padrão do upstream em FakeGrbl.ConnectedMachine().
+        // É o mesmo padrão de FakeGrbl.ConnectedMachine().
         TestSupport.WaitUntil(
             () => _service.Machine!.Status == GrblProtocol.StatusIdle,
             "the simulated machine to report Idle");

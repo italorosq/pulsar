@@ -1,6 +1,6 @@
 using System.Globalization;
-using coppercli.Core.GCode;
-using coppercli.Core.GCode.GCodeCommands;
+using Pulsar.Grbl.GCode;
+using Pulsar.Grbl.GCode.GCodeCommands;
 
 namespace Pulsar.Core.Jobs;
 
@@ -88,8 +88,8 @@ public sealed record RemillPlan(
 }
 
 /// <summary>
-/// Gera um G-code só com os cortes que passam dentro de uma área da placa. É o "re-mill" do
-/// OpenCNCPilot: refazer um trecho sem repetir o job inteiro, opcionalmente mais fundo.
+/// Gera um G-code só com os cortes que passam dentro de uma área da placa. É a re-fresagem:
+/// refazer um trecho sem repetir o job inteiro, opcionalmente mais fundo.
 /// </summary>
 public static class RemillPlanner
 {

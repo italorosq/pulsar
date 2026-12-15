@@ -1,4 +1,4 @@
-using coppercli.Core.Controllers;
+using Pulsar.Grbl.Controllers;
 using Pulsar.Core.Probing;
 using Pulsar.Sim;
 

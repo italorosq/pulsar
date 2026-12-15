@@ -6,7 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using coppercli.Core.GCode;
+using Pulsar.Grbl.GCode;
 using HelixToolkit.Wpf;
 using Pulsar.App.ViewModels;
 

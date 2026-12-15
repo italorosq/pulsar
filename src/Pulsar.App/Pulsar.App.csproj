@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\coppercli.Core\coppercli.Core.csproj" />
+    <ProjectReference Include="..\Pulsar.Grbl\Pulsar.Grbl.csproj" />
     <ProjectReference Include="..\Pulsar.Core\Pulsar.Core.csproj" />
     <ProjectReference Include="..\Pulsar.Sim\Pulsar.Sim.csproj" />
     <ProjectReference Include="..\Pulsar.Cam\Pulsar.Cam.csproj" />

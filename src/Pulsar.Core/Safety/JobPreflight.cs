@@ -4,7 +4,7 @@ using Pulsar.Core.GCode;
 
 namespace Pulsar.Core.Safety;
 
-/// <summary>What the machine reports right now. Built by the app from the vendored core.</summary>
+/// <summary>What the machine reports right now. Built by the app from Pulsar.Grbl.</summary>
 public sealed record MachineFacts(
     bool Connected,
     bool Idle,

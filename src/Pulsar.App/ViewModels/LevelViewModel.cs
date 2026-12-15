@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using coppercli.Core.GCode;
+using Pulsar.Grbl.GCode;
 using Microsoft.Win32;
 using Pulsar.Core.Leveling;
 

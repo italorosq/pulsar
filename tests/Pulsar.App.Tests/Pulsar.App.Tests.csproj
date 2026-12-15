@@ -21,16 +21,16 @@
   <ItemGroup>
     <!-- A suíte de VM/serviço testa a camada que comanda a máquina. -->
     <ProjectReference Include="..\..\src\Pulsar.App\Pulsar.App.csproj" />
-    <ProjectReference Include="..\..\src\coppercli.Core\coppercli.Core.csproj" />
+    <ProjectReference Include="..\..\src\Pulsar.Grbl\Pulsar.Grbl.csproj" />
   </ItemGroup>
 
-  <!-- Os fakes do upstream: um GRBL de loopback TCP ao qual a Machine real conecta de
+  <!-- Os fakes do Pulsar.Grbl.Tests: um GRBL de loopback TCP ao qual a Machine real conecta de
        verdade. Ligados por fonte para não duplicar nem referenciar projeto de teste cruzado. -->
   <ItemGroup>
-    <Compile Include="..\coppercli.Tests\TestSupport.cs" Link="Fakes\TestSupport.cs" />
-    <Compile Include="..\coppercli.Tests\Fakes\FakeGrbl.cs" Link="Fakes\FakeGrbl.cs" />
-    <Compile Include="..\coppercli.Tests\Fakes\DoorModel.cs" Link="Fakes\DoorModel.cs" />
-    <Compile Include="..\coppercli.Tests\Fakes\GCodeWords.cs" Link="Fakes\GCodeWords.cs" />
+    <Compile Include="..\Pulsar.Grbl.Tests\TestSupport.cs" Link="Fakes\TestSupport.cs" />
+    <Compile Include="..\Pulsar.Grbl.Tests\Fakes\FakeGrbl.cs" Link="Fakes\FakeGrbl.cs" />
+    <Compile Include="..\Pulsar.Grbl.Tests\Fakes\DoorModel.cs" Link="Fakes\DoorModel.cs" />
+    <Compile Include="..\Pulsar.Grbl.Tests\Fakes\GCodeWords.cs" Link="Fakes\GCodeWords.cs" />
   </ItemGroup>
 
   <ItemGroup>

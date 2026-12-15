@@ -6,8 +6,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pulsar.App.Controls;
 using Pulsar.App.Services;
-using coppercli.Core.Controllers;
-using coppercli.Core.GCode;
+using Pulsar.Grbl.Controllers;
+using Pulsar.Grbl.GCode;
 
 namespace Pulsar.App.ViewModels;
 

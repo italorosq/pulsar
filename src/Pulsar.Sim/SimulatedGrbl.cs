@@ -4,8 +4,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using coppercli.Core.Communication;
-using coppercli.Core.Settings;
+using Pulsar.Grbl.Communication;
+using Pulsar.Grbl.Settings;
 
 namespace Pulsar.Sim;
 
