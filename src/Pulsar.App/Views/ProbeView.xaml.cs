@@ -146,7 +146,7 @@ public partial class ProbeView : UserControl
             double sum = 0;
             for (int x = 0; x < grid.SizeX; x++)
             {
-                double? height = grid.Points[x, y];
+                double? height = grid[x, y];
                 if (height is null) break;
                 double ratio = (height.Value - min) / span;
                 sum += ratio;

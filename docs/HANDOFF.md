@@ -3,9 +3,9 @@
 Atualize este arquivo ao fim de cada fase e antes de qualquer tarefa longa.
 Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo e o `AGENTS.md`.
 
-## Visual Cometa / cyberpunk (2026-12-18, no `main`)
+## Visual Cometa / cyberpunk (2026-12-18, no `main`; mesclado com o `Pulsar.Engine` em 2026-12-18)
 
-Só interface; nada de máquina, CAM ou `Pulsar.Grbl`. O desenho aprovado é a página "Final" do mockup.
+Só interface; nada de máquina, CAM ou núcleo da GRBL. O desenho aprovado é a página "Final" do mockup.
 
 - Temas Sódio (padrão), Neon, Cometa e Claro em `Themes/ThemePalette.cs`; os pincéis são ligados à
   paleta, o botão no topo troca na hora e grava em `%APPDATA%\Pulsar\theme.txt`
@@ -18,7 +18,7 @@ Só interface; nada de máquina, CAM ou `Pulsar.Grbl`. O desenho aprovado é a p
   pulso como fresa. Largura do sulco é aproximada (0,45 mm; 1,6 mm abaixo de 0,5 mm de fundo).
 - Painéis com cantos cortados (`ChamferBorder.ClipChild` na prévia), títulos em Pulsar Display,
   `KindWave` na fila, `StageBackdrop` (névoa e chão) atrás da prévia, estado em cor e palavra no rodapé.
-- Rebaseado sobre o `main` de 2026-12-15 (ADR 0005 e `Pulsar.Grbl`): a linha de pulso ficou com os
+- Rebaseado sobre o `main` de 2026-12-15 (ADR 0005): a linha de pulso ficou com os
   batimentos, que só animam com job rodando; o marcador da fresa mantém o cache do `main` e usa a estrela.
 - Falta: conferir na tela os caminhos com máquina ligada (o mostrador só foi visto a 0 %, na troca
   de ferramenta) e decidir se os painéis laterais também ganham cantos cortados.
