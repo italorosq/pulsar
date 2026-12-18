@@ -3,10 +3,9 @@
 Atualize este arquivo ao fim de cada fase e antes de qualquer tarefa longa.
 Se o contexto da conversa acabar, a próxima sessão começa lendo este arquivo e o `AGENTS.md`.
 
-## Visual Cometa / cyberpunk (2026-12-14, branch `feat/visual-pulsar`)
+## Visual Cometa / cyberpunk (2026-12-18, no `main`)
 
-Só interface; nada de máquina, CAM ou `coppercli.Core`. Desenho aprovado:
-<https://claude.ai/artifact/UMHYWXzjwLH87SVPLP6faz> (página "Final").
+Só interface; nada de máquina, CAM ou `Pulsar.Grbl`. O desenho aprovado é a página "Final" do mockup.
 
 - Temas Sódio (padrão), Neon, Cometa e Claro em `Themes/ThemePalette.cs`; os pincéis são ligados à
   paleta, o botão no topo troca na hora e grava em `%APPDATA%\Pulsar\theme.txt`
@@ -19,9 +18,8 @@ Só interface; nada de máquina, CAM ou `coppercli.Core`. Desenho aprovado:
   pulso como fresa. Largura do sulco é aproximada (0,45 mm; 1,6 mm abaixo de 0,5 mm de fundo).
 - Painéis com cantos cortados (`ChamferBorder.ClipChild` na prévia), títulos em Pulsar Display,
   `KindWave` na fila, `StageBackdrop` (névoa e chão) atrás da prévia, estado em cor e palavra no rodapé.
-- **Junta com o ADR 0005 (mapa com a fresa), feito em paralelo no `main`:** espere conflito em
-  `PulseLine.cs` (ficar com os batimentos daqui) e confira `ViewportView.xaml.cs`, `MillView.xaml`,
-  `MainWindow.xaml.cs` e este arquivo.
+- Rebaseado sobre o `main` de 2026-12-15 (ADR 0005 e `Pulsar.Grbl`): a linha de pulso ficou com os
+  batimentos, que só animam com job rodando; o marcador da fresa mantém o cache do `main` e usa a estrela.
 - Falta: conferir na tela os caminhos com máquina ligada (o mostrador só foi visto a 0 %, na troca
   de ferramenta) e decidir se os painéis laterais também ganham cantos cortados.
 
