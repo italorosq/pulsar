@@ -1,109 +1,76 @@
-using System.Net;
-using Pulsar.Grbl.Communication;
-using Pulsar.Grbl.Settings;
-using Pulsar.Grbl.Util;
-using Pulsar.Grbl.Tests;
-using Pulsar.Grbl.Tests.Fakes;
 using Pulsar.App.Services;
 using Pulsar.Core.Jobs;
+using Pulsar.Engine;
+using Pulsar.Engine.Protocol;
 using Xunit;
 
 namespace Pulsar.App.Tests;
 
 /// <summary>
-/// T6 (artifacts/audit/08-click-path.md): o gate "parou durante o corte ⇒ homing obrigatório"
-/// existia no preflight, mas nada no app armava <c>NoteStoppedWhileCutting</c> — abortar no meio
-/// do corte permitia re-zero e re-execução sem homing. Esta suíte nasceu com o gate armado.
+/// T6 (artifacts/audit/08-click-path.md): parar no meio do corte arma o gate "parou cortando ⇒
+/// homing obrigatório", e a parada segura manda o feed hold antes do soft reset.
 /// </summary>
 public class MachineServiceStopTests : IDisposable
 {
-    private readonly FakeGrbl _grbl = new();
+    private readonly SimHost _host = new(timeScale: 1);
     private readonly MachineService _service = new();
 
     public void Dispose()
     {
         _service.Dispose();
-        _grbl.Dispose();
+        _host.Dispose();
     }
 
-    private MachineSettings Loopback() => new()
-    {
-        ConnectionType = ConnectionType.Ethernet,
-        EthernetIP = IPAddress.Loopback.ToString(),
-        EthernetPort = _grbl.Port,
-    };
-
-    /// <summary>
-    /// Um programa de corte longo: o stream precisa estar visivelmente em curso quando o Stop
-    /// chegar. O <c>FileStart</c> marca o modo SendFile de imediato e o stream demora muito mais
-    /// que a chamada seguinte do que o mesmo fio leva para chegar ao Stop.
-    /// </summary>
+    /// <summary>Um programa de corte longo: o envio precisa estar em curso quando o Stop chegar.</summary>
     private static IReadOnlyList<string> LongCutProgram(int moves = 2000)
     {
         var lines = new List<string> { "G21 G90", "G0 Z1" };
         for (int i = 0; i < moves; i++)
         {
-            lines.Add($"G1 X{i % 10} Y0 Z-0.1 F100");
+            lines.Add($"G1 X{-(i % 10) - 1} Y-1 Z-0.1 F100");
         }
 
         return lines;
     }
 
+    private async Task ConnectAndHomeAsync()
+    {
+        Assert.True(_service.Connect(_host.Loopback()));
+        SimHost.WaitUntil(() => _service.Snapshot.StatusCount > 2, "the simulator to answer");
+        var homing = await _service.HomeAsync();
+        Assert.True(homing.Success, homing.FailureMessage);
+        Assert.Null((await _service.ZeroAsync(true, true, false)).Error);
+    }
+
     [Fact]
     public async Task Stop_WhileTheFileIsStreaming_ArmsTheHomingGate()
     {
-        Assert.True(_service.Connect(Loopback()));
-        var received = new List<string>();
-        _service.Machine!.LineReceived += line => { lock (received) { received.Add(line); } };
-
-        // O banner de boas-vindas chega assíncrono depois do Connect retornar; sem esperar a
-        // máquina reportar Idle, o banner pode ser processado DEPOIS do $H e abandoná-lo.
-        // É o mesmo padrão de FakeGrbl.ConnectedMachine().
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
-            "the simulated machine to report Idle");
-
-        var homing = await _service.HomeAsync();
-        Assert.True(homing.Success,
-            "homing falhou: " + homing.FailureMessage + " || recebido: " +
-            string.Join(" || ", received.TakeLast(15)));
+        await ConnectAndHomeAsync();
 
         Assert.True(_service.RunLines(LongCutProgram()));
-        Assert.Equal(Machine.OperatingMode.SendFile, _service.Machine!.Mode);
+        Assert.True(_service.IsStreaming);
+        SimHost.WaitUntil(() => _service.Snapshot.Grbl == GrblState.Run, "the cut to start");
 
-        // Feed hold antes do soft reset: de Hold:0 o reset NÃO alarme (Run alarmaria, e o
-        // alarme já força homing por IsHomed=false). O aborto sem alarme é exatamente o
-        // buraco do gate: sem ele, o operador re-zero e re-executa sem homing. Os bytes
-        // chegam ao fake em ordem, então o reset é avaliado já em Hold:0.
-        _service.Pause();
         _service.Stop();
-
-        // O reset viaja, o fake reinicia e o banner volta ao Machine no próximo poll de
-        // status (~100 ms): o gate tem de sobreviver ao ciclo inteiro, porque é esse o
-        // estado que o preflight lê quando o operador tentar executar de novo.
-        TestSupport.WaitUntil(() => _grbl.SoftResetCount >= 1, "the soft reset to reach the fake");
+        SimHost.WaitUntil(() => _host.Sim.SoftResetCount >= 1, "the soft reset to reach the simulator");
         await Task.Delay(300);
 
-        Assert.True(_service.Machine!.StoppedWhileCutting, "o gate foi armado");
-        Assert.True(_service.Machine.IsHomed, "o restart sem alarme preservou o homing");
-
-        var facts = _service.Facts(heightMapApplied: false, heightMapComplete: false);
-        Assert.True(facts.StoppedWhileCutting);
+        Assert.True(_service.Snapshot.StoppedWhileCutting, "o gate foi armado");
+        Assert.True(_service.Snapshot.IsHomed, "o hold antes do reset preservou o homing");
+        Assert.False(_host.Sim.IsAlarm);
+        Assert.True(_service.Facts(heightMapApplied: false, heightMapComplete: false).StoppedWhileCutting);
     }
 
     [Fact]
     public async Task Stop_OnAnIdleHomedMachine_DoesNotArmTheGate()
     {
-        Assert.True(_service.Connect(Loopback()));
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
-            "the simulated machine to report Idle");
-        Assert.True((await _service.HomeAsync()).Success);
+        await ConnectAndHomeAsync();
 
         _service.Stop();
+        SimHost.WaitUntil(() => _host.Sim.SoftResetCount >= 1, "the soft reset");
 
-        var facts = _service.Facts(heightMapApplied: false, heightMapComplete: false);
-        Assert.False(facts.StoppedWhileCutting);
+        Assert.False(_service.Facts(heightMapApplied: false, heightMapComplete: false).StoppedWhileCutting);
+        Assert.DoesNotContain("!", _host.Sim.RealtimeLog); // parada: nada a segurar
     }
 
     [Fact]
@@ -112,20 +79,18 @@ public class MachineServiceStopTests : IDisposable
         _service.SimulatorTimeScale = 20;
         Assert.True(_service.ConnectSimulator());
         Assert.True((await _service.HomeAsync()).Success);
+        Assert.Null((await _service.ZeroAsync(true, true, false)).Error);
 
         Assert.True(_service.RunLines(LongCutProgram(400)));
-        TestSupport.WaitUntil(() => _service.Machine!.FilePosition > 0, "the simulated job to start");
+        SimHost.WaitUntil(() => _service.Snapshot.Job?.Sent > 0, "the simulated job to start");
 
         _service.Stop();
-        Assert.True(_service.Facts(heightMapApplied: false, heightMapComplete: false).StoppedWhileCutting);
+        SimHost.WaitUntil(() => _service.Snapshot.StoppedWhileCutting, "the gate");
 
         var sim = _service.Simulator!;
-        TestSupport.WaitUntil(() => sim.SoftResetCount >= 1, "the soft reset to reach the simulator");
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status is GrblProtocol.StatusIdle or GrblProtocol.StatusAlarm,
-            "the simulator to settle after the reset");
+        SimHost.WaitUntil(() => sim.SoftResetCount >= 1, "the soft reset to reach the simulator");
+        SimHost.WaitUntil(() => _service.Snapshot.Grbl is GrblState.Idle or GrblState.Alarm, "the simulator to settle");
 
-        // Como no caminho real, homing devolve o gate ao estado limpo.
         Assert.True((await _service.HomeAsync()).Success);
         Assert.False(_service.Facts(heightMapApplied: false, heightMapComplete: false).StoppedWhileCutting);
     }
@@ -133,45 +98,54 @@ public class MachineServiceStopTests : IDisposable
     [Fact]
     public async Task Stop_SendsFeedHoldBeforeTheReset_AndNoSpindleCommand()
     {
-        Assert.True(_service.Connect(Loopback()));
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
-            "the simulated machine to report Idle");
-        Assert.True((await _service.HomeAsync()).Success);
+        await ConnectAndHomeAsync();
         Assert.True(_service.RunLines(LongCutProgram()));
+        SimHost.WaitUntil(() => _service.Snapshot.Grbl == GrblState.Run, "the cut to start");
 
         _service.Stop();
+        SimHost.WaitUntil(() => _host.Sim.SoftResetCount >= 1, "the soft reset to reach the simulator");
 
-        // O spindle é manual: nenhuma parada manda M3/M5. O hold precisa chegar antes do reset
-        // (o reset do núcleo limpa a fila de prioridade e engolia o hold enviado junto).
-        TestSupport.WaitUntil(() => _grbl.SoftResetCount >= 1, "the soft reset to reach the fake");
-        await Task.Delay(300);
+        var log = _host.Sim.RealtimeLog.ToList();
+        int hold = log.IndexOf("!");
+        int reset = log.IndexOf("reset");
+        Assert.True(hold >= 0 && hold < reset, $"feed hold antes do soft reset: {string.Join(" ", log)}");
+        Assert.DoesNotContain(_host.Sim.Received, line => line.StartsWith("M5") || line.StartsWith("M3"));
+    }
 
-        var received = _grbl.Received.ToList();
-        int hold = received.IndexOf(FakeGrbl.FeedHoldMark);
-        int reset = received.IndexOf(FakeGrbl.SoftResetMark);
-        Assert.True(hold >= 0 && hold < reset,
-            $"feed hold antes do soft reset (hold {hold}, reset {reset}): " +
-            string.Join(" | ", received.Where(l => l.StartsWith("<")).Take(10)));
-        Assert.DoesNotContain(received, line => line.StartsWith("M5") || line.StartsWith("M3"));
+    [Fact]
+    public async Task A_Refused_Line_Mid_Job_Holds_And_Locks_Resume_Until_Stop()
+    {
+        await ConnectAndHomeAsync();
+        string? rejected = null;
+        _service.StreamRejected += m => rejected = m;
+        _host.Sim.FailNext(l => l.Contains("X-3"), 33);
+
+        Assert.True(_service.RunLines(LongCutProgram()));
+        SimHost.WaitUntil(() => rejected is not null, "the rejection");
+
+        Assert.Contains("recusou", rejected);
+        Assert.True(_service.ResumeLocked);
+        Assert.False(_service.Resume());
+        Assert.False(_service.ResumeFile());
+        Assert.False(_service.Jog('X', 1, 100));
+        Assert.NotNull(_service.SendManual("G0 X0"));
+        SimHost.WaitUntil(() => _host.Sim.FeedHoldCount >= 1, "the feed hold");
+
+        _service.Stop();
+        SimHost.WaitUntil(() => !_service.ResumeLocked, "the stop to unlock");
     }
 
     [Fact]
     public async Task RunFrom_TheLineAfterAnM6_DoesNotRaiseAPhantomPause()
     {
-        Assert.True(_service.Connect(Loopback()));
-        TestSupport.WaitUntil(
-            () => _service.Machine!.Status == GrblProtocol.StatusIdle,
-            "the simulated machine to report Idle");
-        Assert.True((await _service.HomeAsync()).Success);
+        await ConnectAndHomeAsync();
 
-        // M6 na linha 5 (índice 4); a retomada começa exatamente na linha seguinte — o caso
-        // canônico depois de uma troca abortada.
+        // M6 na linha 5 (índice 4); a retomada começa exatamente na linha seguinte.
         var lines = new List<string>
         {
-            "G21", "G90", "G0 Z5", "G0 X0 Y0",
+            "G21", "G90", "G0 Z5", "G0 X-1 Y-1",
             "M6 T1",
-            "G1 X5 Y0 Z-0.1 F100",
+            "G1 X-5 Y-1 Z-0.1 F100",
         };
 
         var plan = RunFromLinePlanner.Plan(lines, startLine: 5, safeZ: 5);
@@ -183,13 +157,33 @@ public class MachineServiceStopTests : IDisposable
 
         string? error = await _service.RunFromAsync(lines, plan);
 
-        // V4 (artifacts/audit/06-vm-review.md): sem o flag de carregamento, o
-        // FilePositionChanged sintético do SetFile classificava o M6 da linha anterior como
-        // pausa real — banner fantasma no instante da retomada.
         Assert.Null(error);
-        Assert.False(phantomPause, "o carregamento sintético não pode virar banner de pausa");
-        Assert.DoesNotContain(_grbl.Received, line => line.StartsWith("M3") || line == "M5");
+        await Task.Delay(200);
+        Assert.False(phantomPause, "começar depois do M6 não pode virar banner de pausa");
+        Assert.DoesNotContain(_host.Sim.Received, line => line.StartsWith("M3") || line == "M5" || line.Contains("M6"));
 
         _service.Stop();
+    }
+
+    [Fact]
+    public async Task A_Tool_Change_Raises_The_Banner_With_The_Machine_Stopped()
+    {
+        await ConnectAndHomeAsync();
+        var lines = new List<string> { "G21 G90", "G0 Z5", "G0 X-2 Y-2", "T3", "M6", "G0 X-4" };
+        _service.SetToolStops(ToolChangeMap.Scan(lines));
+
+        ToolStop? paused = null;
+        _service.ToolChangePaused += s => paused = s;
+        Assert.True(_service.RunLines(lines));
+
+        SimHost.WaitUntil(() => paused is not null, "the tool-change banner");
+        Assert.Equal(3, paused!.ToolNumber);
+        Assert.Equal(4, paused.LineIndex);
+        Assert.Equal(EngineState.Paused, _service.Snapshot.State);
+        Assert.Equal(GrblState.Idle, _service.Snapshot.Grbl);
+
+        Assert.Null(await _service.RepositionForResumeAsync(5));
+        Assert.True(_service.ResumeFile());
+        SimHost.WaitUntil(() => _service.Snapshot.Job?.Phase == JobPhase.Completed, "the job to finish");
     }
 }

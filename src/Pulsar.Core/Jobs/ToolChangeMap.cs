@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Pulsar.Core.GCode;
+using Pulsar.Engine;
 
 namespace Pulsar.Core.Jobs;
 
@@ -12,22 +13,12 @@ namespace Pulsar.Core.Jobs;
 public sealed record ToolStop(int LineIndex, int ToolNumber, string Line);
 
 /// <summary>
-/// Onde um programa pede troca de ferramenta. O Pulsar.Grbl não envia a linha do M6 e vira
-/// <c>OperatingMode.Manual</c>, deixando o job parado: sem este mapa o app não sabe que parou nem
-/// o que pedir ao operador. A classificação é reimplementada aqui (e não importada de
-/// <c>Pulsar.Grbl.GCode.GCodeParser</c>) para o núcleo do Pulsar não depender do parser vendido.
+/// Onde um programa pede troca de ferramenta. O motor não envia a linha do M6: pausa o job e avisa
+/// com a máquina parada. Este mapa diz ao app qual ferramenta pedir em cada pausa; a classificação
+/// precisa concordar com <c>Pulsar.Engine.JobLines.ClassifyPause</c> (teste de alinhamento).
 /// </summary>
 public static class ToolChangeMap
 {
-    // "M6" e "M06", inclusive colado num T ("M6T1"). O lookahead evita M60/M61 e o lookbehind evita
-    // ler um M6 que na verdade faz parte de outra palavra.
-    //
-    // Sem espaço entre M e 6: o core classifica a linha com \bM0*6\b, então "M 6" não é pausa para
-    // ele — a linha iria para a GRBL e voltaria como error:20. Aqui a regra é a mesma do core.
-    private static readonly Regex M6Pattern = new(
-        @"(?<![A-Za-z])M0*6(?![\dA-Za-z])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     // Um T seguido de dígitos. Sem \b antes do T porque "M6T1" é uma forma real: o T vem colado
     // no 6, que é caractere de palavra. O lookbehind só recusa letra, para "START1" não virar T1.
     private static readonly Regex ToolPattern = new(
@@ -35,9 +26,8 @@ public static class ToolChangeMap
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
-    /// Reescreve "M6T1" para "M6 T1" e "M 6" para "M6", preservando a contagem de linhas.
-    /// O core reconhece a troca com <c>\bM0*6\b</c>: sem a normalização essas duas formas iriam para a
-    /// GRBL e voltariam como <c>error:20</c>, e nenhuma delas abriria o banner de troca.
+    /// Reescreve "M6T1" para "M6 T1" e "M 6" para "M6", preservando a contagem de linhas, para o texto
+    /// que a tela e o log mostram ficar na forma canônica.
     /// </summary>
     public static IReadOnlyList<string> Normalize(IReadOnlyList<string> lines)
     {
@@ -83,8 +73,7 @@ public static class ToolChangeMap
             string line = lines[i] ?? string.Empty;
             string code = GCodeText.MaskComments(line);
 
-            // O T da linha vale para o M6 dela e para os seguintes: é assim que o core resolve
-            // tanto "T1 / M6" quanto "M6 T1".
+            // O T da linha vale para o M6 dela e para os seguintes: "T1 / M6" e "M6 T1" pedem a T1.
             if (ToolInMasked(code) is { } tool)
             {
                 currentTool = tool;
@@ -121,23 +110,20 @@ public static class ToolChangeMap
     /// A parada em que o stream acabou de parar, ou null se a linha não for M6.
     /// </summary>
     /// <param name="lines">O programa que está sendo enviado.</param>
-    /// <param name="filePosition">
-    /// O <c>FilePosition</c> do core no momento da pausa. O core incrementa o contador antes de
-    /// virar Manual, então a linha que não foi enviada é <c>filePosition - 1</c>.
-    /// </param>
+    /// <param name="lineIndex">A linha em que o motor pausou (<c>JobPause.LineIndex</c>), que não foi enviada.</param>
     /// <remarks>
     /// Devolve a parada mesmo quando <see cref="Scan"/> deduplicou aquela linha (o segundo de dois
     /// M6 adjacentes): se o stream parou nela, responder null congelaria o job, que é justamente o
     /// defeito que este mapa existe para consertar.
     /// </remarks>
-    public static ToolStop? PausedAt(IReadOnlyList<string> lines, int filePosition)
+    public static ToolStop? PausedAt(IReadOnlyList<string> lines, int lineIndex)
     {
         if (lines is null)
         {
             return null;
         }
 
-        int index = filePosition - 1;
+        int index = lineIndex;
 
         if (index < 0 || index >= lines.Count)
         {
@@ -154,14 +140,15 @@ public static class ToolChangeMap
         return new ToolStop(index, ToolBefore(lines, index), line);
     }
 
-    private static bool IsM6(string maskedCode) => M6Pattern.IsMatch(maskedCode);
+    /// <summary>A mesma regra com que o motor pausa o job: nunca discordam.</summary>
+    private static bool IsM6(string maskedCode) => JobLines.ClassifyPause(maskedCode) == PauseKind.ToolChange;
 
     /// <summary>A última ferramenta nomeada na própria linha (já sem comentários), se houver.</summary>
     private static int? ToolInMasked(string maskedCode)
     {
         int? tool = null;
 
-        // O último T da linha vence, como no parser do core. Um número grande demais para caber
+        // O último T da linha vence. Um número grande demais para caber
         // num int não é ferramenta: é ignorado em vez de derrubar o stream.
         foreach (Match match in ToolPattern.Matches(maskedCode))
         {

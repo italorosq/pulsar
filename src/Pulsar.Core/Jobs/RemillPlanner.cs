@@ -1,6 +1,5 @@
 using System.Globalization;
-using Pulsar.Grbl.GCode;
-using Pulsar.Grbl.GCode.GCodeCommands;
+using Pulsar.Engine.GCode;
 
 namespace Pulsar.Core.Jobs;
 
@@ -94,7 +93,7 @@ public sealed record RemillPlan(
 public static class RemillPlanner
 {
     public static RemillPlan Plan(
-        GCodeFile file,
+        GCodeProgram file,
         RemillArea area,
         RemillOptions options,
         Func<double, double, double>? surfaceOffset = null)
@@ -124,13 +123,13 @@ public static class RemillPlanner
         // e é isto que o preflight precisa validar.
         double? minX = null, minY = null, maxX = null, maxY = null;
 
-        foreach (var command in file.Toolpath)
+        foreach (var motion in file.Moves)
         {
-            if (command is not Motion motion || !motion.CutsTheBoard || !motion.FullyKnown) continue;
+            if (!motion.Cuts || !motion.Known) continue;
 
             // Só arcos precisam ser fatiados; uma reta vira um único movimento, senão o programa
             // repete mergulho e retração a cada meio milímetro.
-            IEnumerable<Motion> pieces = motion is Arc
+            IEnumerable<Move> pieces = motion.IsArc
                 ? motion.Split(Math.Max(0.1, options.SegmentLength))
                 : new[] { motion };
 

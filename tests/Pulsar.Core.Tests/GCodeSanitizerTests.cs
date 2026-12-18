@@ -1,14 +1,13 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Pulsar.Grbl.GCode;
-using Pulsar.Grbl.GCode.GCodeCommands;
+using Pulsar.Engine.GCode;
 using Pulsar.Core.GCode;
 using Xunit;
 
 namespace Pulsar.Core.Tests;
 
 /// <summary>
-/// Regras do <see cref="GCodeSanitizer"/>: cada teste fixa um defeito do parser do Pulsar.Grbl
+/// Regras do <see cref="GCodeSanitizer"/>: cada teste fixa um reparo de entrada
 /// (P1, P2, P8, P9, P10, P11, P12, P13, P14) ou uma regra de segurança do mapa de altura (H1/H2),
 /// conforme <c>artifacts/audit/04-parser-heightmap.md</c>.
 /// </summary>
@@ -49,8 +48,8 @@ public class GCodeSanitizerTests
             "G1 X.5 Y.5 F100",
         });
 
-        var file = GCodeFile.FromList(result.Lines);
-        var cut = Assert.Single(file.Toolpath.OfType<Line>(), line => !line.Rapid);
+        var file = GCodeProgram.Parse(result.Lines);
+        var cut = Assert.Single(file.Moves, move => !move.IsRapid);
 
         Assert.Equal(0.5, cut.End.X, 6);
         Assert.Equal(0.5, cut.End.Y, 6);
@@ -59,13 +58,13 @@ public class GCodeSanitizerTests
     [Fact]
     public void DwellAtTheEndOfTheLine_DoesNotCrashAndGetsP0()
     {
-        // P9: o parser acessava Words[i + 1] fora do intervalo e derrubava o carregamento.
+        // P9: um G4 sem P no fim da linha; a GRBL exige o P.
         var result = GCodeSanitizer.Apply(new[] { "G1 X5 F100 G4" });
 
         Assert.Equal("G1 X5 F100 G4 P0", Assert.Single(result.Lines));
 
-        var file = GCodeFile.FromList(result.Lines);
-        Assert.Contains(file.Toolpath, command => command is Dwell);
+        var file = GCodeProgram.Parse(result.Lines);
+        Assert.Single(file.Dwells);
     }
 
     [Fact]
@@ -75,8 +74,8 @@ public class GCodeSanitizerTests
 
         Assert.Equal("G4 P2", Assert.Single(result.Lines).Trim());
 
-        var file = GCodeFile.FromList(result.Lines);
-        Assert.Contains(file.Toolpath, command => command is Dwell dwell && dwell.Seconds == 2);
+        var file = GCodeProgram.Parse(result.Lines);
+        Assert.Contains(file.Dwells, dwell => dwell.Seconds == 2);
     }
 
     [Fact]
@@ -177,8 +176,8 @@ public class GCodeSanitizerTests
         Assert.DoesNotContain("T3", All(result.Lines));
         Assert.DoesNotContain("T7", All(result.Lines));
 
-        var file = GCodeFile.FromList(result.Lines);
-        Assert.DoesNotContain(file.Toolpath, command => command is TCode);
+        var file = GCodeProgram.Parse(result.Lines);
+        Assert.Empty(file.Tools);
     }
 
     [Fact]
@@ -189,8 +188,9 @@ public class GCodeSanitizerTests
 
         Assert.Equal("G0 X0 Y0 (oops)", Assert.Single(result.Lines));
 
-        var file = GCodeFile.FromList(result.Lines);
-        Assert.NotEmpty(file.Toolpath);
+        var file = GCodeProgram.Parse(result.Lines);
+        Assert.True(file.IsValid);
+        Assert.NotEmpty(file.Moves);
     }
 
     [Fact]
@@ -200,8 +200,9 @@ public class GCodeSanitizerTests
 
         Assert.Equal("G0 X0 Y0  (nota)", Assert.Single(result.Lines));
 
-        var file = GCodeFile.FromList(result.Lines);
-        Assert.NotEmpty(file.Toolpath);
+        var file = GCodeProgram.Parse(result.Lines);
+        Assert.True(file.IsValid);
+        Assert.NotEmpty(file.Moves);
     }
 
     [Fact]

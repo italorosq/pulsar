@@ -1,8 +1,9 @@
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Pulsar.Grbl.GCode;
 using Microsoft.Win32;
 using Pulsar.Core.Leveling;
 
@@ -124,7 +125,7 @@ public partial class LevelViewModel : ObservableObject
             Failed = _result.OutsideGrid > 0;
             Summary = _result.Summary;
             CanSave = true;
-            _file.SetLevelled(GCodeFile.FromList(_result.Lines));
+            _file.SetLevelled(GCodeProgram.Parse(_result.Lines));
         }
         catch (Exception ex)
         {

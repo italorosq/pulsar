@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Pulsar.Grbl.GCode;
-using Pulsar.Grbl.Util;
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using Pulsar.Core.GCode;
 using Xunit;
 
@@ -17,14 +17,14 @@ public class LevelingTransformTests
     /// <summary>Grade 3x3 de 0 a 20 mm com a altura dada por uma função.</summary>
     private static ProbeGrid Map(Func<double, double, double> height)
     {
-        var grid = new ProbeGrid(10, new Vector2(0, 0), new Vector2(20, 20));
+        var grid = new ProbeGrid(new Point2(0, 0), new Point2(20, 20), 3, 3);
 
         for (int x = 0; x < grid.SizeX; x++)
         {
             for (int y = 0; y < grid.SizeY; y++)
             {
-                var point = grid.GetCoordinates(x, y);
-                grid.RecordMeasurement(x, y, height(point.X, point.Y));
+                var point = grid.Node(x, y);
+                grid.Record(x, y, height(point.X, point.Y));
             }
         }
 
@@ -201,7 +201,7 @@ public class LevelingTransformTests
     [Fact]
     public void AnIncompleteMap_IsRefusedBeforeTouchingTheFile()
     {
-        var grid = new ProbeGrid(10, new Vector2(0, 0), new Vector2(20, 20));
+        var grid = new ProbeGrid(new Point2(0, 0), new Point2(20, 20), 3, 3);
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
             LevelingTransform.Apply(new[] { "G90", "G0 Z5" }, grid));
@@ -267,7 +267,9 @@ public class LevelingTransformTests
     public void ARealIsolationJob_IsLevelledWithoutLosingMoves()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "cam-externo-exemplo.nc");
-        var normalized = GCodeFile.Load(path).GetGCode();
+        var program = GCodeProgram.Load(path);
+        Assert.True(program.IsValid, string.Join("; ", program.Problems));
+        var normalized = program.Normalized;
 
         var sanitized = GCodeSanitizer.Apply(normalized);
 
@@ -281,21 +283,22 @@ public class LevelingTransformTests
         {
             double? z = ZOf(line);
 
-            if (line.StartsWith("G01", StringComparison.Ordinal) && z is double cut)
+            if (line.StartsWith("G1 ", StringComparison.Ordinal) && z is double cut)
             {
                 // Nominal -0,05 mm plus a map that stays within +-0,02 mm.
                 Assert.InRange(cut, -0.07, -0.03);
             }
 
-            if (line.StartsWith("G00", StringComparison.Ordinal))
+            if (line.StartsWith("G0 ", StringComparison.Ordinal))
             {
                 Assert.True(z is not double rapid || rapid >= 0, line);
             }
         }
 
-        var before = GCodeFile.FromList(sanitized.Lines);
-        var after = GCodeFile.FromList(leveled);
+        var before = GCodeProgram.Parse(sanitized.Lines);
+        var after = GCodeProgram.Parse(leveled);
 
-        Assert.Equal(before.Toolpath.Count, after.Toolpath.Count);
+        Assert.True(after.IsValid, string.Join("; ", after.Problems));
+        Assert.Equal(before.Moves.Count, after.Moves.Count);
     }
 }

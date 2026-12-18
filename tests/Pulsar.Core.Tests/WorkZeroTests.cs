@@ -1,4 +1,4 @@
-using Pulsar.Grbl.Util;
+using Pulsar.Engine;
 using Pulsar.Core.Jobs;
 using Xunit;
 
@@ -65,7 +65,7 @@ public class WorkZeroTests
     {
         var zero = new WorkZero(0, 0, 0, true, false, false, "");
 
-        Assert.True(zero.Matches(new Vector3(0, 999, 999)));
+        Assert.True(zero.Matches(new Point3(0, 999, 999)));
     }
 
     [Fact]
@@ -73,8 +73,8 @@ public class WorkZeroTests
     {
         var zero = new WorkZero(10, 20, 0, true, true, false, "");
 
-        Assert.True(zero.Matches(new Vector3(10.0005, 19.9995, 999)));
-        Assert.False(zero.Matches(new Vector3(10.002, 20, 0)));
+        Assert.True(zero.Matches(new Point3(10.0005, 19.9995, 999)));
+        Assert.False(zero.Matches(new Point3(10.002, 20, 0)));
     }
 
     [Fact]

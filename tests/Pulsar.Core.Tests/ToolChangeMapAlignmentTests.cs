@@ -1,12 +1,12 @@
-using Pulsar.Grbl.GCode;
 using Pulsar.Core.Jobs;
+using Pulsar.Engine;
 using Xunit;
 
 namespace Pulsar.Core.Tests;
 
 /// <summary>
-/// O scanner do Pulsar e o parser do core precisam concordar sobre o que é uma linha de M6: se um
-/// aceitar e o outro não, a linha ou vai para a GRBL (error:20) ou pausa sem banner.
+/// O scanner do Pulsar e o motor precisam concordar sobre o que é uma linha de M6: se um aceitar e o
+/// outro não, a pausa sai sem banner ou o banner pede uma troca que o motor não fez.
 /// </summary>
 public sealed class ToolChangeMapAlignmentTests
 {
@@ -26,8 +26,8 @@ public sealed class ToolChangeMapAlignmentTests
     [InlineData("(M6)")]
     [InlineData("; M6")]
     [InlineData("G0 X0")]
-    public void IsToolChangeLine_AgreesWithTheCore(string line)
+    public void IsToolChangeLine_AgreesWithTheEngine(string line)
     {
-        Assert.Equal(GCodeParser.IsM6Line(line), ToolChangeMap.IsToolChangeLine(line));
+        Assert.Equal(JobLines.ClassifyPause(line) == PauseKind.ToolChange, ToolChangeMap.IsToolChangeLine(line));
     }
 }

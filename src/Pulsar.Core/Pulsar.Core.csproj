@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Clipper2" Version="2.0.0" />
-    <ProjectReference Include="..\Pulsar.Grbl\Pulsar.Grbl.csproj" />
+    <ProjectReference Include="..\Pulsar.Engine\Pulsar.Engine.csproj" />
   </ItemGroup>
 </Project>

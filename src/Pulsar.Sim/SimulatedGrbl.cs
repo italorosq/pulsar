@@ -4,21 +4,20 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Pulsar.Grbl.Communication;
-using Pulsar.Grbl.Settings;
+using Pulsar.Engine.Transport;
 
 namespace Pulsar.Sim;
 
 /// <summary>
-/// A GRBL 1.1 controller on a loopback TCP port: the real <see cref="Machine"/> connects to it
-/// (<see cref="ConnectionType.Ethernet"/>) exactly as it would to the MKS DLC32, so every Pulsar
-/// routine runs through the real protocol.
+/// A GRBL 1.1 controller on a loopback TCP port: the Pulsar engine connects to it
+/// (<see cref="LinkKind.Tcp"/>) exactly as it would to the real board, so every Pulsar routine runs
+/// through the real protocol.
 /// </summary>
 /// <remarks>
 /// <para>Modelled: <c>$H</c> (silent cycle, then MPos at the home corner), <c>$X</c>, <c>$$</c>, <c>$#</c>,
 /// <c>$G</c>, <c>$I</c>, <c>$J=</c>, G0/G1 (arcs travel straight to their end point), G4, G10 L2/L20,
 /// G20/G21, G53, G54, G90/G91, G38.2/G38.3 with <c>[PRB:…]</c>, status with
-/// <c>MPos|FS|Pn|WCO</c>, feed hold, cycle start, soft reset (ALARM:3 when it stops motion),
+/// <c>MPos|FS|Ov|Pn|WCO</c>, a counted 128-byte RX buffer, feed overrides, feed hold, cycle start, soft reset (ALARM:3 when it stops motion),
 /// a 16-block planner, and ALARM:4/5 on probe misuse.</para>
 /// <para>The probe input is shared by the side probe and the tool on the touch plate, as on the real
 /// machine. Whichever reaches its surface first triggers it.</para>
@@ -62,6 +61,11 @@ public sealed class SimulatedGrbl : IDisposable
     private int _motionMode;
     private PendingFault? _fault;
     private (double X, double Y, double Z, bool Touched) _lastProbe;
+    private readonly ConcurrentQueue<int> _rxLines = new();
+    private int _rxBytes;
+    private int _rxOverflows;
+    private int _rxPeak;
+    private int _feedOverride = 100;
 
     public SimulatedGrbl(SimWorkpiece? workpiece = null, int seed = 1234)
     {
@@ -143,6 +147,11 @@ public sealed class SimulatedGrbl : IDisposable
     /// <summary>Moves that pushed the side-probe tip into the surface beyond its spring travel.</summary>
     public IReadOnlyList<string> Crashes { get { lock (_crashes) return _crashes.ToArray(); } }
 
+    /// <summary>Os comandos de tempo real recebidos, em ordem: "!", "~" e "reset".</summary>
+    public IReadOnlyList<string> RealtimeLog { get { lock (_realtime) return _realtime.ToArray(); } }
+
+    private readonly List<string> _realtime = new();
+
     public int SoftResetCount { get; private set; }
     public int FeedHoldCount { get; private set; }
 
@@ -159,13 +168,26 @@ public sealed class SimulatedGrbl : IDisposable
 
     public bool IsAlarm { get { lock (_sync) return _alarm; } }
 
-    /// <summary>A Machine connected to this simulator once it answered its first status.</summary>
-    public MachineSettings ConnectionSettings() => new()
-    {
-        ConnectionType = ConnectionType.Ethernet,
-        EthernetIP = IPAddress.Loopback.ToString(),
-        EthernetPort = Port,
-    };
+    /// <summary>Tamanho do buffer de recepção da GRBL (bytes), para conferir a contagem de caracteres.</summary>
+    public int RxBufferBytes { get; set; } = 128;
+
+    /// <summary>Quantas vezes o host mandou mais bytes do que cabiam no buffer de recepção.</summary>
+    public int RxOverflows => Volatile.Read(ref _rxOverflows);
+
+    /// <summary>O maior volume de bytes pendentes no buffer de recepção já visto.</summary>
+    public int RxPeakBytes => Volatile.Read(ref _rxPeak);
+
+    /// <summary>Override de avanço atual (10–200%), mudado pelos bytes 0x90–0x94.</summary>
+    public int FeedOverride { get { lock (_sync) return _feedOverride; } }
+
+    /// <summary>
+    /// Como a GRBL 1.1: um alarme reinicia o controlador, descarta as linhas pendentes e manda o banner
+    /// de novo. Desligado, o alarme só trava (as linhas pendentes ficam sem resposta).
+    /// </summary>
+    public bool ResetAfterAlarm { get; set; }
+
+    /// <summary>Onde o motor conecta para falar com este simulador (TCP local).</summary>
+    public LinkSettings ConnectionSettings() => LinkSettings.Tcp(IPAddress.Loopback.ToString(), Port);
 
     // ---------------------------------------------------------------- fault injection
 
@@ -186,7 +208,35 @@ public sealed class SimulatedGrbl : IDisposable
             _alarm = true;
         }
 
+        RaiseAlarm(code);
+    }
+
+    /// <summary>Manda o ALARM e, com <see cref="ResetAfterAlarm"/>, reinicia como a GRBL real.</summary>
+    private void RaiseAlarm(int code)
+    {
+        if (ResetAfterAlarm)
+        {
+            lock (_sync)
+            {
+                _generation++;
+                while (_lines.TryTake(out _)) { }
+                ClearRx();
+            }
+        }
+
         Send($"ALARM:{code}");
+
+        if (ResetAfterAlarm)
+        {
+            Send(Banner);
+            Send(GrblProtocolText.AlarmLock);
+        }
+    }
+
+    private void ClearRx()
+    {
+        while (_rxLines.TryDequeue(out _)) { }
+        Interlocked.Exchange(ref _rxBytes, 0);
     }
 
     /// <summary>The USB cable is pulled.</summary>
@@ -251,6 +301,7 @@ public sealed class SimulatedGrbl : IDisposable
                 client.NoDelay = true;
                 _client = client;
                 _stream = client.GetStream();
+                ClearRx();
                 Send(Banner);
                 if (IsAlarm) Send(GrblProtocolText.AlarmLock);
                 ReadLoop(_stream);
@@ -276,24 +327,46 @@ public sealed class SimulatedGrbl : IDisposable
                     SendStatus();
                     continue;
                 case '!':
+                    lock (_realtime) _realtime.Add("!");
                     FeedHold();
                     continue;
                 case '~':
+                    lock (_realtime) _realtime.Add("~");
                     CycleStart();
                     continue;
                 case 0x18:
+                    lock (_realtime) _realtime.Add("reset");
                     line.Clear();
                     SoftReset();
                     continue;
                 case 0x85:
                     JogCancel();
                     continue;
+                case >= 0x90 and <= 0x94:
+                    lock (_sync)
+                    {
+                        _feedOverride = b switch
+                        {
+                            0x90 => 100,
+                            0x91 => Math.Min(200, _feedOverride + 10),
+                            0x92 => Math.Max(10, _feedOverride - 10),
+                            0x93 => Math.Min(200, _feedOverride + 1),
+                            _ => Math.Max(10, _feedOverride - 1),
+                        };
+                    }
+
+                    continue;
                 case >= 0x80:
-                    continue; // overrides: accepted, not modelled
+                    continue; // os outros overrides: aceitos, não modelados
                 case '\n':
                 case '\r':
                     if (line.Length > 0)
                     {
+                        int raw = line.Length + 1;
+                        _rxLines.Enqueue(raw);
+                        int pending = Interlocked.Add(ref _rxBytes, raw);
+                        if (pending > RxBufferBytes) Interlocked.Increment(ref _rxOverflows);
+                        if (pending > Volatile.Read(ref _rxPeak)) Volatile.Write(ref _rxPeak, pending);
                         string text = line.ToString().Trim();
                         line.Clear();
                         lock (_received) _received.Add(text);
@@ -309,6 +382,12 @@ public sealed class SimulatedGrbl : IDisposable
 
     private void Send(string text)
     {
+        // A resposta libera a linha no buffer de recepção antes de chegar ao host.
+        if ((text == "ok" || text.StartsWith("error:", StringComparison.Ordinal)) && _rxLines.TryDequeue(out int freed))
+        {
+            Interlocked.Add(ref _rxBytes, -freed);
+        }
+
         var stream = _stream;
         if (stream is null) return;
         try
@@ -347,7 +426,8 @@ public sealed class SimulatedGrbl : IDisposable
             var sb = new StringBuilder();
             sb.Append('<').Append(state)
               .Append("|MPos:").Append(Fmt(p.X)).Append(',').Append(Fmt(p.Y)).Append(',').Append(Fmt(p.Z))
-              .Append("|FS:").Append(Fmt(feed)).Append(",0");
+              .Append("|FS:").Append(Fmt(feed)).Append(",0")
+              .Append("|Ov:").Append(_feedOverride.ToString(CultureInfo.InvariantCulture)).Append(",100,100");
             if (PinTriggeredAt(p)) sb.Append("|Pn:P");
             sb.Append("|WCO:").Append(Fmt(_wcoX)).Append(',').Append(Fmt(_wcoY)).Append(',').Append(Fmt(_wcoZ))
               .Append('>');
@@ -401,6 +481,7 @@ public sealed class SimulatedGrbl : IDisposable
             _generation++;
             _homing = false;
             while (_lines.TryTake(out _)) { }
+            ClearRx();
             _absolute = true;
             _unitScale = 1;
             if (moving) _alarm = true;
@@ -864,7 +945,7 @@ public sealed class SimulatedGrbl : IDisposable
         if (PinTriggeredAt(start))
         {
             lock (_sync) { StopMotionLocked(); _alarm = true; }
-            Send("ALARM:4");
+            RaiseAlarm(4);
             return;
         }
 
@@ -912,7 +993,7 @@ public sealed class SimulatedGrbl : IDisposable
             if (code == 2)
             {
                 lock (_sync) _alarm = true;
-                Send("ALARM:5");
+                RaiseAlarm(5);
                 return;
             }
 

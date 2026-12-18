@@ -1,4 +1,4 @@
-using Pulsar.Grbl.GCode;
+using Pulsar.Engine.GCode;
 
 namespace Pulsar.Core.Leveling;
 
@@ -12,7 +12,7 @@ public interface IHeightField
     double CorrectionAt(double x, double y, out bool outside);
 }
 
-/// <summary>The legacy work-coordinate height map of Pulsar.Grbl (<c>.pgrid</c>).</summary>
+/// <summary>A work-coordinate height grid (<c>.pgrid</c> and the display grid).</summary>
 public sealed class ProbeGridField : IHeightField
 {
     private readonly ProbeGrid _grid;
@@ -20,7 +20,7 @@ public sealed class ProbeGridField : IHeightField
     public ProbeGridField(ProbeGrid grid)
     {
         _grid = grid ?? throw new ArgumentNullException(nameof(grid));
-        if (!grid.HasCompleteData)
+        if (!grid.IsComplete)
         {
             throw new InvalidOperationException(
                 "O mapa de altura está incompleto: meça todos os pontos da grade antes de aplicá-lo ao G-code.");

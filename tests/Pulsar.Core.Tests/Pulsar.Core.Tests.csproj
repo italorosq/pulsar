@@ -19,9 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pulsar.Core\Pulsar.Core.csproj" />
-    <!-- The G-code parser, the height map and the job preflight's G-code scan live in
-         Pulsar.Grbl; these tests audit that pipeline against the machine. -->
-    <ProjectReference Include="..\..\src\Pulsar.Grbl\Pulsar.Grbl.csproj" />
+    <!-- O parser de G-code e a grade vêm do motor; estes testes auditam a cadeia até a máquina. -->
+    <ProjectReference Include="..\..\src\Pulsar.Engine\Pulsar.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>

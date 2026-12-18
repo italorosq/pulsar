@@ -1,3 +1,5 @@
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using System.Collections.ObjectModel;
 using System.IO.Ports;
 using System.Windows;
@@ -8,10 +10,9 @@ using Pulsar.Core.GCode;
 using Pulsar.Core.Jobs;
 using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
-using Pulsar.Grbl.Controllers;
-using Pulsar.Grbl.GCode;
-using Pulsar.Grbl.Util;
-using GrblVector3 = Pulsar.Grbl.Util.Vector3;
+
+
+
 
 namespace Pulsar.App.ViewModels;
 
@@ -19,11 +20,11 @@ public partial class MachineViewModel : ObservableObject
 {
     private readonly MachineService _service = AppServices.Machine;
     private readonly Action<string> _status;
-    private GCodeFile? _file;
+    private GCodeProgram? _file;
     private IReadOnlyList<string>? _lines;
     private JobTimeline? _timeline;
     private JobPosition _jobPosition;
-    private GrblVector3? _timelineTopSpeeds;
+    private Point3? _timelineTopSpeeds;
     private bool _heightMapApplied;
     private bool _jobCompleted;
 
@@ -233,8 +234,8 @@ public partial class MachineViewModel : ObservableObject
 
     private void RefreshFromMachine()
     {
-        var machine = _service.Machine;
-        Connected = _service.IsConnected;
+        var snapshot = _service.Snapshot;
+        Connected = snapshot.Connected;
 
         IsZeroX = _service.ZeroXSet;
         IsZeroY = _service.ZeroYSet;
@@ -258,48 +259,45 @@ public partial class MachineViewModel : ObservableObject
         }
 
         Status = _service.IsSimulation ? _service.Status + " (simulador)" : _service.Status;
-        if (machine is null) return;
-        var p = machine.WorkPosition;
+        var p = snapshot.WPos;
         PosX = p.X;
         PosY = p.Y;
         PosZ = p.Z;
-        var m = machine.MachinePosition;
+        var m = snapshot.MPos;
         MachinePosX = m.X;
         MachinePosY = m.Y;
         MachinePosZ = m.Z;
-        FeedRate = machine.FeedRateRealtime;
-        LineTotal = _lines?.Count ?? machine.File.Count;
-        ProgressActive = MachineWait.GetActivity(machine) is MachineActivity.Running or MachineActivity.Hold
-            || machine.FilePosition > 0;
+        var job = snapshot.Job;
+        int sent = job is { IsActive: true } or { Phase: JobPhase.Completed } ? job.Sent : 0;
+        FeedRate = snapshot.Feed;
+        LineTotal = _lines?.Count ?? job?.Total ?? 0;
+        ProgressActive = snapshot.Activity is MachineActivity.Running or MachineActivity.Hold || sent > 0;
 
         if (_lines is not null && _timeline is not null)
         {
-            if (machine.TopSpeeds != _timelineTopSpeeds)
+            Point3? rates = snapshot.MaxRates.IsKnown ? snapshot.MaxRates : null;
+            if (rates != _timelineTopSpeeds)
             {
-                _timelineTopSpeeds = machine.TopSpeeds;
+                _timelineTopSpeeds = rates;
                 _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
             }
 
-            _jobPosition = _timeline.Locate(new GrblVector3(p.X, p.Y, p.Z), _jobPosition, machine.FilePosition);
+            _jobPosition = _timeline.Locate(p, _jobPosition, sent);
             LineCurrent = Math.Clamp(_jobPosition.Line, 0, LineTotal);
             JobProgress = _timeline.FractionDone(_jobPosition);
         }
         else
         {
-            LineCurrent = machine.FilePosition;
-            JobProgress = machine.File.Count == 0
-                ? 0
-                : Math.Clamp((double)machine.FilePosition / machine.File.Count, 0, 1);
+            LineCurrent = sent;
+            JobProgress = job is not { Total: > 0 } ? 0 : Math.Clamp((double)sent / job.Total, 0, 1);
         }
 
-        IsHomed = machine.IsHomed;
-        ProbeState = machine.PinStateProbe ? "Probe: fechado (encostado)" : "Probe: aberto";
+        IsHomed = snapshot.IsHomed;
+        ProbeState = snapshot.ProbePin ? "Probe: fechado (encostado)" : "Probe: aberto";
 
         // Fim do arquivo: sem isso o app fica para sempre em "executando", com a barra cheia e a
         // ferramenta marcada como atual.
-        if (!_jobCompleted && ProgressActive && machine.File.Count > 0
-            && machine.FilePosition >= machine.File.Count
-            && MachineWait.GetActivity(machine) == MachineActivity.Idle)
+        if (!_jobCompleted && ProgressActive && job is { Phase: JobPhase.Completed })
         {
             _jobCompleted = true;
             ProgressActive = false;
@@ -410,7 +408,7 @@ public partial class MachineViewModel : ObservableObject
 
         // T10 (auditoria 08): banners órfãos de um job morto — "Trocar e continuar" só
         // poderia falhar; e o ConfirmToolChange declarava "Job concluído" de um arquivo
-        // vazio (File.Count 0 >= FilePosition 0).
+        // vazio (job de 0 linhas contava como terminado).
         ToolChangePending = false;
         ToolChangeMessage = "";
         ProgramPausePending = false;
@@ -544,13 +542,13 @@ public partial class MachineViewModel : ObservableObject
     }
 
     /// <param name="heightMapApplied">
-    /// True when the lines come from <see cref="GCodeFile.ApplyProbeGrid"/>. That path only runs on a
+    /// True when the lines come from <see cref="GCodeProgram.ApplyProbeGrid"/>. That path only runs on a
     /// complete grid, so the applied map is complete by construction.
     /// </param>
-    public void SetFile(GCodeFile file, bool heightMapApplied = false, bool relativeMap = false)
+    public void SetFile(GCodeProgram file, bool heightMapApplied = false, bool relativeMap = false)
     {
         // T3/V12: trocar o arquivo (ou aplicar o mapa) sob o stream em curso corrompe o job
-        // ativo — FilePosition passa a casar com a lista nova e os stops de M6 apontam para
+        // ativo — a posição do job passa a casar com a lista nova e os stops de M6 apontam para
         // linhas que não existem. O load recusa antes de chegar aqui (FileViewModel.LoadGuard);
         // este gate é a defesa de profundidade para qualquer outro caminho.
         if (_service.IsStreaming)
@@ -562,15 +560,15 @@ public partial class MachineViewModel : ObservableObject
         _file = file;
         _heightMapRelative = heightMapApplied && relativeMap;
 
-        // O parser do Pulsar.Grbl perde `X.5`, ignora `G4` sem P e devolve travel como G1; o sanitizador
-        // conserta a lista antes de qualquer envio. Bloqueios (G91, G18, M98...) impedem o job.
-        var sanitized = GCodeSanitizer.Apply(file.GetGCode(), Math.Max(1, RemillSafeZ));
+        // O sanitizador revisa a lista normalizada antes de qualquer envio (travel escrito como G1,
+        // G0 que cruzaria a placa abaixo de zero). Bloqueios (G91, G18, M98...) impedem o job.
+        var sanitized = GCodeSanitizer.Apply(file.Normalized, Math.Max(1, RemillSafeZ));
         _lines = sanitized.Lines;
         SanitizerMessage = sanitized.Blocks.Count == 0
             ? string.Empty
             : string.Join(Environment.NewLine, sanitized.Blocks.Select(b => "• " + b));
 
-        _timelineTopSpeeds = _service.Machine?.TopSpeeds;
+        _timelineTopSpeeds = _service.Snapshot.MaxRates is { IsKnown: true } known ? known : null;
         _timeline = JobTimeline.Of(_lines, _timelineTopSpeeds);
 
         // Stops de M6 do arquivo: o core para o stream no M6 e a UI precisa saber qual ferramenta pedir.
@@ -579,7 +577,7 @@ public partial class MachineViewModel : ObservableObject
         _jobPosition = new JobPosition(0, 0);
         _heightMapApplied = heightMapApplied;
         HasHeightMap = heightMapApplied;
-        JobInfo = $"{file.FileName} · {file.Toolpath.Count} comandos · {file.TotalTime:hh\\:mm}";
+        JobInfo = $"{file.FileName} · {file.StatementCount} comandos · {file.EstimatedTime:hh\\:mm}";
         LineCurrent = 0;
         LineTotal = _lines.Count;
         PreviewLine = 0;
@@ -725,8 +723,8 @@ public partial class MachineViewModel : ObservableObject
         await Task.CompletedTask;
     }
 
-    private static JobExtents BuildExtents(GCodeFile file, IReadOnlyList<string> lines) => new(
-        HasMotion: file.ContainsMotion,
+    private static JobExtents BuildExtents(GCodeProgram file, IReadOnlyList<string> lines) => new(
+        HasMotion: file.HasMotion,
         MinX: file.Min.X,
         MinY: file.Min.Y,
         MinZ: file.Min.Z,
@@ -1072,7 +1070,7 @@ public partial class MachineViewModel : ObservableObject
         // O arquivo terminou num M6: não há linha para retomar, o job acabou de fato.
         // T10: sem arquivo carregado (desconectou e reconectou), Count 0 e Position 0
         // casavam como "concluído" — só vale com um arquivo de verdade em curso.
-        if (_service.Machine is { } m && m.File.Count > 0 && m.FilePosition >= m.File.Count)
+        if (_service.JobAtEnd)
         {
             ToolChangePending = false;
             ToolChangeMessage = "";
@@ -1166,7 +1164,7 @@ public partial class MachineViewModel : ObservableObject
 
         // O arquivo terminou (M2/M30 na última linha): não há o que retomar.
         // T10: sem arquivo carregado, Count 0 e Position 0 casavam como "terminado".
-        if (_service.Machine is { } m && m.File.Count > 0 && m.FilePosition >= m.File.Count)
+        if (_service.JobAtEnd)
         {
             ProgramPausePending = false;
             ProgramPauseMessage = "";
@@ -1367,7 +1365,7 @@ public partial class MachineViewModel : ObservableObject
     public Func<IReadOnlyList<string>, IReadOnlyList<string>?>? Relevel { get; set; }
 
     /// <summary>The deeper program went to the machine; the shell shows it in the preview.</summary>
-    public event Action<GCodeFile>? DeepenedFileReady;
+    public event Action<GCodeProgram>? DeepenedFileReady;
 
     private DeepenSession? _deepen;
 
@@ -1471,7 +1469,7 @@ public partial class MachineViewModel : ObservableObject
             return;
         }
 
-        var file = GCodeFile.FromList(lines);
+        var file = GCodeProgram.Parse(lines);
         bool relative = _heightMapRelative;
         SetFile(file, heightMapApplied: _heightMapApplied, relativeMap: relative);
         DeepenedFileReady?.Invoke(file);

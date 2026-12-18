@@ -1,3 +1,5 @@
+using Pulsar.Engine;
+using Pulsar.Engine.GCode;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,7 +8,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Pulsar.Grbl.GCode;
 using HelixToolkit.Wpf;
 using Pulsar.App.ViewModels;
 
@@ -212,8 +213,8 @@ public partial class ViewportView : UserControl
 
     private Point3D GridPoint(ProbeGrid grid, int x, int y)
     {
-        var coordinate = grid.GetCoordinates(x, y);
-        double z = grid.Points[x, y] is double height && CompleteGrid() is not null
+        var coordinate = grid.Node(x, y);
+        double z = grid[x, y] is double height && CompleteGrid() is not null
             ? MapBaseZ + (height - _mapMinHeight) * _zExaggeration
             : 0.04;
         return new Point3D(coordinate.X - _sceneMinX, coordinate.Y - _sceneMinY, z);
@@ -588,7 +589,7 @@ public partial class ViewportView : UserControl
         if (_viewModel?.Probe is not ProbeViewModel probe || !probe.HasMap) return null;
 
         var grid = probe.Grid;
-        if (grid is null || !grid.HasCompleteData || !grid.HasValidHeights) return null;
+        if (grid is null || !grid.IsComplete || !grid.HasHeights) return null;
         return grid;
     }
 
@@ -995,8 +996,8 @@ public partial class ViewportView : UserControl
             {
                 for (int x = 0; x < grid.SizeX; x++)
                 {
-                    double? height = grid.Points[x, y];
-                    var coordinate = grid.GetCoordinates(x, y);
+                    double? height = grid[x, y];
+                    var coordinate = grid.Node(x, y);
 
                     double left = x * cell;
                     double top = (grid.SizeY - 1 - y) * cell;

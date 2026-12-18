@@ -1,24 +1,21 @@
-using Pulsar.Grbl.Communication;
-using Pulsar.Grbl.Controllers;
-using Pulsar.Grbl.Util;
 using Pulsar.Core.Probing;
 using Pulsar.Core.Safety;
+using Pulsar.Engine;
+using Pulsar.Engine.Protocol;
 using Pulsar.Sim;
 
 namespace Pulsar.Sim.Tests;
 
-/// <summary>A simulated GRBL, the real Machine connected to it, and the probe port over both.</summary>
+/// <summary>A simulated GRBL, the Pulsar engine connected to it, and the probe port over both.</summary>
 public sealed class SimRig : IDisposable
 {
     public SimRig(SimWorkpiece? workpiece = null, double timeScale = 0, int seed = 1234)
     {
         Sim = new SimulatedGrbl(workpiece, seed) { TimeScale = timeScale, HomingMs = 0 };
 
-        var settings = Sim.ConnectionSettings();
-        settings.StatusPollInterval = 15;
-        Machine = new Machine(settings);
-        Machine.Connect();
-        WaitUntil(() => Machine.Connected && Machine.StatusReportCount > 2, "the machine to talk to the simulator");
+        Machine = new GrblEngine(Sim.ConnectionSettings(), new EngineOptions { StatusIntervalMs = 15 });
+        Assert.True(Machine.Connect(out var error), error);
+        WaitUntil(() => Machine.Snapshot.StatusCount > 2, "the engine to talk to the simulator");
 
         Port = new GrblProbePort(Machine);
         Envelope = MachineEnvelope.FromTravel(Sim.TravelX, Sim.TravelY, Sim.TravelZ);
@@ -26,7 +23,7 @@ public sealed class SimRig : IDisposable
 
     public SimulatedGrbl Sim { get; }
 
-    public Machine Machine { get; }
+    public GrblEngine Machine { get; }
 
     public GrblProbePort Port { get; }
 
@@ -44,9 +41,9 @@ public sealed class SimRig : IDisposable
 
     public async Task HomeAsync()
     {
-        var outcome = await MachineWait.HomeAsync(Machine, 10_000);
-        Assert.True(outcome.Success, outcome.ToString());
-        WaitUntil(() => Machine.Status == GrblProtocol.StatusIdle && Machine.IsHomed, "homing to finish");
+        var reply = await Machine.HomeAsync();
+        Assert.True(reply.Ran, reply.Describe());
+        WaitUntil(() => Machine.Snapshot.Grbl == GrblState.Idle && Machine.Snapshot.IsHomed, "homing to finish");
     }
 
     public static void WaitUntil(Func<bool> condition, string what, int timeoutMs = 8000)
@@ -61,7 +58,7 @@ public sealed class SimRig : IDisposable
 
     public void Dispose()
     {
-        try { Machine.Disconnect(); } catch { /* closing */ }
+        try { Machine.Dispose(); } catch { /* closing */ }
         Sim.Dispose();
     }
 }

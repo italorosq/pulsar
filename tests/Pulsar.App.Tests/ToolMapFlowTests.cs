@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Pulsar.Grbl.Tests;
 using Pulsar.App.Services;
 using Pulsar.Core.GCode;
 using Pulsar.Core.Leveling;
@@ -43,7 +42,7 @@ public class ToolMapFlowTests : IDisposable
         Assert.True(_service.ConnectSimulator());
         var sim = _service.Simulator!;
         _service.Envelope = MachineEnvelope.FromTravel(sim.TravelX, sim.TravelY, sim.TravelZ);
-        TestSupport.WaitUntil(() => _service.Machine!.StatusReportCount > 2, "the simulator to answer");
+        SimHost.WaitUntil(() => _service.Snapshot.StatusCount > 2, "the simulator to answer");
         Assert.True((await _service.HomeAsync()).Success);
 
         Assert.Null(await _service.SetWorkXYMachineAsync(-290, -240));
@@ -72,7 +71,7 @@ public class ToolMapFlowTests : IDisposable
         sim.CopperClipped = false;
 
         // Aplicar: o mesmo caminho do botão "Aplicar o mapa ao G-code".
-        var g54 = _service.Machine!.WorkOffset;
+        var g54 = _service.WorkOffset;
         var field = map.InWorkCoordinates(g54.X, g54.Y);
         var program = new[] { "G21", "G90", "G0 Z1", "G0 X0 Y0", "G1 Z-0.05 F100", "G1 X50 Y30 F200" };
         var result = LevelingPipeline.Apply(program, field, new LevelingOptions(1.0));

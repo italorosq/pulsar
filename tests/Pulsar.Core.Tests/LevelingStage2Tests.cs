@@ -235,7 +235,7 @@ public class HeightMapTests
         var grid = map.ToProbeGrid(0, 0);
         Assert.Equal(map.Columns, grid.SizeX);
         Assert.Equal(map.Rows, grid.SizeY);
-        Assert.True(grid.HasCompleteData);
+        Assert.True(grid.IsComplete);
         Assert.Equal(0.15, grid.InterpolateZ(15, 3), 9);
     }
 

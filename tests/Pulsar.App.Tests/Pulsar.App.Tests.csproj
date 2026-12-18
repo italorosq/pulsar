@@ -19,18 +19,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- A suíte de VM/serviço testa a camada que comanda a máquina. -->
+    <!-- A suíte de VM/serviço testa a camada que comanda a máquina, contra o Pulsar.Sim. -->
     <ProjectReference Include="..\..\src\Pulsar.App\Pulsar.App.csproj" />
-    <ProjectReference Include="..\..\src\Pulsar.Grbl\Pulsar.Grbl.csproj" />
-  </ItemGroup>
-
-  <!-- Os fakes do Pulsar.Grbl.Tests: um GRBL de loopback TCP ao qual a Machine real conecta de
-       verdade. Ligados por fonte para não duplicar nem referenciar projeto de teste cruzado. -->
-  <ItemGroup>
-    <Compile Include="..\Pulsar.Grbl.Tests\TestSupport.cs" Link="Fakes\TestSupport.cs" />
-    <Compile Include="..\Pulsar.Grbl.Tests\Fakes\FakeGrbl.cs" Link="Fakes\FakeGrbl.cs" />
-    <Compile Include="..\Pulsar.Grbl.Tests\Fakes\DoorModel.cs" Link="Fakes\DoorModel.cs" />
-    <Compile Include="..\Pulsar.Grbl.Tests\Fakes\GCodeWords.cs" Link="Fakes\GCodeWords.cs" />
   </ItemGroup>
 
   <ItemGroup>

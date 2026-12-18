@@ -17,12 +17,12 @@ visualização e fluxo operacional.
 
 | Componente | Papel | O que o Pulsar usa |
 |---|---|---|
-| Núcleo de comunicação | `Pulsar.Grbl` | `Machine`, `SerialProxy`, `MachineWait`, controladores de probe/fresa/troca, `ProbeGrid`, `JobTimeline` e códigos de alarme/erro |
+| Núcleo de comunicação | `Pulsar.Engine` | `GrblEngine`, `MachineSnapshot`, `GCodeProgram`, `JobTimeline`, `ProbeGrid` e códigos de alarme/erro (ADR 0006) |
 | Pulsar.App | Aplicação WPF | Jog/override, presets de passo, touch probe, posição segura, height map por grade e restauração de sessão |
 | Pulsar viewport | Visualização própria | Camadas distintas de corte/rápido/arco, mapa de altura, posição de trabalho, runtime e painéis operacionais |
 
-As correções do núcleo de comunicação entram direto em `src/Pulsar.Grbl`, com testes em
-`tests/Pulsar.Grbl.Tests`.
+As correções do núcleo de comunicação entram direto em `src/Pulsar.Engine`, com testes em
+`tests/Pulsar.Engine.Tests`.
 
 ## Consequências
 
